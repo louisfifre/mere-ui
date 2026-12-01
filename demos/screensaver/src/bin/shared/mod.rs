@@ -53,11 +53,28 @@ pub fn spread_js(s: &Spread, part: Option<(u32, u32, u32, u32)>) -> String {
     spread_js_with(s, part, None, None)
 }
 
+/// What a page that shows many crops keeps once: the maps' base64 (`M` in the page) and the spreads' own fields
+/// (`H`, object literals), so that crops that share a part or a seed's spread hold it once.
+#[derive(Default)]
+pub struct Pools {
+    pub maps: Vec<String>,
+    pub heads: Vec<String>,
+}
+
+impl Pools {
+    fn intern(list: &mut Vec<String>, text: String) -> usize {
+        list.iter().position(|t| *t == text).unwrap_or_else(|| {
+            list.push(text);
+            list.len() - 1
+        })
+    }
+}
+
 /// `spread_js`, with the map given (`map`, a whole coarse map of the spread's size, for the circuit with its
-/// pockets filled: the object then says `filled:1` and a page does not fill it again), and the maps' base64 kept
-/// in `pool` when there is one, so that crops that share a part hold it once: the object then names `M[k]`, a
-/// global the page defines as the pool.
-pub fn spread_js_with(s: &Spread, part: Option<(u32, u32, u32, u32)>, map: Option<&[u16]>, mut pool: Option<&mut Vec<String>>) -> String {
+/// pockets filled: the object then says `filled:1` (and nothing otherwise) and a page does not fill it again), and, when there are
+/// `pools`, the maps and the spread's own fields kept in them: the object then names `M[k]` and `H[k]`, globals
+/// the page defines as the pools, and `decodeSpread` takes the fields from `h`.
+pub fn spread_js_with(s: &Spread, part: Option<(u32, u32, u32, u32)>, map: Option<&[u16]>, mut pools: Option<&mut Pools>) -> String {
     let (oc, or, mc, mr) = part.unwrap_or((0, 0, s.cols, s.rows));
     assert!(oc + mc <= s.cols && or + mr <= s.rows, "the part leaves the coarse map");
     let mut cut = |from: &[u16]| {
@@ -68,14 +85,8 @@ pub fn spread_js_with(s: &Spread, part: Option<(u32, u32, u32, u32)>, map: Optio
             }
         }
         let text = base64(&out);
-        match pool.as_deref_mut() {
-            Some(pool) => {
-                let k = pool.iter().position(|t| *t == text).unwrap_or_else(|| {
-                    pool.push(text);
-                    pool.len() - 1
-                });
-                format!("M[{k}]")
-            }
+        match pools.as_deref_mut() {
+            Some(pools) => format!("M[{}]", Pools::intern(&mut pools.maps, text)),
             None => format!("\"{text}\""),
         }
     };
@@ -87,9 +98,8 @@ pub fn spread_js_with(s: &Spread, part: Option<(u32, u32, u32, u32)>, map: Optio
     };
     let (map_text, band_text) = (cut(map.unwrap_or(&s.map)), if s.band.is_empty() { "\"\"".to_string() } else { cut(&s.band) });
     let profile = if s.style == Style::Pressure { s.profile.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>().join(",") } else { String::new() };
-    format!(
-        "{{style:{style},filled:{},w:{},h:{},starts:[{}],places:[{}],lobes:[{}],lseed:{},cols:{},rows:{},px:{},oc:{oc},or:{or},mc:{mc},mr:{mr},dpx:{:?},ds:{:?},ss:{:?},dseed:{},sseed:{},map:{map_text},band:{band_text},profile:[{profile}]}}",
-        map.is_some() as u32,
+    let head = format!(
+        "style:{style},w:{},h:{},starts:[{}],places:[{}],lobes:[{}],lseed:{},cols:{},rows:{},px:{},dpx:{:?},ds:{:?},ss:{:?},dseed:{},sseed:{},profile:[{profile}]",
         s.width,
         s.height,
         pairs(s.starts.iter().map(|st| st.point).collect()),
@@ -104,7 +114,12 @@ pub fn spread_js_with(s: &Spread, part: Option<(u32, u32, u32, u32)>, map: Optio
         s.speckle_seconds,
         s.detail_seed,
         s.speckle_seed,
-    )
+    );
+    let head = match pools {
+        Some(pools) => format!("h:H[{}]", Pools::intern(&mut pools.heads, format!("{{{head}}}"))),
+        None => head,
+    };
+    format!("{{{head}{},oc:{oc},or:{or},mc:{mc},mr:{mr},map:{map_text},band:{band_text}}}", if map.is_some() { ",filled:1" } else { "" })
 }
 
 /// The blue-noise table for a page, as the JS declaration `ENTRY_JS` reads: `BLUE`, a `Uint16Array` of 4096 ranks,
@@ -195,6 +210,7 @@ pub fn presets_js() -> String {
 /// The preview's test runs the page against the core in a browser.
 pub const ENTRY_JS: &str = r#"const F=Math.fround;
 function decodeSpread(S){
+  if(S.h) Object.assign(S,S.h);
   const b=b64(S.map); S.map=new Uint16Array(b.buffer,0,S.mc*S.mr);
   const bb=b64(S.band); S.band=new Uint16Array(bb.buffer,0,bb.length>>1);
   const pr=new Float32Array(68).fill(1); S.profile.forEach((v,i)=>pr[i]=v); S.profile=pr;
