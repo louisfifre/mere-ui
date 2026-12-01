@@ -560,7 +560,7 @@ fn help_press(s: &mut State, which: usize, r: &ValueResp) {
     }
 }
 
-/// The preset: chosen in a select, as the preview chooses among names, its question in the help.
+/// The preset: chosen in a select, its question in the help.
 fn presets(ui: &mut Ui, s: &mut State) {
     let mut open = s.folds[0];
     ui.fold("presets", text::PRESETS, &mut open, |ui| {

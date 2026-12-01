@@ -41,7 +41,7 @@ macro_rules! params {
                     _ => Err(format!("unknown parameter `{name}`")),
                 }
             }
-            /// Every field's name and value, in declaration order, for a preview to show.
+            /// Every field's name and value, in declaration order, for a viewer to show.
             pub fn entries(&self) -> Vec<(&'static str, f32)> {
                 vec![$((stringify!($name), <$ty as Field>::to_f32(self.$name)),)*]
             }
@@ -213,7 +213,7 @@ pub enum Kind {
 }
 
 /// A setting of the entry a person moves by hand: one value and one plain sentence that says what it changes on
-/// screen, so that every viewer, the page and a native window alike, shows the same words beside the control.
+/// screen, so that every viewer shows the same words beside the control.
 /// The tests hold the entry's guarantees at both ends of every number.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Setting {

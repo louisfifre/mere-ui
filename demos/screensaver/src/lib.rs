@@ -12,7 +12,7 @@
 //! and 530 ms at 1 px (8.3 million grains); shading every grain on the CPU (`Entry::paint`, a table read per
 //! grain) costs about 30 ms a frame at 2 px and 120 ms at 1 px, too slow for a window, which shades on the GPU
 //! instead: either from the arrival map uploaded once, or from a few numbers per seed (and the circuit's coarse
-//! map) with the arrival computed in the shader, as the preview's page does.
+//! map) with the arrival computed in the shader.
 
 pub mod blue;
 pub mod curve;
