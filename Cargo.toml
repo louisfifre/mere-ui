@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/mere-math", "crates/mere-log", "crates/mere-draw", "crates/mere-mesh", "crates/mere-app", "crates/mere-png", "crates/mere-win32", "crates/mere-layout", "crates/mere-ui", "demos/shell-boxes", "demos/widgets", "demos/screensaver"]
+members = ["crates/mere-math", "crates/mere-log", "crates/mere-draw", "crates/mere-mesh", "crates/mere-app", "crates/mere-png", "crates/mere-win32", "crates/mere-layout", "crates/mere-ui", "demos/shell-boxes", "demos/widgets", "demos/screensaver", "demos/saver"]
 
 [workspace.package]
 version = "0.20.0"
