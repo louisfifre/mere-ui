@@ -10,10 +10,11 @@ pub const PLAY: &str = "Play";
 pub const NEXT_SEED: &str = "Next seed";
 pub const SEED: &str = "Seed";
 pub const HELP_MARK: &str = "?";
-pub const LIGHT_DESKTOP: &str = "Light desktop";
+/// The two switches of the bar: each label names what it sets and never changes; the switch reads on or off.
 pub const DARK_DESKTOP: &str = "Dark desktop";
-pub const WHOLE_SCREEN: &str = "Whole screen";
 pub const REAL_GRAIN: &str = "Real grain";
+pub const ON: &str = "on";
+pub const OFF: &str = "off";
 pub const PLAY_FULL_SCREEN: &str = "Play full screen";
 pub const KEYS_HELP: &str = "Keys: 1 to 6 presets · R replay · Space pause · N next seed · D desktop · G whole screen or real grain · C copy the settings";
 pub const PRESETS: &str = "Presets";

@@ -414,18 +414,15 @@ fn bar(ui: &mut Ui, s: &mut State) {
             s.grip = None;
         }
         let mut dark = s.dark_desktop;
-        let r = ui.toggle("desktop", &mut dark, text::DARK_DESKTOP, text::LIGHT_DESKTOP);
-        buttons.push(r.id);
-        if r.clicked {
+        if switch(ui, "desktop", text::DARK_DESKTOP, &mut dark, &mut buttons) {
             s.dark_desktop = dark;
         }
         let mut grain = matches!(s.kind, ViewKind::Grain { .. });
-        let r = ui.toggle("grain", &mut grain, text::REAL_GRAIN, text::WHOLE_SCREEN);
-        buttons.push(r.id);
-        if r.clicked {
+        if switch(ui, "grain", text::REAL_GRAIN, &mut grain, &mut buttons) {
             s.toggle_grain(None);
         }
-        let r = ui.action("full", text::PLAY_FULL_SCREEN, ActionLook::Plain);
+        // The kit's one framed action that is not a state: it starts something, so it must read as a button.
+        let r = ui.action("full", text::PLAY_FULL_SCREEN, ActionLook::Primary);
         buttons.push(r.id);
         if r.clicked {
             s.full_screen = true;
@@ -439,6 +436,19 @@ fn bar(ui: &mut Ui, s: &mut State) {
         }
     });
     s.bar_buttons = buttons;
+}
+
+/// A switch of the bar, as Outpost Tools shows a setting: a label that names what it sets and never changes, then the
+/// kit's toggle reading on or off. Answers whether it was pressed; the toggle's box is one of the bar's buttons.
+fn switch(ui: &mut Ui, key: &str, label: &str, on: &mut bool, buttons: &mut Vec<Id>) -> bool {
+    let mut pressed = false;
+    ui.node(key, Style { align_items: Align::Center, gap: Vec2::new(GAP, 0.0), shrink: 0.0, ..Style::default() }, |ui| {
+        ui.label(label, Tone::Text);
+        let r = ui.toggle("field", on, text::ON, text::OFF);
+        buttons.push(r.id);
+        pressed = r.clicked;
+    });
+    pressed
 }
 
 /// Play, Replay, the clock and its slider, and Next seed with the seed's help: a box over the stage's bottom.
@@ -492,17 +502,17 @@ fn stage(ui: &mut Ui, s: &mut State, caption: &str) {
     let fills = Style { grow: 1.0, shrink: 1.0, basis: Dim::Px(0.0), min_w: Dim::Px(0.0), min_h: Dim::Px(0.0), ..Style::default() };
     let screen = Style { column: true, position: Position::Relative, ..fills };
     ui.node("screen", screen, |ui| {
-        // The cursor says what a press does: closer (the real grain under it) on the whole screen, back from the grain.
+        // The hand, as on every clickable thing of the kit, wherever a press switches the view: on the screen's
+        // picture in the whole screen, anywhere in the real grain.
         let target = s.view.map(|v| {
             let [x, y, w, h] = v.target.map(|n| n as f32 / s.scale);
             Rect::new(x, y, w, h)
         });
         let whole = matches!(s.kind, ViewKind::Whole);
         let resp = ui.canvas("view", fills, |ui, r| {
-            match (r.hovered, ui.pointer()) {
-                (true, Some(p)) if whole && target.is_some_and(|t| t.contains(p)) => ui.want_cursor(Cursor::ZoomIn),
-                (true, _) if !whole => ui.want_cursor(Cursor::ZoomOut),
-                _ => {}
+            let on_picture = ui.pointer().is_some_and(|p| target.is_some_and(|t| t.contains(p)));
+            if r.hovered && (on_picture || !whole) {
+                ui.want_cursor(Cursor::Hand);
             }
             Vec::new()
         });
