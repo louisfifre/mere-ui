@@ -57,6 +57,9 @@ pub enum Style {
     /// Along horizontal and vertical runs only, square by square, fast along some runs (lanes) that branch and
     /// join, its diagonals drawn as staircases.
     Circuit,
+    /// Spreading by proximity: a grain turns black when the black around it pushes it past its own threshold, so
+    /// dots appear alone ahead of the edge, crowd closer near it, and holes close by themselves.
+    Pressure,
 }
 
 /// Where one grain square stands, read from its arrival and the look alone.
@@ -189,6 +192,12 @@ pub struct Spread {
     /// The hash seeds of the bumps and of the per-grain delays, 32-bit so that a shader can compute them.
     pub detail_seed: u32,
     pub speckle_seed: u32,
+    /// Pressure: when the pressure reaches the end of the band of grain in each coarse square (`map` is where it
+    /// starts), as a share of the longest, 16 bits as `map`. Empty for the other styles.
+    pub band: Vec<u16>,
+    /// Pressure: for each sixty-fourth of the grain thresholds (the share of black), how far across the band the
+    /// mean square has gone, 0 to 1. `[0.0; 65]` for the other styles.
+    pub profile: Table,
 }
 
 /// Shortest times from the sources (index, start time) over a grid of `w` columns, `step(from, to)` the time
@@ -251,7 +260,13 @@ const SIDES: [Side; 4] = [Side::Top, Side::Bottom, Side::Left, Side::Right];
 
 impl Spread {
     pub fn new(seed: u64, p: &Params, width: u32, height: u32) -> Spread {
-        let style = if p.entry_style >= 0.5 { Style::Circuit } else { Style::Organic };
+        let style = if p.entry_style >= 1.5 {
+            Style::Pressure
+        } else if p.entry_style >= 0.5 {
+            Style::Circuit
+        } else {
+            Style::Organic
+        };
         let (fw, fh) = (width as f32, height as f32);
 
         // Where each start stands. Each draw has its own hash key, so adding a draw later changes none of the
@@ -293,7 +308,16 @@ impl Spread {
             *l = [a * phase.cos(), a * phase.sin()];
         }
 
-        let (cols, rows, px, map) = if style == Style::Circuit { circuit(seed, p, &starts, width, height) } else { (0, 0, 0, Vec::new()) };
+        let (mut band, mut profile) = (Vec::new(), [0.0f32; 65]);
+        let (cols, rows, px, map) = match style {
+            Style::Organic => (0, 0, 0, Vec::new()),
+            Style::Circuit => circuit(seed, p, &starts, width, height),
+            Style::Pressure => {
+                let (cols, rows, px, map, b, pr) = pressure(seed, p, &starts, width, height);
+                (band, profile) = (b, pr);
+                (cols, rows, px, map)
+            }
+        };
         Spread {
             style,
             starts,
@@ -310,6 +334,8 @@ impl Spread {
             speckle_seconds: p.entry_speckle_seconds.max(0.0),
             detail_seed: hash(seed, 0xE4) as u32,
             speckle_seed: hash(seed, 0xE3) as u32,
+            band,
+            profile,
         }
     }
 
@@ -348,6 +374,23 @@ impl Spread {
         let (x, y) = ((gx * pace.grain) as f32 + half, (gy * pace.grain) as f32 + half);
         let c = match self.style {
             Style::Organic => self.organic_way(pace, x, y) / pace.longest,
+            Style::Pressure => {
+                let b = threshold(pace.spaced, gx, gy);
+                let (px, cols, rows) = (self.px as f32, self.cols, self.rows);
+                let fx = (x / px - 0.5).clamp(0.0, cols as f32 - 1.0);
+                let fy = (y / px - 0.5).clamp(0.0, rows as f32 - 1.0);
+                let (x0, y0) = (fx as u32, fy as u32);
+                let (x1, y1) = ((x0 + 1).min(cols - 1), (y0 + 1).min(rows - 1));
+                let (tx, ty) = (fx - x0 as f32, fy - y0 as f32);
+                let at = |v: &[u16], cx: u32, cy: u32| v[(cy * cols + cx) as usize] as f32 / 65535.0;
+                let bilinear = |v: &[u16]| {
+                    let top = at(v, x0, y0) * (1.0 - tx) + at(v, x1, y0) * tx;
+                    let bot = at(v, x0, y1) * (1.0 - tx) + at(v, x1, y1) * tx;
+                    top * (1.0 - ty) + bot * ty
+                };
+                let (start, end) = (bilinear(&self.map), bilinear(&self.band));
+                start + (end - start) * curve::read(&self.profile, b)
+            }
             Style::Circuit => {
                 let (c, r) = (((x / self.px as f32) as u32).min(self.cols - 1), ((y / self.px as f32) as u32).min(self.rows - 1));
                 let map = if pace.fill_map.is_empty() { &self.map } else { &pace.fill_map };
@@ -357,7 +400,7 @@ impl Spread {
         let c = curve::read(&pace.spread, c);
         let detail = match self.style {
             Style::Organic => noise32(self.detail_seed, x / self.detail_px, y / self.detail_px),
-            Style::Circuit => 0.0,
+            Style::Circuit | Style::Pressure => 0.0,
         };
         let speckle = unit32(hash32(self.speckle_seed, gx, gy));
         let r = pace.roughness;
@@ -423,6 +466,175 @@ fn circuit(seed: u64, p: &Params, starts: &[Start], width: u32, height: u32) -> 
     }
     let raw_max = raw.iter().cloned().fold(0.0f32, f32::max).max(f32::MIN_POSITIVE);
     (w as u32, h as u32, cpx, raw.iter().map(|&t| (t / raw_max * 65535.0).round() as u16).collect())
+}
+
+/// What a square holds when the pressure is full: the share of black it asks for is 1 - e^-12.
+const P_FULL: f32 = 12.0;
+
+/// Three passes of a box blur of radius `r` over the `w` x `h` field `f` (close to a Gaussian), only inside the
+/// box `x0..=x1`, `y0..=y1`. Outside it `f` and `tmp` are 0, and stay 0 under the blur as long as the box reaches
+/// three radii past what is not 0: the result is that of blurring the whole field, each line summed in the same
+/// order. A window is clipped at the field's edge and divided by the squares it holds.
+fn blur(f: &mut [f32], tmp: &mut [f32], w: usize, h: usize, r: usize, (x0, x1, y0, y1): (usize, usize, usize, usize)) {
+    for _ in 0..3 {
+        for y in y0..=y1 {
+            let row = &f[y * w..(y + 1) * w];
+            let mut acc = 0f32;
+            for v in &row[x0.saturating_sub(r)..=(x0 + r).min(w - 1)] {
+                acc += v;
+            }
+            for x in x0..=x1 {
+                let lo = x as i64 - r as i64;
+                let cnt = ((x + r).min(w - 1) as i64 - lo.max(0) + 1) as f32;
+                tmp[y * w + x] = acc / cnt;
+                if x + r + 1 < w {
+                    acc += row[x + r + 1];
+                }
+                if lo >= 0 {
+                    acc -= row[lo as usize];
+                }
+            }
+        }
+        for x in x0..=x1 {
+            let mut acc = 0f32;
+            for y in y0.saturating_sub(r)..=(y0 + r).min(h - 1) {
+                acc += tmp[y * w + x];
+            }
+            for y in y0..=y1 {
+                let lo = y as i64 - r as i64;
+                let cnt = ((y + r).min(h - 1) as i64 - lo.max(0) + 1) as f32;
+                f[y * w + x] = acc / cnt;
+                if y + r + 1 < h {
+                    acc += tmp[(y + r + 1) * w + x];
+                }
+                if lo >= 0 {
+                    acc -= tmp[lo as usize * w + x];
+                }
+            }
+        }
+    }
+}
+
+/// The pressure spread's coarse fields, a mean field on squares of `entry_coarse_px`: each square holds a
+/// pressure that rises with the share of black in a zone of about `entry_pressure_zone_px` around it (raised to
+/// `entry_pressure_sharpness`) and falls with the ground's slowness; a grain of threshold `b` turns black when
+/// its square's pressure reaches `-ln(1 - b)`. The pressure starts full at the first starting place only.
+///
+/// Returns the squares across and down, their side, `map` (when the pressure first rises above 0 in each: the
+/// band of grain starts) and `band` (when it reaches the level of the last threshold: solid black), both as shares
+/// of the longest `band` in 16 bits, and `profile`, the mean share of the way across the band at which each
+/// sixty-fourth of the thresholds is reached. A square the pressure has not filled after 20000 steps reads the
+/// last step for the levels it did not reach.
+fn pressure(seed: u64, p: &Params, starts: &[Start], width: u32, height: u32) -> (u32, u32, u32, Vec<u16>, Vec<u16>, Table) {
+    const LEVELS: usize = 65;
+    let b = p.entry_coarse_px.max(4);
+    let (w, h) = (width.div_ceil(b).max(1) as usize, height.div_ceil(b).max(1) as usize);
+    let n = w * h;
+    let patch = p.entry_patch_px.max(1.0);
+    let speed_seed = hash(seed, 0xE5);
+    let slow: Vec<f32> = (0..n)
+        .map(|i| {
+            let (x, y) = (((i % w) as f32 + 0.5) * b as f32, ((i / w) as f32 + 0.5) * b as f32);
+            (p.entry_unevenness * (2.0 * noise(speed_seed, x / patch, y / patch) - 1.0)).exp()
+        })
+        .collect();
+    let sharp = p.entry_pressure_sharpness.max(0.5);
+    let r = (p.entry_pressure_zone_px / b as f32 / 2.0).round().max(1.0) as usize;
+    // The pressure at which each level of the threshold is reached: level k is the share k / 64 of black, the
+    // last one a little short of 1.
+    let theta: Vec<f32> = (0..LEVELS).map(|k| if k + 1 == LEVELS { -(1.0 / 8192.0f32).ln() } else { -(1.0 - k as f32 / 64.0).ln() }).collect();
+
+    let mut pr = vec![0.0f32; n];
+    let mut times = vec![f32::NAN; n * LEVELS];
+    let mut next = vec![0u8; n];
+    let (mut c0, mut c1, mut r0, mut r1) = (w, 0usize, h, 0usize);
+    let mut full = 0usize;
+    for i in squares(starts[0].point, b, w, h) {
+        pr[i] = P_FULL;
+        times[i * LEVELS..(i + 1) * LEVELS].fill(0.0);
+        next[i] = LEVELS as u8;
+        (c0, c1, r0, r1) = (c0.min(i % w), c1.max(i % w), r0.min(i / w), r1.max(i / w));
+        full += 1;
+    }
+    let mut d = vec![0.0f32; n];
+    let mut tmp = vec![0.0f32; n];
+    let mut last = 0usize;
+    for step in 1..=20_000usize {
+        if full == n {
+            break;
+        }
+        last = step;
+        // The box of squares the black can reach this step, and no more: `d` is 0 outside it.
+        let g = 3 * r + 1;
+        let bx = (c0.saturating_sub(g), (c1 + g).min(w - 1), r0.saturating_sub(g), (r1 + g).min(h - 1));
+        for y in bx.2..=bx.3 {
+            for x in bx.0..=bx.1 {
+                let i = y * w + x;
+                d[i] = if pr[i] > 0.0 { 1.0 - (-pr[i]).exp() } else { 0.0 };
+            }
+        }
+        blur(&mut d, &mut tmp, w, h, r, bx);
+        let (mut nc0, mut nc1, mut nr0, mut nr1) = (c0, c1, r0, r1);
+        for y in bx.2..=bx.3 {
+            for x in bx.0..=bx.1 {
+                let i = y * w + x;
+                let before = pr[i];
+                if before >= P_FULL {
+                    continue;
+                }
+                let after = (before + 0.5 * d[i].powf(sharp) / slow[i]).min(P_FULL);
+                if after <= before {
+                    continue;
+                }
+                pr[i] = after;
+                if before == 0.0 {
+                    (nc0, nc1, nr0, nr1) = (nc0.min(x), nc1.max(x), nr0.min(y), nr1.max(y));
+                }
+                while (next[i] as usize) < LEVELS {
+                    let k = next[i] as usize;
+                    // Level 0 is the first step the pressure is above 0, the others the step it passes theta.
+                    if k > 0 && after < theta[k] {
+                        break;
+                    }
+                    let f = ((theta[k] - before) / (after - before)).clamp(0.0, 1.0);
+                    times[i * LEVELS + k] = (step - 1) as f32 + f;
+                    next[i] += 1;
+                }
+                if after >= P_FULL {
+                    full += 1;
+                }
+            }
+        }
+        (c0, c1, r0, r1) = (nc0, nc1, nr0, nr1);
+    }
+    for i in 0..n {
+        for k in next[i] as usize..LEVELS {
+            times[i * LEVELS + k] = last as f32;
+        }
+    }
+
+    let (t0, t64) = (|i: usize| times[i * LEVELS], |i: usize| times[i * LEVELS + LEVELS - 1]);
+    let longest = (0..n).map(t64).fold(0.0f32, f32::max).max(f32::MIN_POSITIVE);
+    let share = |v: f32| (v / longest * 65535.0).round() as u16;
+    let map: Vec<u16> = (0..n).map(|i| share(t0(i))).collect();
+    let band: Vec<u16> = (0..n).map(|i| share(t64(i))).collect();
+    let mut profile = [0.0f32; LEVELS];
+    let mut count = 0usize;
+    for i in (0..n).filter(|&i| t64(i) > t0(i)) {
+        count += 1;
+        for (k, v) in profile.iter_mut().enumerate() {
+            *v += (times[i * LEVELS + k] - t0(i)) / (t64(i) - t0(i));
+        }
+    }
+    for (k, v) in profile.iter_mut().enumerate() {
+        *v = if count > 0 { *v / count as f32 } else { k as f32 / 64.0 };
+    }
+    profile[0] = 0.0;
+    for k in 1..LEVELS {
+        profile[k] = profile[k].max(profile[k - 1]);
+    }
+    profile[LEVELS - 1] = 1.0;
+    (w as u32, h as u32, b, map, band, profile)
 }
 
 /// The circuit's map with its pockets eaten from their rim, in integers so that a page in JavaScript gets the same

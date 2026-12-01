@@ -31,7 +31,7 @@ fn no_fill_leaves_the_spreads_own_map() {
         }
     }
     // The other styles have none whatever the setting.
-    for style in [0.0] {
+    for style in [0.0, 2.0] {
         let mut p = circuit(4.0);
         p.set("entry_style", style).unwrap();
         assert!(Entry::new(3, &p, W, H).pace.fill_map.is_empty(), "style {style}");

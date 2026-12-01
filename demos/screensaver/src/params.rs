@@ -96,11 +96,13 @@ params! {
     entry_coarse_px: u32 = 16;
     /// How the front moves: 0 organic, one connected shape growing from its starting place with a wobbling
     /// outline; 1 circuit, along horizontal and vertical runs only, square by square, with fast lanes that branch
-    /// and join and staircases for diagonals.
+    /// and join and staircases for diagonals; 2 pressure, by proximity: a grain turns black when there is enough
+    /// black around it.
     entry_style: f32 = 0.0;
-    /// Circuit: variation of the spreading speed by place: 0 spreads evenly, higher leaves slow pockets.
+    /// Circuit and pressure: variation of the spreading speed by place: 0 spreads evenly, higher makes some regions
+    /// spread slower and others faster.
     entry_unevenness: f32 = 0.35;
-    /// Circuit: size in device pixels of the regions that spread fast or slow.
+    /// Circuit and pressure: size in device pixels of the regions that spread fast or slow.
     entry_patch_px: f32 = 280.0;
     /// Circuit: side in device pixels of the squares the front eats one by one.
     entry_circuit_px: u32 = 8;
@@ -115,6 +117,10 @@ params! {
     /// Circuit: how many times faster than the front's own pace of one square a pocket (a part of the desktop the
     /// black has closed in) is eaten from its rim; 0 leaves it until the front gets there.
     entry_circuit_fill: f32 = 0.0;
+    /// Pressure: width in device pixels of the zone whose black pushes a grain: wider gives a wider band of grain.
+    entry_pressure_zone_px: f32 = 96.0;
+    /// Pressure: how much more a grain is pushed near the black than far from it: higher gives a sharper edge.
+    entry_pressure_sharpness: f32 = 2.0;
     /// Size in device pixels of the small bumps that make the front crumble.
     entry_detail_px: f32 = 12.0;
     /// How far those bumps delay the front, at a roughness of 1.
