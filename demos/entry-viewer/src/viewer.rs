@@ -414,15 +414,11 @@ fn bar(ui: &mut Ui, s: &mut State) {
             s.grip = None;
         }
         let mut dark = s.dark_desktop;
-        let r = ui.toggle("desktop", &mut dark, text::DARK_DESKTOP, text::LIGHT_DESKTOP);
-        buttons.push(r.id);
-        if r.clicked {
+        if switch(ui, "desktop", text::DARK_DESKTOP, &mut dark, &mut buttons) {
             s.dark_desktop = dark;
         }
         let mut grain = matches!(s.kind, ViewKind::Grain { .. });
-        let r = ui.toggle("grain", &mut grain, text::REAL_GRAIN, text::WHOLE_SCREEN);
-        buttons.push(r.id);
-        if r.clicked {
+        if switch(ui, "grain", text::REAL_GRAIN, &mut grain, &mut buttons) {
             s.toggle_grain(None);
         }
         let r = ui.action("full", text::PLAY_FULL_SCREEN, ActionLook::Plain);
@@ -439,6 +435,19 @@ fn bar(ui: &mut Ui, s: &mut State) {
         }
     });
     s.bar_buttons = buttons;
+}
+
+/// A switch of the bar, as Outpost Tools shows a setting: a label that names what it sets and never changes, then the
+/// kit's toggle reading on or off. Answers whether it was pressed; the toggle's box is one of the bar's buttons.
+fn switch(ui: &mut Ui, key: &str, label: &str, on: &mut bool, buttons: &mut Vec<Id>) -> bool {
+    let mut pressed = false;
+    ui.node(key, Style { align_items: Align::Center, gap: Vec2::new(GAP, 0.0), shrink: 0.0, ..Style::default() }, |ui| {
+        ui.label(label, Tone::Text);
+        let r = ui.toggle("field", on, text::ON, text::OFF);
+        buttons.push(r.id);
+        pressed = r.clicked;
+    });
+    pressed
 }
 
 /// Play, Replay, the clock and its slider, and Next seed with the seed's help: a box over the stage's bottom.
