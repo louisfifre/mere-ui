@@ -1,5 +1,6 @@
-//! The viewer as an application of the kit: a stage that shows the entry pixel for pixel, a transport bar that is
-//! always there, and a panel of presets, view and every setting of the core's table with its sentence.
+//! The viewer as an application of the kit, laid out as the world preview of Outpost Tools: the panel at the left,
+//! its sections folds, the preset and every setting of the core's table a value row whose sentence is its help, and a
+//! stage that shows the entry pixel for pixel under a transport bar that is always there.
 //!
 //! The Ui and the state are two fields so that the Ui can build with the state borrowed mutably.
 
@@ -7,25 +8,30 @@ use crate::model::{Model, View, ViewKind, desktop_view, screen_point, view_geome
 use crate::text;
 use mere_app::{App, Cursor, Event, Gfx};
 use mere_draw::{Dissolve, DissolveView, DrawList, ImageId, TimesId};
-use mere_layout::{Align, Dim, Edges, Margin, Side, Style};
+use mere_layout::{Align, Dim, Edges, Justify, Style};
 use mere_log::observe;
 use mere_math::{Rect, Vec2};
-use mere_ui::tokens::{GAP, GAP_TIGHT, GAP_WIDE};
+use mere_ui::tokens::{CONTROL_COMPACT, GAP, GAP_WIDE};
 use mere_ui::{
-    ActionLook, CurveEdit, Id, ImmediateRow, NumberSpec, Part, StagePlan, TextLook, Theme, Tone, Ui, curve_edit, slider,
+    ActionLook, CurveEdit, GUTTER, HelpText, Id, NumberSpec, Part, SelectOpts, StagePlan, TextLook, Theme, Tone, Ui, ValueResp,
+    ValueRow, curve_edit, slider,
 };
 use saver::{Desktop, stand_in};
 use screensaver::params::{ENTRY_SETTINGS, Kind, Setting};
 use screensaver::variants::ENTRY_VARIANTS;
 use std::time::Instant;
 
-/// The right panel's width, in logical px.
+/// The left panel's width, in logical px.
 pub const PANEL_W: f32 = 440.0;
-/// The time slider's width and the settings' sliders'. A slider takes a fixed width, and the panel is this wide
-/// less the scrollbar's gutter.
+/// A row's width as the panel lays it out, less the scrollbar's gutter: what its label's lines are broken at.
+const ROW_W: f32 = PANEL_W - GUTTER;
+/// The time slider's width.
 const TIME_SLIDER_W: f32 = 260.0;
-const SETTING_SLIDER_W: f32 = 400.0;
+/// The control column of every value row: a setting's slider takes it whole, a curve's square fits in it.
+const CONTROL_W: f32 = 180.0;
 const CURVE_SIDE: f32 = 160.0;
+/// The open help past the settings' indices: the preset's.
+pub const PRESET_HELP: usize = ENTRY_SETTINGS.len();
 /// The time slider's step, in seconds.
 const TIME_STEP: f64 = 0.05;
 /// A frame after a stall (a window being dragged) moves the clock by at most this, so that the entry does not jump.
@@ -54,8 +60,13 @@ struct State {
     panel_y: f32,
     /// One editor state per setting of the table, used by the curves.
     curves: Vec<CurveEdit>,
-    /// The ids of the preset rows, so that Space is left to a row that has the keyboard.
-    rows: Vec<Id>,
+    /// The setting whose help is open (`PRESET_HELP` for the preset's).
+    help: Option<usize>,
+    /// Each fold of the panel open: presets, view, settings.
+    folds: [bool; 3],
+    /// The preset's select and whether its list was open, so that Space is left to them while they have the keyboard.
+    select: Id,
+    select_open: bool,
     view_id: Id,
     view: Option<View>,
     full: Option<(bool, Vec<u8>)>,
@@ -140,8 +151,8 @@ impl State {
             }
             'r' | 'R' => self.replay(),
             ' ' => {
-                // A preset row that has the keyboard takes Space itself; a slider or a curve never reads it.
-                if ui.focused().is_none_or(|f| !self.rows.contains(&f)) {
+                // The preset's select takes Space itself while it has the keyboard; a slider or a curve never reads it.
+                if !self.select_open && ui.focused() != Some(self.select) {
                     self.toggle_play();
                 }
             }
@@ -173,7 +184,10 @@ impl Viewer {
                 kind: ViewKind::Whole,
                 panel_y: 0.0,
                 curves: vec![CurveEdit::default(); ENTRY_SETTINGS.len()],
-                rows: Vec::new(),
+                help: None,
+                folds: [true; 3],
+                select: Id::ROOT,
+                select_open: false,
                 view_id: Id::ROOT,
                 view: None,
                 full: None,
@@ -204,6 +218,15 @@ impl Viewer {
         self
     }
 
+    /// Opens the help of the setting `name` (a curve by its prefix), or the preset's for "preset": for a picture of it.
+    pub fn help_open(mut self, name: &str) -> Result<Viewer, String> {
+        self.s.help = match name {
+            "preset" => Some(PRESET_HELP),
+            _ => Some(ENTRY_SETTINGS.iter().position(|s| s.name == name).ok_or_else(|| format!("no setting named {name}"))?),
+        };
+        Ok(self)
+    }
+
     /// Scrolls the panel by `px` (kept within the panel once it is measured): for a picture of its end.
     pub fn panel_scrolled(mut self, px: f32) -> Viewer {
         self.s.panel_y = px;
@@ -225,14 +248,6 @@ impl Viewer {
     }
 }
 
-fn row_style() -> Style {
-    Style { align_items: Align::Center, gap: Vec2::new(GAP, 0.0), ..Style::default() }
-}
-
-fn push_right() -> Style {
-    Style { margin: Margin { left: Side::Auto, ..Margin::default() }, ..Style::default() }
-}
-
 fn transport(ui: &mut Ui, s: &mut State) {
     let style = Style { wrap: true, gap: Vec2::new(GAP_WIDE, GAP), align_items: Align::Center, pad: Edges::new(0.0, 0.0, GAP, 0.0), shrink: 0.0, ..Style::default() };
     ui.node("bar", style, |ui| {
@@ -244,7 +259,10 @@ fn transport(ui: &mut Ui, s: &mut State) {
             s.replay();
         }
         let end = s.end();
-        ui.text(text::TIME, TextLook::body(Tone::Muted));
+        // The clock at the left moves with the entry; it keeps the end's width, so that the slider does not move.
+        let body = TextLook::body(Tone::Text);
+        let clock = Style { w: Dim::Px(body.width(&text::seconds(end)).ceil()), shrink: 0.0, justify: Justify::End, ..Style::default() };
+        ui.node("clock", clock, |ui| ui.text(&text::seconds(s.t), body));
         let mut t = s.t;
         let spec = NumberSpec { min: 0.0, max: end, step: TIME_STEP };
         slider(ui, "time", &mut t, spec, TIME_SLIDER_W);
@@ -253,7 +271,7 @@ fn transport(ui: &mut Ui, s: &mut State) {
             s.t = t;
             s.playing = false;
         }
-        ui.text(&text::time_of(s.t, end), TextLook::body(Tone::Text));
+        ui.text(&text::seconds(end), TextLook::body(Tone::Muted));
         ui.text(&text::seed_is(s.model.seed), TextLook::body(Tone::Text));
         if ui.action("next", text::NEXT_SEED, ActionLook::Plain).clicked {
             s.next_seed();
@@ -286,26 +304,45 @@ fn stage(ui: &mut Ui, s: &mut State, caption: &str) {
     });
 }
 
+/// Turns a press on a row's help mark into its help open (or closed again), and the help's cross into none.
+fn help_press(s: &mut State, which: usize, r: &ValueResp) {
+    if r.mark.clicked {
+        s.help = if s.help == Some(which) { None } else { Some(which) };
+    }
+    if r.help.is_some_and(|h| h.closed) {
+        s.help = None;
+    }
+}
+
+/// The preset: chosen in a select, as the preview chooses among names, its question in the help.
 fn presets(ui: &mut Ui, s: &mut State) {
-    ui.titled_group("presets", text::PRESETS, |_| {}, |ui| {
-        for (i, v) in ENTRY_VARIANTS.iter().enumerate() {
-            let row = ImmediateRow { label: v.name, selected: i == s.model.preset, ..ImmediateRow::default() };
-            let r = ui.immediate_row(&format!("preset{i}"), row);
-            s.rows.push(r.id);
-            if r.clicked {
-                s.choose_preset(i);
+    let mut open = s.folds[0];
+    ui.fold("presets", text::PRESETS, &mut open, |ui| {
+        let v = &ENTRY_VARIANTS[s.model.preset];
+        let label = if s.model.own_settings() { text::own_settings(v.name) } else { text::PRESET.to_string() };
+        let help = (s.help == Some(PRESET_HELP)).then_some(HelpText { title: v.name, hint: v.question, facts: "" });
+        let row = ValueRow { label: &label, note: "", mark: text::HELP_MARK, width: ROW_W, control_w: CONTROL_W, gutter: 0.0 };
+        let names: Vec<String> = ENTRY_VARIANTS.iter().map(|v| v.name.to_string()).collect();
+        let mut chosen = s.model.preset;
+        let mut picked = None;
+        let r = ui.value_row("preset", row, help, |ui| {
+            picked = Some(ui.select_menu("select", &names, &mut chosen, SelectOpts { height: Some(CONTROL_COMPACT), ..SelectOpts::default() }));
+        });
+        help_press(s, PRESET_HELP, &r);
+        if let Some(r) = picked {
+            s.select = r.resp.id;
+            s.select_open = r.open;
+            if r.changed {
+                s.choose_preset(chosen);
             }
         }
-        let below = Style { column: true, gap: Vec2::new(0.0, GAP_TIGHT), pad: Edges::new(GAP, 0.0, 0.0, 0.0), ..Style::default() };
-        ui.node("which", below, |ui| {
-            ui.label(&s.model.preset_label(), Tone::Text);
-            ui.paragraph(ENTRY_VARIANTS[s.model.preset].question, TextLook::small(Tone::Muted));
-        });
     });
+    s.folds[0] = open;
 }
 
 fn view_group(ui: &mut Ui, s: &mut State) {
-    ui.titled_group("view", text::VIEW, |_| {}, |ui| {
+    let mut open = s.folds[1];
+    ui.fold("view", text::VIEW, &mut open, |ui| {
         let mut dark = s.dark_desktop;
         if ui.toggle("desktop", &mut dark, text::DARK_DESKTOP, text::LIGHT_DESKTOP).clicked {
             s.dark_desktop = dark;
@@ -318,42 +355,42 @@ fn view_group(ui: &mut Ui, s: &mut State) {
             s.full_screen = true;
         }
     });
+    s.folds[1] = open;
 }
 
+/// One setting as a value row: its value as the note, its slider or curve as the control, its sentence as the help.
+/// A curve's four numbers are the help's last line: the drawing says the rest.
 fn setting(ui: &mut Ui, s: &mut State, i: usize, set: &Setting) {
-    ui.group(set.name, |ui| {
-        let fields = set.fields();
-        let now: Vec<f64> = fields.iter().map(|f| exact(s.model.get(f).unwrap_or(0.0) as f32)).collect();
-        let value = match set.kind {
-            Kind::Number { step, .. } => text::number_value(now[0], decimals(step)),
-            Kind::Curve => text::curve_value(&[now[0], now[1], now[2], now[3]]),
-        };
-        ui.node("head", row_style(), |ui| {
-            ui.text(set.label, TextLook::body(Tone::Text));
-            ui.node("value", push_right(), |ui| ui.text(&value, TextLook::body(Tone::Muted)));
-        });
-        let around = Style { pad: Edges::vh(GAP_TIGHT, 0.0), ..Style::default() };
-        ui.node("control", around, |ui| match set.kind {
-            Kind::Number { min, max, step } => {
-                let spec = NumberSpec { min: exact(min), max: exact(max), step: exact(step) };
-                let mut v = now[0];
-                slider(ui, set.name, &mut v, spec, SETTING_SLIDER_W);
-                if (v - now[0]).abs() > 1e-9 {
-                    let _ = s.model.set(set.name, v);
+    let fields = set.fields();
+    let now: Vec<f64> = fields.iter().map(|f| exact(s.model.get(f).unwrap_or(0.0) as f32)).collect();
+    let (note, facts) = match set.kind {
+        Kind::Number { step, .. } => (text::number_value(now[0], decimals(step)), String::new()),
+        Kind::Curve => (String::new(), text::curve_value(&[now[0], now[1], now[2], now[3]])),
+    };
+    let help = (s.help == Some(i)).then_some(HelpText { title: set.label, hint: set.sentence, facts: &facts });
+    let row = ValueRow { label: set.label, note: &note, mark: text::HELP_MARK, width: ROW_W, control_w: CONTROL_W, gutter: 0.0 };
+    let model = &mut s.model;
+    let curve = &mut s.curves[i];
+    let r = ui.value_row(set.name, row, help, |ui| match set.kind {
+        Kind::Number { min, max, step } => {
+            let spec = NumberSpec { min: exact(min), max: exact(max), step: exact(step) };
+            let mut v = now[0];
+            slider(ui, "field", &mut v, spec, CONTROL_W);
+            if (v - now[0]).abs() > 1e-9 {
+                let _ = model.set(set.name, v);
+            }
+        }
+        Kind::Curve => {
+            let mut c = [now[0], now[1], now[2], now[3]];
+            curve_edit(ui, "field", &mut c, CURVE_SIDE, curve);
+            for (k, f) in fields.iter().enumerate() {
+                if (c[k] - now[k]).abs() > 1e-9 {
+                    let _ = model.set(f, c[k]);
                 }
             }
-            Kind::Curve => {
-                let mut c = [now[0], now[1], now[2], now[3]];
-                curve_edit(ui, set.name, &mut c, CURVE_SIDE, &mut s.curves[i]);
-                for (k, f) in fields.iter().enumerate() {
-                    if (c[k] - now[k]).abs() > 1e-9 {
-                        let _ = s.model.set(f, c[k]);
-                    }
-                }
-            }
-        });
-        ui.paragraph(set.sentence, TextLook::small(Tone::Muted));
+        }
     });
+    help_press(s, i, &r);
 }
 
 fn panel(ui: &mut Ui, s: &mut State) {
@@ -361,11 +398,13 @@ fn panel(ui: &mut Ui, s: &mut State) {
     ui.panel_scroll("panel", &mut y, |ui| {
         presets(ui, s);
         view_group(ui, s);
-        ui.titled_group("settings", text::SETTINGS, |_| {}, |ui| {
+        let mut open = s.folds[2];
+        ui.fold("settings", text::SETTINGS, &mut open, |ui| {
             for (i, set) in ENTRY_SETTINGS.iter().enumerate() {
                 setting(ui, s, i, set);
             }
         });
+        s.folds[2] = open;
     });
     s.panel_y = y;
 }
@@ -383,12 +422,11 @@ impl Viewer {
         let (w, h) = self.s.size;
         let scale = self.s.scale;
         self.ui.begin_frame(Vec2::new(w as f32 / scale, h as f32 / scale));
-        self.s.rows.clear();
         let caption = match self.s.view {
             Some(v) => self.s.caption(&v),
             None => String::new(),
         };
-        let plan = StagePlan { widths: [None, Some(PANEL_W)], stacked: false, stage_h: 0.0, gap: GAP_WIDE, pad: Edges::all(GAP_WIDE) };
+        let plan = StagePlan { widths: [Some(PANEL_W), None], stacked: false, stage_h: 0.0, gap: GAP_WIDE, pad: Edges::all(GAP_WIDE) };
         let mut unused = [0.0f32; 2];
         let s = &mut self.s;
         let resp = self.ui.stage_template("page", plan, &mut unused, |ui, part| match part {

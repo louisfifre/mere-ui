@@ -9,7 +9,7 @@ pub const PAUSE: &str = "Pause";
 pub const PLAY: &str = "Play";
 pub const NEXT_SEED: &str = "Next seed";
 pub const SEED: &str = "Seed";
-pub const TIME: &str = "Time";
+pub const HELP_MARK: &str = "?";
 pub const LIGHT_DESKTOP: &str = "Light desktop";
 pub const DARK_DESKTOP: &str = "Dark desktop";
 pub const WHOLE_SCREEN: &str = "Whole screen";
@@ -21,12 +21,7 @@ pub const VIEW: &str = "View";
 pub const SETTINGS: &str = "Settings";
 pub const CURVE_FIELDS: [&str; 4] = ["x1", "y1", "x2", "y2"];
 
-/// The preset line while every setting is the preset's.
-pub fn preset_named(name: &str) -> String {
-    format!("{PRESET}: {name}")
-}
-
-/// The preset line once a setting has moved from the preset it started from.
+/// The preset row's label once a setting has moved from the preset it started from.
 pub fn own_settings(name: &str) -> String {
     format!("Your own settings (started from {name})")
 }
@@ -41,9 +36,9 @@ pub fn grain_caption(x: u32, y: u32, w: u32, h: u32) -> String {
     format!("Real grain, from pixel ({x}, {y}) of {w} × {h}")
 }
 
-/// The clock beside the Time slider: where the entry is and where it ends, in seconds.
-pub fn time_of(t: f64, end: f64) -> String {
-    format!("{t:.1} s of {end:.1} s")
+/// A moment of the entry, in seconds: the clock at the left of the time slider, and its end at the right.
+pub fn seconds(t: f64) -> String {
+    format!("{t:.1} s")
 }
 
 /// The seed of the entry on show.

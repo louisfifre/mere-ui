@@ -63,17 +63,17 @@ fn entry_changed_reports_each_new_entry_once() {
 }
 
 #[test]
-fn preset_label_names_the_preset_then_own_settings() {
-    for (i, v) in ENTRY_VARIANTS.iter().enumerate() {
+fn a_moved_setting_makes_the_settings_your_own_until_it_is_back() {
+    for i in 0..ENTRY_VARIANTS.len() {
         let mut m = Model::new(1, 0, SCREEN);
         m.choose_preset(i);
         assert_eq!(m.preset, i);
-        assert_eq!(m.preset_label(), format!("Preset: {}", v.name));
+        assert!(!m.own_settings());
         let before = m.get("entry_seconds").unwrap();
         m.set("entry_seconds", before + 1.0).unwrap();
-        assert_eq!(m.preset_label(), format!("Your own settings (started from {})", v.name));
+        assert!(m.own_settings());
         m.set("entry_seconds", before).unwrap();
-        assert_eq!(m.preset_label(), format!("Preset: {}", v.name));
+        assert!(!m.own_settings());
     }
 }
 

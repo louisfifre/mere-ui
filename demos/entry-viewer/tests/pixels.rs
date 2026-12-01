@@ -2,7 +2,7 @@
 //! core's CPU reference at the pixels the view keeps (one in N of the whole screen, or every one at the real grain).
 
 use entry_viewer::model::{Model, ViewKind};
-use entry_viewer::viewer::Viewer;
+use entry_viewer::viewer::{PANEL_W, Viewer};
 use mere_ui::Theme;
 use saver::{Desktop, stand_in};
 use screensaver::entry::dither;
@@ -39,6 +39,8 @@ fn check(preset: usize, kind: ViewKind) {
     let view = viewer.last_view().expect("the stage was laid out");
     let [tx, ty, tw, th] = view.target;
     assert!(tw > 100 && th > 100 && tx + tw <= WINDOW.0 && ty + th <= WINDOW.1, "target {:?}", view.target);
+    // The panel is at the left: the stage starts past it.
+    assert!(tx as f32 >= PANEL_W, "the stage starts at {tx}, inside the panel");
     if matches!(kind, ViewKind::Whole) {
         assert!(view.stride > 1, "the whole screen does not fit at one pixel in this window");
     }

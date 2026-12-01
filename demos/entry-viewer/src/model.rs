@@ -1,7 +1,6 @@
 //! The viewer's state without a window: the seed, the settings, the preset they started from, the entry solved
 //! for them and the geometry of what is shown. Pure, so that every rule is tested without a display.
 
-use crate::text;
 use screensaver::params::ENTRY_SETTINGS;
 use screensaver::variants::ENTRY_VARIANTS;
 use screensaver::{Entry, Params, Spread};
@@ -78,16 +77,11 @@ impl Model {
         self.preset = i;
     }
 
-    /// "Preset: name" while every field of every setting is the preset's, else the own-settings sentence. Only the
-    /// settings' fields count: a parameter no slider reaches cannot make the entry "your own".
-    pub fn preset_label(&self) -> String {
-        let v = &ENTRY_VARIANTS[self.preset];
-        let reference = v.params();
-        let same = ENTRY_SETTINGS
-            .iter()
-            .flat_map(|s| s.fields())
-            .all(|f| value_of(&self.params, &f) == value_of(&reference, &f));
-        if same { text::preset_named(v.name) } else { text::own_settings(v.name) }
+    /// Whether a setting's field has moved from the preset it started from: the settings are then "your own". Only
+    /// the settings' fields count: a parameter no slider reaches cannot make the entry "your own".
+    pub fn own_settings(&self) -> bool {
+        let reference = ENTRY_VARIANTS[self.preset].params();
+        !ENTRY_SETTINGS.iter().flat_map(|s| s.fields()).all(|f| value_of(&self.params, &f) == value_of(&reference, &f))
     }
 
     /// Sets one parameter by its field name (a count rounds, as `Params::set` does).
