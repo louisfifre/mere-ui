@@ -5,7 +5,10 @@
 //! Determinism: the same seed, parameters, grid and time give the same frame, on the same build and
 //! platform; across platforms `sin` and `exp` may differ in the last bit.
 //!
-//! Frame time: see tests/frame_time.rs
+//! Frame time, measured by `tests/frame_time.rs` in release on 2026-12-01 (win-serv), for the 160 x 90 grid
+//! of a 3840 x 2160 display at 24 px cells: about 140 µs a frame in the scene (226 µs at most), 22 µs during
+//! the entry, and 2.3 ms once for `Saver::new`, which runs the entry's shortest paths. Cheap enough that the
+//! window's cost will be drawing the glyphs, not computing them.
 
 pub mod entry;
 pub mod frame;
