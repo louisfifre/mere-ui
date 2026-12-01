@@ -7,12 +7,12 @@
 //! platform; across platforms `sin` and `exp` may differ in the last bit.
 //!
 //! Costs, measured by `tests/frame_time.rs` in release on 2026-12-01 (a home server, the gnu toolchain), for a
-//! 3840 x 2160 display: the scene's 160 x 90 grid at 24 px cells takes about 130 µs a frame. The entry takes
-//! about 95 ms once to prepare at its default grain of 2 px (the spread on 16 px squares, then each of the
-//! 2 million grains' arrivals) and 360 ms at 1 px (8.3 million grains); shading every grain on the CPU
-//! (`Entry::paint`, a power per grain) costs about 100 ms a frame at 2 px and 400 ms at 1 px, far too slow for a
-//! window, which shades on the GPU instead: either from the arrival map uploaded once, or from the coarse map
-//! alone (65 KB in 16 bits) with the arrival computed in the shader, as the preview's page does.
+//! 3840 x 2160 display: the scene's 160 x 90 grid at 24 px cells takes about 40 µs a frame. The entry takes about
+//! 130 ms once to prepare at its default grain of 2 px (each of the 2 million grains' organic way and arrival)
+//! and 530 ms at 1 px (8.3 million grains); shading every grain on the CPU (`Entry::paint`, a table read per
+//! grain) costs about 30 ms a frame at 2 px and 120 ms at 1 px, too slow for a window, which shades on the GPU
+//! instead: either from the arrival map uploaded once, or from a few numbers per seed (and the circuit's coarse
+//! map) with the arrival computed in the shader, as the preview's page does.
 
 pub mod curve;
 pub mod entry;
