@@ -10,16 +10,18 @@ const H: u32 = 240;
 
 type Setting = (&'static str, f32);
 
-const CASES: [&[Setting]; 5] = [
-    &[],
-    &[("entry_bits", 3.0), ("entry_grain_px", 1.0)],
-    &[("entry_bits", 8.0), ("entry_passage_grey", 40.0), ("entry_grain_px", 4.0)],
-    &[("entry_roughness", 0.0), ("entry_bend", 1.0), ("entry_curve_seconds", 2.0)],
-    &[("entry_bits", 2.0), ("entry_roughness", 2.0), ("entry_bend", 5.0), ("entry_curve_seconds", 8.0)],
+/// An entry variant, then settings moved over it: every preset, and the ends of the sliders.
+const CASES: [(&str, &[Setting]); 6] = [
+    ("one-bit", &[]),
+    ("wave", &[]),
+    ("circuit", &[]),
+    ("one-bit", &[("entry_bits", 3.0), ("entry_grain_px", 1.0)]),
+    ("wave", &[("entry_bits", 8.0), ("entry_passage_grey", 40.0), ("entry_grain_px", 4.0), ("entry_reach_seconds", 5.0), ("entry_veil", 0.6)]),
+    ("one-bit", &[("entry_bits", 2.0), ("entry_roughness", 2.0), ("entry_bend_min", 4.0), ("entry_bend_max", 4.0), ("entry_ramp_seconds_min", 0.2), ("entry_spread_power", 0.3)]),
 ];
 
-fn params(settings: &[Setting]) -> Params {
-    let mut p = Params::default();
+fn params((name, settings): (&str, &[Setting])) -> Params {
+    let mut p = screensaver::variants::entry_variant(name).unwrap().params();
     for (n, v) in settings {
         p.set(n, *v).unwrap();
     }
@@ -106,7 +108,7 @@ fn shot(seed: u64, p: &Params, t: f64, desktop: Desktop) -> Vec<u8> {
 fn the_gpu_entry_equals_the_cores_reference() {
     for seed in [1u64, 7] {
         for (c, settings) in CASES.iter().enumerate() {
-            let p = params(settings);
+            let p = params(*settings);
             let saver = Saver::new(seed, &p, W, H);
             let desktop = if (c + seed as usize) % 2 == 0 { Desktop::Light } else { Desktop::Dark };
             let desk = stand_in(desktop, W, H);

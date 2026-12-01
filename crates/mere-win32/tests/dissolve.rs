@@ -25,7 +25,8 @@ fn ground() -> Color {
 }
 
 fn dissolve(steps: u32, passage_grey: f32) -> Dissolve {
-    Dissolve { times: TimesId(1), square_px: SQUARE, now: 2.25, steps, seconds: 4.5, bend: 1.0, passage_grey }
+    // Half the curve gone at bend 2: 1 - (1 - 0.5)^2 = 0.75.
+    Dissolve { times: TimesId(1), square_px: SQUARE, now: 2.25, steps, seconds: 4.5, bend: 2.0, reach: 0.0, veil: 0.0, passage_grey }
 }
 
 fn render(steps: u32, passage_grey: f32) -> Vec<u8> {
@@ -82,6 +83,34 @@ fn one_bit_is_the_ground_or_black_by_the_threshold() {
         }
     }
     assert_eq!(black, (COLS - 16) * ROWS * 12 / 16);
+}
+
+#[test]
+fn the_faint_start_comes_before_the_squares_time() {
+    // Half a second before time 0, with a reach of 1 s and a veil of 0.4: 0.4 x 0.5^2 = 0.1 of black, in 255
+    // steps; the squares never reached stay clear and the long past ones black.
+    let mut r = Renderer::offscreen(64, 48, 1.0).expect("renderer");
+    r.upload_times(TimesId(1), COLS, ROWS, &times());
+    r.begin(ground());
+    r.draw_dissolve(&Dissolve { now: -0.5, reach: 1.0, veil: 0.4, ..dissolve(255, 0.0) });
+    r.end();
+    let rgba = r.read_rgba().unwrap();
+    for y in 0..48 {
+        for x in 0..64 {
+            let (gx, gy) = (x / SQUARE, y / SQUARE);
+            let want = match gx {
+                0..8 => GROUND,
+                8..16 => [0, 0, 0],
+                _ => {
+                    let d = (BAYER[((gy & 3) * 4 + (gx & 3)) as usize] as f32 + 0.5) / 16.0;
+                    let level = ((0.1f32 * 255.0 + d).floor() / 255.0).min(1.0);
+                    let alpha = (level * 255.0).round() / 255.0;
+                    GROUND.map(|c| (c as f32 * (1.0 - alpha)).round() as u8)
+                }
+            };
+            assert!(near(px(&rgba, x, y), want), "pixel ({x}, {y}): {:?}, wanted {want:?}", px(&rgba, x, y));
+        }
+    }
 }
 
 #[test]
