@@ -233,7 +233,7 @@ pub const ENTRY_VARIANTS: [Variant; 6] = [
     },
     Variant {
         name: "one-bit-tight",
-        question: "The maintainer's own one-bit: the black leaves its one place slowly, then rushes across the screen in little more than a second; a narrow band of grain with a little raggedness runs at its edge, and behind it the black is solid.",
+        question: "The maintainer's own one-bit: the black leaves its one place slowly, then rushes across the screen in little more than a second; the grain covers most of the screen as it passes, a little ragged at its edge, and the solid black follows from the start.",
         sets: ONE_BIT_TIGHT,
     },
 ];
