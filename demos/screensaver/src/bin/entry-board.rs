@@ -14,9 +14,11 @@ use std::time::Instant;
 /// variant name for its question. The page shows nothing that is not here.
 const TEXT_FR: &[(&str, &str)] = &[
     ("title", "Écran de veille : planche de l'entrée"),
-    ("intro", "Chaque variante d'entrée joue en boucle avec trois graines : l'écran entier, réduit, sur un faux bureau. La bande du dessous en montre un morceau au grain réel de l'écran, avec la première graine. Une graine change le côté, le nombre de départs, la durée et l'inégalité de l'étalement."),
+    ("intro", "Chaque variante d'entrée joue en boucle avec trois graines, sur un faux bureau clair, et dessous les mêmes trois sur un faux bureau sombre : l'écran entier, réduit. La bande du dessous en montre un morceau au grain réel de l'écran, avec la première graine, sur les deux bureaux. Une graine change le côté, le nombre de départs, la durée et l'inégalité de l'étalement."),
     ("seed", "graine"),
-    ("strip", "Au grain réel de l'écran (2 pixels), graine {seed}."),
+    ("light", "clair"),
+    ("dark", "sombre"),
+    ("strip", "Au grain réel de l'écran (2 pixels), graine {seed}, sur le bureau clair puis sur le sombre."),
     ("dithered", "La descente en quatre gris répartis par une trame ordonnée : une fine texture de grains se lit-elle mieux qu'un gris lisse ?"),
     ("veil-ahead", "Un voile noir court 1,5 s devant le front, jusqu'à moitié sombre : le bureau semble-t-il s'assombrir avant de partir ?"),
     ("black-fade", "La trame de dithered, mais en noir dont l'opacité monte depuis le bureau lui-même, en quatre niveaux, vite puis lentement sur 2 à 3 s : est-ce le même style, sans le saut vers le gris au front ?"),
@@ -81,6 +83,7 @@ fn run(a: &Args) -> Result<(), String> {
         fr(v.name)?;
     }
     let (title, intro, seed_word) = (fr("title")?, fr("intro")?, fr("seed")?);
+    let (light_word, dark_word) = (fr("light")?, fr("dark")?);
     let seeds = [a.seed, a.seed + 1, a.seed + 2];
 
     let mut base = Params::default();
@@ -113,20 +116,23 @@ fn run(a: &Args) -> Result<(), String> {
         let mut thumb_params = v.params();
         thumb_params.entry_grain_px = THUMB_GRAIN;
         let mut looks = Vec::new();
-        let mut cells = String::new();
+        let (mut cells, mut cells_dark) = (String::new(), String::new());
         for (m, &s) in seeds.iter().enumerate() {
             let e = Entry::new(s, &thumb_params, SCREEN.0, SCREEN.1);
             looks.push(look_js(&e, FPS));
-            cells.push_str(&format!(
-                "<div><canvas class=\"th\" data-v=\"{i}\" data-m=\"{m}\" title=\"{}\"></canvas><div class=\"small\">{} {s}</div></div>",
-                html(&drawn_text(&e)),
-                html(seed_word)
-            ));
+            for (d, word, out) in [(0, light_word, &mut cells), (1, dark_word, &mut cells_dark)] {
+                out.push_str(&format!(
+                    "<div><canvas class=\"th\" data-v=\"{i}\" data-m=\"{m}\" data-d=\"{d}\" title=\"{}\"></canvas><div class=\"small\">{} {s} · {}</div></div>",
+                    html(&drawn_text(&e)),
+                    html(seed_word),
+                    html(word)
+                ));
+            }
         }
         looks.push(look_js(&Entry::new(seeds[0], &v.params(), STRIP_SCREEN.0, STRIP_SCREEN.1), FPS));
         observe!(Info, "{}: looks of {} bytes", v.name, looks.iter().map(|l| l.len()).sum::<usize>());
         boxes.push_str(&format!(
-            "<section class=\"box\"><div class=\"t\"><div class=\"name\">{}</div><p>{}</p></div>\n<div class=\"grid\">{cells}</div>\n<canvas class=\"st\" data-v=\"{i}\" data-m=\"3\"></canvas><div class=\"t small\">{}</div></section>\n",
+            "<section class=\"box\"><div class=\"t\"><div class=\"name\">{}</div><p>{}</p></div>\n<div class=\"grid\">{cells}</div>\n<div class=\"grid g2\">{cells_dark}</div>\n<canvas class=\"st\" data-v=\"{i}\" data-m=\"3\" data-d=\"0\"></canvas><canvas class=\"st\" data-v=\"{i}\" data-m=\"3\" data-d=\"1\"></canvas><div class=\"t small\">{}</div></section>\n",
             html(v.name),
             html(fr(v.name)?),
             html(&fr("strip")?.replace("{seed}", &seeds[0].to_string()))
@@ -190,7 +196,7 @@ mod tests {
         for v in &ENTRY_VARIANTS {
             assert!(fr(v.name).is_ok(), "{}", v.name);
         }
-        for k in ["title", "intro", "seed", "strip"] {
+        for k in ["title", "intro", "seed", "light", "dark", "strip"] {
             assert!(fr(k).is_ok(), "{k}");
         }
     }
@@ -233,6 +239,8 @@ p { margin: 0; }
 canvas { display: block; width: 100%; background: #000; }
 canvas.th { aspect-ratio: 16/9; }
 canvas.st { aspect-ratio: 1456/240; margin-top: 6px; }
+canvas.st + canvas.st { margin-top: 4px; }
+.g2 { margin-top: 4px; }
 </style></head><body>
 <main>
 <section class="box"><div class="t"><h1>__TITLE__</h1><p>__INTRO__</p></div></section>
@@ -265,18 +273,27 @@ function fitCanvas(cv){
   if(cv.width===w&&cv.height===h)return 0;
   cv.width=w; cv.height=h; return 1;
 }
-function desktop(c,W,H){
-  const g=c.createLinearGradient(0,0,W,H); g.addColorStop(0,"#6f86a3"); g.addColorStop(1,"#c9b896");
+function desktop(c,W,H,dark){
+  const g=c.createLinearGradient(0,0,W,H);
+  if(dark){ g.addColorStop(0,"#232a37"); g.addColorStop(0.45,"#1c1e24"); g.addColorStop(1,"#2a2520"); }
+  else { g.addColorStop(0,"#6f86a3"); g.addColorStop(1,"#c9b896"); }
   c.fillStyle=g; c.fillRect(0,0,W,H);
+  let nw=0;
   const win=(x,y,w,h,n)=>{
-    c.fillStyle="#e4e5e7"; c.fillRect(x*W,y*H,w*W,h*H);
-    c.fillStyle="#cdd0d4"; c.fillRect(x*W,y*H,w*W,9*dpr);
-    c.fillStyle="#b3b7bc";
+    const term=dark&&nw++===1;
+    if(dark){
+      c.save(); c.shadowColor="rgba(0,0,0,.5)"; c.shadowBlur=14*dpr; c.shadowOffsetY=4*dpr;
+      c.fillStyle="#3a3a3a"; c.fillRect(x*W-dpr,y*H-dpr,w*W+2*dpr,h*H+2*dpr); c.restore();
+    }
+    c.fillStyle=dark?(term?"#0c0c0c":"#202020"):"#e4e5e7"; c.fillRect(x*W,y*H,w*W,h*H);
+    c.fillStyle=dark?(term?"#1a1a1a":"#2b2b2b"):"#cdd0d4"; c.fillRect(x*W,y*H,w*W,9*dpr);
+    if(dark){ c.fillStyle="#383838"; c.fillRect(x*W,y*H+9*dpr,w*W,dpr); }
+    c.fillStyle=dark?(term?"#3c3f44":"#4a4d52"):"#b3b7bc";
     for(let k=0;k<n;k++)c.fillRect(x*W+8*dpr,y*H+(18+9*k)*dpr,w*W*(0.8-0.15*k)-16*dpr,3*dpr);
   };
   win(0.10,0.10,0.38,0.52,4); win(0.30,0.24,0.42,0.52,3);
-  c.fillStyle="rgba(20,22,26,.72)"; c.fillRect(0,H-20*dpr,W,20*dpr);
-  c.fillStyle="rgba(220,222,226,.75)";
+  c.fillStyle=dark?"rgba(12,12,14,.85)":"rgba(20,22,26,.72)"; c.fillRect(0,H-20*dpr,W,20*dpr);
+  c.fillStyle=dark?"rgba(200,202,206,.55)":"rgba(220,222,226,.75)";
   for(let k=0;k<5;k++)c.fillRect(W/2-(5*16*dpr)/2+k*16*dpr+3*dpr,H-15*dpr,10*dpr,10*dpr);
 }
 const hasIO="IntersectionObserver" in window;
@@ -286,7 +303,7 @@ const cells=Array.from(document.querySelectorAll("canvas[data-v]")).map(cv=>{
   const m=MAPS[+cv.dataset.m], v=VARS[+cv.dataset.v];
   const off=document.createElement("canvas"); off.width=m.cols; off.height=m.rows;
   const octx=off.getContext("2d"), img=octx.createImageData(m.cols,m.rows);
-  const c={cv,ctx:cv.getContext("2d"),m,v,L:v.looks[+cv.dataset.m],off,octx,img,px:new Uint32Array(img.data.buffer),vis:!hasIO,key:-1,offF:-1};
+  const c={cv,ctx:cv.getContext("2d"),m,v,L:v.looks[+cv.dataset.m],off,octx,img,px:new Uint32Array(img.data.buffer),vis:!hasIO,key:-1,offF:-1,dark:+cv.dataset.d===1};
   byCanvas.set(cv,c);
   if(io)io.observe(cv);
   return c;
@@ -299,7 +316,7 @@ function draw(c,s){
   c.key=f;
   const W=c.cv.width, H=c.cv.height, ctx=c.ctx;
   ctx.setTransform(1,0,0,1,0,0);
-  desktop(ctx,W,H);
+  desktop(ctx,W,H,c.dark);
   if(f!==c.offF){
     shadeInto(c.px,c.m.arr,c.m.place,c.m.cols,f,c.L);
     c.octx.putImageData(c.img,0,0); c.offF=f;

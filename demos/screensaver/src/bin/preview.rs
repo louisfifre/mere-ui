@@ -220,6 +220,15 @@ html,body { margin:0; height:100%; background:#0b0b0b; overflow:hidden; font-fam
 #w2 { left:30%; top:26%; width:42%; height:48%; }
 #task { left:0; right:0; bottom:0; height:48px; background:rgba(20,22,26,.72); display:flex; justify-content:center; align-items:center; gap:12px; }
 #task i { width:22px; height:22px; background:rgba(220,222,226,.75); border-radius:4px; }
+#stage.dark #wall { background:linear-gradient(135deg,#232a37 0%,#1c1e24 45%,#2a2520 100%); }
+#stage.dark .win { background:#202020; border-color:#3a3a3a; box-shadow:0 4px 14px rgba(0,0,0,.5); }
+#stage.dark .win .bar { background:#2b2b2b; border-bottom-color:#383838; }
+#stage.dark .win .ln { background:#4a4d52; }
+#stage.dark #w2 { background:#0c0c0c; }
+#stage.dark #w2 .bar { background:#1a1a1a; }
+#stage.dark #w2 .ln { background:#3c3f44; }
+#stage.dark #task { background:rgba(12,12,14,.85); }
+#stage.dark #task i { background:rgba(200,202,206,.55); }
 canvas { left:0; top:0; }
 #ui { position:fixed; top:0; right:0; z-index:5; max-width:340px; background:#101010; color:#8a8a8a; font:11px "Plex",monospace; padding:6px 8px; }
 #ui button { font:11px "Plex",monospace; color:#9a9a9a; background:#181818; border:1px solid #2a2a2a; padding:2px 6px; margin:0 2px 3px 0; cursor:pointer; }
@@ -241,6 +250,7 @@ canvas { left:0; top:0; }
 <div><button id="bReplay">Replay (R)</button><button id="bPause">Pause (Space)</button><button id="bFit">Fit (F)</button> <span id="tm"></span></div>
 <div><button data-sp="0.5">0.5x ([)</button><button data-sp="1" class="on">1x (\)</button><button data-sp="2">2x (])</button></div>
 <div id="eb"></div><div><button id="bSeed">New seed (N)</button></div>
+<div><button id="bDesk">Desktop: light (D)</button></div>
 <div id="vb"></div>
 <div><span id="en"></span></div><div id="vq0"></div>
 <div><span id="vn"></span></div><div id="vq"></div>
@@ -328,6 +338,8 @@ function replay(){ pos=0; hold=0; paused=false; label(); }
 function label(){ document.getElementById("bPause").textContent=(paused?"Play":"Pause")+" (Space)"; }
 function setSpeed(s){ speed=s; document.querySelectorAll("[data-sp]").forEach(b=>b.classList.toggle("on",+b.dataset.sp===s)); }
 function setFit(){ fit=!fit; document.getElementById("bFit").classList.toggle("on",fit); layout(); }
+function setDesk(d){ stage.classList.toggle("dark",d); const b=document.getElementById("bDesk"); b.textContent="Desktop: "+(d?"dark":"light")+" (D)"; b.classList.toggle("on",d); }
+function toggleDesk(){ setDesk(!stage.classList.contains("dark")); }
 function togglePause(){ paused=!paused; label(); }
 // Choosing a scene variant jumps to the start of the scene: the entry is the same for all of them.
 function setVariant(i){
@@ -359,6 +371,7 @@ VARS.forEach((v,i)=>{
   b.onclick=()=>setVariant(i); document.getElementById("vb").appendChild(b);
 });
 document.getElementById("bSeed").onclick=nextSeed;
+document.getElementById("bDesk").onclick=toggleDesk;
 document.getElementById("bReplay").onclick=replay;
 document.getElementById("bPause").onclick=togglePause;
 document.getElementById("bFit").onclick=setFit;
@@ -375,18 +388,20 @@ addEventListener("keydown",e=>{
   if(e.code==="KeyR")replay(); else if(e.code==="Space"){e.preventDefault();togglePause();}
   else if(e.code==="KeyN")nextSeed();
   else if(e.code==="KeyF")setFit();
+  else if(e.code==="KeyD")toggleDesk();
   else if(e.code==="KeyH"){
     for(const id of ["ui","lab"]){const u=document.getElementById(id);u.style.display=u.style.display==="none"?"":"none";}
   }
   else if(e.key==="[")setSpeed(0.5); else if(e.key==="\\")setSpeed(1); else if(e.key==="]")setSpeed(2);
 });
 // #v=NAME starts on that scene variant, #e=NAME on that entry variant, #s=K on that seed index,
-// #t=SECONDS starts the play there, to look at one moment again.
+// #d=dark on the dark stand-in desktop, #t=SECONDS starts the play there, to look at one moment again.
 const hv=/[#&]v=([a-z0-9-]+)/.exec(location.hash), he=/[#&]e=([a-z0-9-]+)/.exec(location.hash), hs=/[#&]s=(\d+)/.exec(location.hash);
 if(hs)sIdx=Math.min(+hs[1],SEEDS.length-1);
 eIdx=Math.max(0,EVARS.findIndex(v=>he&&v.name===he[1]));
 showEntry();
 setVariant(Math.max(0,VARS.findIndex(v=>hv&&v.name===hv[1])));
+if(/[#&]d=dark/.test(location.hash))setDesk(true);
 const at=/[#&]t=([\d.]+)/.exec(location.hash); if(at)pos=Math.min(+at[1],(total()-1)/FPS);
 let started=false;
 function start(){ if(started)return; started=true; requestAnimationFrame(tick); }
