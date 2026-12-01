@@ -81,12 +81,21 @@ fn run(a: &Args) -> Result<(), String> {
     if cols == 0 || rows == 0 {
         return Err(format!("the grid is empty ({cols}x{rows})"));
     }
-    let saver = Saver::new(a.seed, &p, cols, rows);
+    let saver = Saver::new(a.seed, &p, a.width, a.height);
     let end = saver.entry_end();
     let mut frame = saver.frame(0.0);
     let n_cells = cols as usize * rows as usize;
-    let mut cover = vec![u16::MAX; n_cells];
-    let mut covered = vec![false; n_cells];
+    // The frame no longer holds the entry: a cell's cover frame is when the grain square under its centre turns.
+    let entry = saver.entry();
+    let cover: Vec<u16> = (0..n_cells)
+        .map(|i| {
+            let (c, r) = ((i % cols as usize) as f32, (i / cols as usize) as f32);
+            let gx = (((c + 0.5) * p.cell_px / entry.grain as f32) as u32).min(entry.cols - 1);
+            let gy = (((r + 0.5) * p.cell_px / entry.grain as f32) as u32).min(entry.rows - 1);
+            let at = entry.arrivals()[(gy * entry.cols + gx) as usize] as f64;
+            ((at * FPS as f64).ceil() as u32).min(u16::MAX as u32 - 1) as u16
+        })
+        .collect();
     let (mut marks, mut starts) = (Vec::<u8>::new(), Vec::<u8>::new());
     let mut glyphs = String::new();
     let (mut count, mut total) = (0u32, 0u32);
@@ -95,10 +104,6 @@ fn run(a: &Args) -> Result<(), String> {
         saver.frame_into(k as f64 / FPS as f64, &mut frame);
         starts.extend(total.to_le_bytes());
         for (i, c) in frame.cells.iter().enumerate() {
-            if c.cover && !covered[i] {
-                covered[i] = true;
-                cover[i] = k.min(u16::MAX as u32 - 1) as u16;
-            }
             if c.glyph != ' ' {
                 let g = glyphs.chars().position(|x| x == c.glyph).unwrap_or_else(|| {
                     glyphs.push(c.glyph);

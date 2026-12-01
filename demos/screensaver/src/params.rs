@@ -66,10 +66,18 @@ params! {
     entry_start_share: f32 = 0.2;
     /// How much the spreading speed varies by place: 0 spreads evenly, higher sends tendrils ahead and leaves pockets behind.
     entry_unevenness: f32 = 1.2;
-    /// Size in cells of the regions that spread fast or slow.
-    entry_patch_cells: f32 = 10.0;
-    /// Random delay added to each cell, which makes the front ragged cell by cell.
-    entry_grain_seconds: f32 = 0.25;
+    /// Side of one grain square of the entry in device pixels; used clamped to 1..=4.
+    entry_grain_px: u32 = 2;
+    /// Size in device pixels of the regions that spread fast or slow.
+    entry_patch_px: f32 = 240.0;
+    /// Side in device pixels of the squares the spread is solved on before it is refined per grain: smaller is finer and slower to prepare.
+    entry_coarse_px: u32 = 16;
+    /// Size in device pixels of the small bumps that make the front crumble.
+    entry_detail_px: f32 = 12.0;
+    /// How far those bumps delay the front.
+    entry_detail_seconds: f32 = 0.35;
+    /// Random delay per grain square: loose grains just ahead of and behind the front.
+    entry_speckle_seconds: f32 = 0.12;
     /// How long a cell just reached shows a faint mark before it turns black.
     front_seconds: f32 = 0.3;
     /// Grey of those marks.

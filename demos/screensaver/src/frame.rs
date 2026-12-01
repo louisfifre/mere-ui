@@ -1,15 +1,14 @@
 //! The frame: a grid of cells, what a window has to draw.
 
-/// One cell. Glyph ' ' means nothing is drawn; `cover` false means the entry has not reached the cell yet,
-/// so the window shows what is behind it (the desktop); `cover` true and glyph ' ' is black.
+/// One cell. Glyph ' ' means nothing is drawn: black once the entry is over. Before that the window shows
+/// the entry instead of the frame, which holds the scene only.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Cell {
     pub glyph: char,
     pub grey: u8,
-    pub cover: bool,
 }
 
-pub const EMPTY: Cell = Cell { glyph: ' ', grey: 0, cover: false };
+pub const EMPTY: Cell = Cell { glyph: ' ', grey: 0 };
 
 /// Row-major: index = row * cols + col.
 #[derive(Clone, Debug, PartialEq, Eq)]

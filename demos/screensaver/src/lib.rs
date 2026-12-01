@@ -1,14 +1,16 @@
 //! The pure core of a character screensaver: a seed, parameters and a time give a frame, a grid of cells
-//! each holding one character (or nothing), one grey level, and whether the entry has covered it yet.
+//! each holding one character (or nothing) and one grey level. The entry is not in the frame: it is one map of
+//! arrival times at its own grain in device pixels (`Entry`), which a window compares with its clock.
 //! No window, no OS code, no dependency outside the kit.
 //!
 //! Determinism: the same seed, parameters, grid and time give the same frame, on the same build and
 //! platform; across platforms `sin` and `exp` may differ in the last bit.
 //!
-//! Frame time, measured by `tests/frame_time.rs` in release on 2026-12-01 (a home server, the gnu toolchain), for the 160 x 90 grid
-//! of a 3840 x 2160 display at 24 px cells: about 140 µs a frame in the scene (226 µs at most), 22 µs during
-//! the entry, and 2.3 ms once for `Saver::new`, which runs the entry's shortest paths. Cheap enough that the
-//! window's cost will be drawing the glyphs, not computing them.
+//! Costs, measured by `tests/frame_time.rs` in release on 2026-12-01 (a home server, the gnu toolchain), for a
+//! 3840 x 2160 display: the scene's 160 x 90 grid at 24 px cells takes about 140 µs a frame. The entry at its
+//! default grain of 2 px (1920 x 1080 squares) takes about 63 ms once to prepare (shortest paths on 16 px
+//! squares, then refined per grain), and 1.0 ms a frame (1.9 ms at most) for `Entry::paint`, the cost a
+//! window would pay on the CPU; a window that compares the arrival map with its clock on the GPU pays none.
 
 pub mod entry;
 pub mod frame;
@@ -16,17 +18,14 @@ pub mod params;
 pub mod rand;
 pub mod scene;
 
-pub use entry::Side;
+pub use entry::{Entry, Grain, Side};
 pub use frame::{Cell, EMPTY, Frame};
 pub use params::Params;
 
-use entry::Entry;
-use rand::{hash, smoothstep};
+use rand::smoothstep;
 use scene::Scene;
 
 pub struct Saver {
-    // Kept for the front's glyphs, which are hashed per cell.
-    seed: u64,
     entry: Entry,
     scene: Scene,
     p: Params,
@@ -34,17 +33,25 @@ pub struct Saver {
     rows: u16,
 }
 
-/// The marks a freshly reached cell shows: faint, so the front reads as grain, not as a line.
-const FRONT_GLYPHS: [char; 4] = ['.', '·', '\'', ','];
-
 impl Saver {
-    pub fn new(seed: u64, p: &Params, cols: u16, rows: u16) -> Saver {
-        Saver { seed, entry: Entry::new(seed, p, cols, rows), scene: Scene::new(seed, p, cols, rows), p: p.clone(), cols, rows }
+    /// `width` and `height` are the display's size in device pixels: the entry lives on them, the scene on the grid of cells.
+    pub fn new(seed: u64, p: &Params, width: u32, height: u32) -> Saver {
+        let (cols, rows) = Saver::grid_for(p, width, height);
+        Saver { entry: Entry::new(seed, p, width, height), scene: Scene::new(seed, p, cols, rows), p: p.clone(), cols, rows }
     }
 
     /// The grid that covers a display of `width` x `height` pixels at `p.cell_px` (floor of each).
     pub fn grid_for(p: &Params, width: u32, height: u32) -> (u16, u16) {
         ((width as f32 / p.cell_px).floor() as u16, (height as f32 / p.cell_px).floor() as u16)
+    }
+
+    /// Columns and rows of the frame.
+    pub fn grid(&self) -> (u16, u16) {
+        (self.cols, self.rows)
+    }
+
+    pub fn entry(&self) -> &Entry {
+        &self.entry
     }
 
     pub fn side(&self) -> Side {
@@ -67,22 +74,10 @@ impl Saver {
         if out.cols != self.cols || out.rows != self.rows {
             *out = Frame::new(self.cols, self.rows);
         }
+        out.cells.fill(EMPTY);
         let t = t.max(0.0);
         let end = self.entry_end();
-        if t < end {
-            for (i, cell) in out.cells.iter_mut().enumerate() {
-                let since = t - self.entry.arrival(i) as f64;
-                *cell = if since < 0.0 {
-                    EMPTY
-                } else if since < self.p.front_seconds as f64 {
-                    let glyph = FRONT_GLYPHS[(hash(self.seed ^ 0xF0, i as u64) % 4) as usize];
-                    Cell { glyph, grey: self.p.front_grey.round() as u8, cover: true }
-                } else {
-                    Cell { glyph: ' ', grey: 0, cover: true }
-                };
-            }
-        } else {
-            out.cells.fill(Cell { glyph: ' ', grey: 0, cover: true });
+        if t >= end {
             let ts = t - end;
             self.scene.draw(ts, smoothstep(0.0, self.p.handover_seconds, ts as f32), out);
         }

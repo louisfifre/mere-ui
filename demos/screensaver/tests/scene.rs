@@ -8,7 +8,7 @@ const LIT_SECONDS_MAX: f64 = 4.0;
 #[test]
 fn the_scene_fades_in_after_the_entry() {
     let p = Params::default();
-    let s = Saver::new(2, &p, 160, 90);
+    let s = Saver::new(2, &p, 3840, 2160);
     let end = s.entry_end();
     assert_eq!(s.frame(end).lit(), 0);
 
@@ -34,23 +34,24 @@ fn the_scene_fades_in_after_the_entry() {
 fn few_cells_are_lit() {
     let p = Params::default();
     let mut worst = 0.0f64;
-    for (cols, rows) in [(160u16, 90u16), (80, 45)] {
+    for (width, height) in [(3840u32, 2160u32), (1920, 1080)] {
         let mut worst_here = 0.0f64;
         for seed in 0..4 {
-            let s = Saver::new(seed, &p, cols, rows);
+            let s = Saver::new(seed, &p, width, height);
             let end = s.entry_end();
+            let (cols, rows) = s.grid();
             let total = cols as f64 * rows as f64;
             for k in 0..=480 {
                 let share = s.frame(end + k as f64 * 0.25).lit() as f64 / total;
                 worst_here = worst_here.max(share);
             }
         }
-        println!("largest lit share in the scene at {cols}x{rows}: {worst_here:.4}");
+        println!("largest lit share in the scene at {width}x{height} pixels: {worst_here:.4}");
         worst = worst.max(worst_here);
     }
     assert!(worst <= LIT_SHARE_MAX, "lit share {worst}");
 
-    let s = Saver::new(0, &p, 160, 90);
+    let s = Saver::new(0, &p, 3840, 2160);
     let mut during = 0.0f64;
     for k in 0..=(s.entry_end() / 0.05) as usize {
         during = during.max(s.frame(k as f64 * 0.05).lit() as f64 / (160.0 * 90.0));
@@ -60,7 +61,7 @@ fn few_cells_are_lit() {
 
 fn scene_frames(seed: u64) -> impl Iterator<Item = screensaver::Frame> {
     let p = Params::default();
-    let s = Saver::new(seed, &p, 160, 90);
+    let s = Saver::new(seed, &p, 3840, 2160);
     let end = s.entry_end();
     (0..=1800).map(move |k| s.frame(end + k as f64 * 0.1))
 }
@@ -95,7 +96,7 @@ fn greys_stay_dark() {
             for c in f.cells.iter().filter(|c| c.glyph != ' ') {
                 assert!(glyphs.contains(&c.glyph), "glyph {:?}", c.glyph);
                 let g = c.grey as f32;
-                assert!(g == p.front_grey.round() || (g >= p.grey_min && g <= p.grey_max), "grey {g}");
+                assert!(g >= p.grey_min && g <= p.grey_max, "grey {g}");
             }
         }
     }
