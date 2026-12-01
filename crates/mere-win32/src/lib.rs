@@ -1,7 +1,8 @@
 //! The Windows backend. One `Renderer` draws both meshes (Direct3D 11) and the interface (Direct2D and
 //! DirectWrite) on the same picture: Direct2D is given the very texture Direct3D draws into, so the
 //! interface lies over the 3D without a copy. The picture is either a window's swap chain (two images
-//! taking turns on screen) or an offscreen texture read back for a PNG.
+//! taking turns on screen) or an offscreen texture read back for a PNG. `run_saver` opens the third kind
+//! of window, a screensaver's: over every display, transparent where the frame is, closed at the first input.
 
 mod clipboard;
 mod fonts;
@@ -10,6 +11,7 @@ mod ime;
 mod place;
 mod process;
 mod renderer;
+mod saver;
 mod scheme;
 mod window;
 
@@ -18,6 +20,7 @@ pub use icon::Icon;
 pub use place::Placement;
 pub use process::SystemLauncher;
 pub use renderer::Renderer;
+pub use saver::run_saver;
 pub use scheme::{reduced_motion, system_dark};
 pub use window::{Frame, run, run_with};
 
