@@ -104,10 +104,6 @@ pub enum Cursor {
     ResizeEW,
     ResizeNWSE,
     ResizeNESW,
-    /// A magnifier with a plus: a press shows closer (CSS `zoom-in`).
-    ZoomIn,
-    /// A magnifier with a minus: a press shows farther (CSS `zoom-out`).
-    ZoomOut,
 }
 
 impl Hit {

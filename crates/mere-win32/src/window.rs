@@ -99,6 +99,21 @@ fn hit_code(hit: Hit) -> u32 {
     }
 }
 
+/// The system cursor for a shape. Windows has no grab hand: the four arrows are its "can be dragged".
+fn idc(cursor: Cursor) -> PCWSTR {
+    match cursor {
+        Cursor::Arrow => IDC_ARROW,
+        Cursor::Hand => IDC_HAND,
+        Cursor::IBeam => IDC_IBEAM,
+        Cursor::Crosshair => IDC_CROSS,
+        Cursor::Grab => IDC_SIZEALL,
+        Cursor::ResizeNS => IDC_SIZENS,
+        Cursor::ResizeEW => IDC_SIZEWE,
+        Cursor::ResizeNWSE => IDC_SIZENWSE,
+        Cursor::ResizeNESW => IDC_SIZENESW,
+    }
+}
+
 /// The window, for the clipboard: `OpenClipboard` ties the clipboard to a window when it is given one.
 /// One window per process is all `run` makes.
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
@@ -272,7 +287,7 @@ unsafe fn sync_cursor(state: *mut State) {
         let wanted = call_app(state, |app| app.cursor());
         if wanted != (*state).cursor {
             (*state).cursor = wanted;
-            if let Some(c) = crate::cursor::handle(wanted) {
+            if let Ok(c) = LoadCursorW(None, idc(wanted)) {
                 SetCursor(Some(c));
             }
         }
@@ -825,7 +840,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
                 if (lparam.0 & 0xffff) as u32 == HTCLIENT {
                     let shape = if (*state).in_app { (*state).cursor } else { call_app(state, |app| app.cursor()) };
                     (*state).cursor = shape;
-                    if let Some(c) = crate::cursor::handle(shape) {
+                    if let Ok(c) = LoadCursorW(None, idc(shape)) {
                         SetCursor(Some(c));
                     }
                     return LRESULT(1);
@@ -1203,7 +1218,6 @@ mod tests {
 
     #[test]
     fn every_cursor_has_its_system_shape() {
-        use crate::cursor::idc;
         let cases = [
             (Cursor::Arrow, IDC_ARROW),
             (Cursor::Hand, IDC_HAND),
@@ -1216,9 +1230,9 @@ mod tests {
             (Cursor::ResizeNESW, IDC_SIZENESW),
         ];
         for (cursor, want) in cases {
-            assert_eq!(idc(cursor), Some(want), "{cursor:?}");
+            assert_eq!(idc(cursor), want, "{cursor:?}");
             // The shape exists on this system.
-            assert!(unsafe { LoadCursorW(None, want) }.is_ok(), "{cursor:?}");
+            assert!(unsafe { LoadCursorW(None, idc(cursor)) }.is_ok(), "{cursor:?}");
         }
     }
 

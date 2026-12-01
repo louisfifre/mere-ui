@@ -1,6 +1,6 @@
 //! The window's behaviour, driven as the backend drives it (events, then a frame) on an offscreen picture: the grip
-//! resizes the panel, its button puts it away, the bar moves the window, the cursor says what a press on the stage
-//! does, C copies the settings, and a setting moved in the window is solved beside it.
+//! resizes the panel, its button puts it away, the bar moves the window, the stage shows the hand where a press
+//! switches the view, C copies the settings, and a setting moved in the window is solved beside it.
 
 use entry_viewer::model::{Model, ViewKind};
 use entry_viewer::viewer::{PANEL_MIN, PANEL_W, Viewer};
@@ -112,16 +112,16 @@ fn the_bar_moves_the_window_and_its_buttons_do_not() {
 }
 
 #[test]
-fn the_cursor_says_closer_on_the_whole_screen_and_back_from_the_grain() {
+fn the_stage_shows_the_hand_where_a_press_switches_the_view() {
     let mut run = Run::new(Viewer::new(Model::new(1, 0, SCREEN), Theme::dark()).at(2.0));
     let [x, y, w, h] = run.v.last_view().unwrap().target;
     let (cx, cy) = ((x + w / 2) as f32, (y + h / 3) as f32);
     run.at(cx, cy);
-    assert_eq!(run.v.cursor(), Cursor::ZoomIn);
+    assert_eq!(run.v.cursor(), Cursor::Hand);
     run.press(cx, cy, 1);
     assert!(matches!(run.v.last_view().unwrap().stride, 1), "a press shows the real grain");
     run.at(cx + 1.0, cy);
-    assert_eq!(run.v.cursor(), Cursor::ZoomOut);
+    assert_eq!(run.v.cursor(), Cursor::Hand);
     run.press(cx + 1.0, cy, 1);
     assert!(run.v.last_view().unwrap().stride > 1, "a press shows the whole screen again");
 }

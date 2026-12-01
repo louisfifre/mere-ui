@@ -492,17 +492,17 @@ fn stage(ui: &mut Ui, s: &mut State, caption: &str) {
     let fills = Style { grow: 1.0, shrink: 1.0, basis: Dim::Px(0.0), min_w: Dim::Px(0.0), min_h: Dim::Px(0.0), ..Style::default() };
     let screen = Style { column: true, position: Position::Relative, ..fills };
     ui.node("screen", screen, |ui| {
-        // The cursor says what a press does: closer (the real grain under it) on the whole screen, back from the grain.
+        // The hand, as on every clickable thing of the kit, wherever a press switches the view: on the screen's
+        // picture in the whole screen, anywhere in the real grain.
         let target = s.view.map(|v| {
             let [x, y, w, h] = v.target.map(|n| n as f32 / s.scale);
             Rect::new(x, y, w, h)
         });
         let whole = matches!(s.kind, ViewKind::Whole);
         let resp = ui.canvas("view", fills, |ui, r| {
-            match (r.hovered, ui.pointer()) {
-                (true, Some(p)) if whole && target.is_some_and(|t| t.contains(p)) => ui.want_cursor(Cursor::ZoomIn),
-                (true, _) if !whole => ui.want_cursor(Cursor::ZoomOut),
-                _ => {}
+            let on_picture = ui.pointer().is_some_and(|p| target.is_some_and(|t| t.contains(p)));
+            if r.hovered && (on_picture || !whole) {
+                ui.want_cursor(Cursor::Hand);
             }
             Vec::new()
         });
