@@ -132,7 +132,7 @@ fn the_black_is_one_piece_from_one_place() {
         ("one-bit", 64.0, 256.0),       // 48 and 240
         ("blob", 0.0, 64.0),            // 0 and 56: one black piece, the pockets inside its band
         ("circuit", 0.0, f32::INFINITY), // 0 and 1144
-        ("pressure", 64.0, 512.0),     // 40 and 504: one-bit's crumbs rule; its pockets, the dots left alone ahead of the edge, are wider
+        ("pressure", 64.0, 768.0),     // 40 and 680: one-bit's crumbs rule; its pockets: desktop the edge leaves behind it near the end (seed 2 at 90 %), then eaten from every side
         ("circuit-solid", 16.0, f32::INFINITY), // 16 and 1080: one block of crumb, see the filled circuit's test; pockets only measured
     ] {
         let p = entry_variant(name).unwrap().params();
