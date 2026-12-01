@@ -79,8 +79,12 @@ pub fn spread_js(s: &Spread, part: Option<(u32, u32, u32, u32)>) -> String {
 }
 
 /// The part of a spread's coarse map that the crop of the display from (`x`, `y`), `w` x `h` device pixels,
-/// reads: the squares under it and one more on each side, for the reading between centres.
+/// reads: the squares under it and one more on each side, for a grain that straddles a square's edge. The organic
+/// spread has no map: no part.
 pub fn map_part(s: &Spread, x: u32, y: u32, w: u32, h: u32) -> (u32, u32, u32, u32) {
+    if s.px == 0 {
+        return (0, 0, 0, 0);
+    }
     let c0 = (x / s.px).saturating_sub(1);
     let r0 = (y / s.px).saturating_sub(1);
     let c1 = ((x + w).div_ceil(s.px) + 1).min(s.cols);
@@ -122,34 +126,115 @@ pub fn presets_js() -> String {
     format!("[{}]", rows.join(","))
 }
 
-/// The entry for a page, in JS: `decodeSpread(S)` turns a `spread_js` object's map into a Uint16Array,
-/// `entryTiming(S, s)` gives the seed's spread time, ramp, bend, reach, veil and power at settings `s` (an object
-/// by setting name), `entryEnd(S, s)` is when every grain is black, and `EntryGL(canvas)` gives a renderer, or
-/// null without WebGL2. Its `draw(t, s, v)` paints the entry at `t` seconds into the whole canvas; `v.origin` is
-/// the display pixel at the canvas's top-left, `v.width` and `v.height` the display's size, `v.scale` the display
-/// pixels per canvas pixel (1 shows the grains exactly; above 1 a canvas pixel shows one grain, not a mean), and
-/// `v.raw` writes the opacity and the grey as the red and green bytes for a check against the core.
+/// The entry for a page, in JS. `decodeSpread(S)` turns a `spread_js` object's map into a Uint16Array and its
+/// numbers into single precision. `curveTable(x1, y1, x2, y2)` and `curveInverse(x1, y1, x2, y2)` are
+/// `Curve::table` and `Curve::inverse_table`, each a `Float32Array` of 68: the 65 values of the table, then three
+/// 1.0 that pad it to 17 vec4 for the shader. `mix32`, `hash32`, `unit32` and `noise32` are `rand`'s, and
+/// `organicWay(S, k, x, y)` is `Spread::organic_way`. `entryPace(S, s)` is `Pace::new` and `Look::new` at settings
+/// `s` (an object by `Params` field name, all of them: the lumps' size is not a setting a person moves) for the
+/// spread `S`: grain, roughness, seconds, the spread curve's inverse table, the open starts and their openings,
+/// the outline's wobble and lumps, the longest way, the darkening's time and table, the bits and the passage grey.
+/// `entryEnd(S, s)` is when the page's clock has every grain black: the spread's time, the darkening's, and a
+/// millisecond. `EntryGL(canvas)` gives a renderer, or null without WebGL2: `setSpread(S)` takes a spread (the
+/// organic one or the circuit one; the page chooses by the style setting), and `draw(t, s, v)` paints the entry
+/// at `t` seconds into the whole canvas; `v.origin` is the display pixel at the canvas's top-left, `v.width` and
+/// `v.height` the display's size, `v.scale` the display pixels per canvas pixel (1 shows the grains exactly;
+/// above 1 a canvas pixel shows one grain, not a mean), and `v.raw` writes the opacity and the grey as the red and
+/// green bytes for a check against the core.
 ///
-/// The fragment shader is `Spread::arrival` and `Look::shade` written again, step by step in the same order,
-/// with the same 32-bit hash, and `entryTiming` is `Look::new` and `Pace::new` in single precision; the preview's
-/// test runs them in a browser against the core.
-pub const ENTRY_JS: &str = r#"function decodeSpread(S){ const b=b64(S.map); S.map=new Uint16Array(b.buffer,0,S.mc*S.mr); return S; }
-function entryTiming(S,s){
-  const f=Math.fround, between=(u,lo,hi)=>f(f(lo)+f(f(u)*f(f(Math.max(hi,lo))-f(lo))));
-  const reach=Math.max(0,f(s.entry_reach_seconds));
-  return {seconds:between(S.su,s.entry_seconds_min,s.entry_seconds_max),
-    ramp:Math.max(f(0.05),between(S.ru,s.entry_ramp_seconds_min,s.entry_ramp_seconds_max)),
-    bend:Math.min(8,Math.max(1,between(S.bu,s.entry_bend_min,s.entry_bend_max))),
-    reach, veil:reach>0?Math.min(1,Math.max(0,f(s.entry_veil))):0,
-    power:Math.min(1,Math.max(f(0.2),f(s.entry_spread_power)))};
+/// Every helper is the Rust code step by step, `Math.fround` after each arithmetic operation, so that the tables
+/// and the numbers of a pace are the core's to the bit. The fragment shader is `Spread::arrival` and
+/// `Look::shade` written again in the same order, with the same 32-bit hash: the organic way (the loop over the
+/// open starts, the lobes as powers of a complex number, the lumps, divided by the longest way) or the circuit's
+/// coarse map read square by square, then the spread table, the bumps, the span; then the opacity through the
+/// darkening table, and the shade. Both tables are read as the HLSL dissolve reads its own: `t[i >> 2][i & 3]`.
+/// The preview's test runs the page against the core in a browser.
+pub const ENTRY_JS: &str = r#"const F=Math.fround;
+function decodeSpread(S){
+  const b=b64(S.map); S.map=new Uint16Array(b.buffer,0,S.mc*S.mr);
+  S.starts=S.starts.map(p=>[F(p[0]),F(p[1])]); S.lobes=S.lobes.map(p=>[F(p[0]),F(p[1])]);
+  S.dpx=F(S.dpx); S.ds=F(S.ds); S.ss=F(S.ss); return S;
 }
-function entryEnd(S,s){ const k=entryTiming(S,s); return k.reach+k.seconds+k.ramp+0.001; }
+function curveAxis(s,p1,p2){
+  const u=F(1-s), a=F(F(F(F(3*u)*u)*s)*p1), b=F(F(F(F(3*u)*s)*s)*p2);
+  return F(F(a+b)+F(F(s*s)*s));
+}
+function curveSolve(target,p1,p2){
+  let lo=0, hi=1;
+  for(let i=0;i<32;i++){ const mid=F(F(lo+hi)*0.5); if(curveAxis(mid,p1,p2)<target) lo=mid; else hi=mid; }
+  return F(F(lo+hi)*0.5);
+}
+function curveBuild(by1,by2,out1,out2){
+  const t=new Float32Array(68).fill(1); t[0]=0;
+  for(let i=1;i<64;i++){ const s=curveSolve(F(i/64),by1,by2); t[i]=Math.min(1,Math.max(t[i-1],curveAxis(s,out1,out2))); }
+  return t;
+}
+const unitClamp=v=>Math.min(1,Math.max(0,F(v)));
+function curveTable(x1,y1,x2,y2){ x1=unitClamp(x1); y1=unitClamp(y1); x2=unitClamp(x2); y2=unitClamp(y2); return curveBuild(x1,x2,y1,y2); }
+function curveInverse(x1,y1,x2,y2){ x1=unitClamp(x1); y1=unitClamp(y1); x2=unitClamp(x2); y2=unitClamp(y2); return curveBuild(y1,y2,x1,x2); }
+function mix32(x){ x^=x>>>16; x=Math.imul(x,0x7feb352d); x^=x>>>15; x=Math.imul(x,0x846ca68b); return (x^(x>>>16))>>>0; }
+function hash32(s,x,y){ return mix32(s^mix32(x^mix32(y))); }
+function unit32(h){ return (h>>>8)/16777216; }
+function sstep(x){ const t=Math.min(1,Math.max(0,x)); return F(F(t*t)*F(3-F(2*t))); }
+function noise32(seed,x,y){
+  const fx=Math.floor(x), fy=Math.floor(y), x0=fx>>>0, y0=fy>>>0, tx=sstep(F(x-fx)), ty=sstep(F(y-fy));
+  const c=(dx,dy)=>unit32(hash32(seed,(x0+dx)>>>0,(y0+dy)>>>0));
+  const c00=c(0,0), c10=c(1,0), c01=c(0,1), c11=c(1,1);
+  const top=F(c00+F(F(c10-c00)*tx)), bottom=F(c01+F(F(c11-c01)*tx));
+  return F(top+F(F(bottom-top)*ty));
+}
+function organicWay(S,k,x,y){
+  let best=Infinity;
+  for(let i=0;i<k.starts;i++){
+    const dx=F(x-S.starts[i][0]), dy=F(y-S.starts[i][1]), r=F(Math.sqrt(F(F(dx*dx)+F(dy*dy))));
+    let w=0;
+    if(r>0){
+      const cx=F(dx/r), cy=F(dy/r); let zx=cx, zy=cy;
+      for(const l of S.lobes){ w=F(w+F(F(zx*l[0])-F(zy*l[1]))); const nx=F(F(zx*cx)-F(zy*cy)); zy=F(F(zx*cy)+F(zy*cx)); zx=nx; }
+    }
+    best=Math.min(best,F(k.open[i]+F(r/F(1+F(k.wobble*w)))));
+  }
+  return Math.max(F(best+F(k.lump*F(noise32(S.lseed,F(x/k.lumpPx),F(y/k.lumpPx))-k.lumpZero))),0);
+}
+function longestWay(S,k){
+  let m=organicWay(S,k,S.w,S.h);
+  for(let x=0;x<S.w;x+=8) m=Math.max(m,organicWay(S,k,x,0),organicWay(S,k,x,S.h));
+  for(let y=0;y<S.h;y+=8) m=Math.max(m,organicWay(S,k,0,y),organicWay(S,k,S.w,y));
+  return Math.max(m,1);
+}
+function entryPace(S,s){
+  const cl=(v,lo,hi)=>Math.min(hi,Math.max(lo,F(v))), count=v=>Math.max(1,Math.round(v));
+  const wobble=cl(s.entry_wobble,0,1), lumpPx=Math.max(F(s.entry_lump_px),16), first=S.starts[0];
+  const k={
+    grain:Math.min(4,count(s.entry_grain_px)), roughness:cl(s.entry_roughness,0,2), seconds:Math.max(F(s.entry_seconds),F(0.1)),
+    spread:curveInverse(s.entry_spread_curve_x1,s.entry_spread_curve_y1,s.entry_spread_curve_x2,s.entry_spread_curve_y2),
+    starts:Math.min(4,count(s.entry_starts)), open:[0,0,0,0], wobble:F(F(0.4)*wobble), lumpPx, lump:F(F(0.25*wobble)*lumpPx),
+    lumpZero:noise32(S.lseed,F(first[0]/lumpPx),F(first[1]/lumpPx)), longest:1,
+    darken:Math.max(F(s.entry_darken_seconds),F(0.05)),
+    darkenTable:curveTable(s.entry_darken_curve_x1,s.entry_darken_curve_y1,s.entry_darken_curve_x2,s.entry_darken_curve_y2),
+    bits:Math.min(8,count(s.entry_bits)), grey:cl(s.entry_passage_grey,0,255)
+  };
+  if(S.style===0){
+    if(k.starts>1){
+      const all=k.starts; k.starts=1; const alone=longestWay(S,k), gap=cl(s.entry_start_gap,0,1);
+      for(let i=1;i<all;i++) k.open[i]=F(F(i*gap)*alone);
+      k.starts=all;
+    }
+    k.longest=longestWay(S,k);
+  }
+  return k;
+}
+function entryEnd(S,s){ return Math.max(F(s.entry_seconds),F(0.1))+Math.max(F(s.entry_darken_seconds),F(0.05))+0.001; }
 const ENTRY_VS=`#version 300 es
 void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(p*2.0-1.0,0.0,1.0); }`;
 const ENTRY_FS=`#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
-uniform usampler2D uMap; uniform uvec2 uCoarse, uOrig; uniform float uPx, uDpx, uDs, uSs; uniform uint uDseed, uSseed, uStyle;
-uniform uint uGrain; uniform float uRough, uT, uSeconds, uPower, uLead, uRamp, uBend, uReach, uVeil, uSteps, uGrey;
+uniform usampler2D uMap; uniform uvec2 uCoarse, uOrig; uniform float uPx, uDpx, uDs, uSs;
+uniform uint uDseed, uSseed, uLseed, uStyle, uGrain, uNStarts;
+uniform vec2 uStarts[4]; uniform vec2 uLobes[4]; uniform float uOpen[4];
+uniform float uWobble, uLumpPx, uLump, uLumpZero, uLongest, uDarkenSeconds;
+uniform vec4 uSpread[17]; uniform vec4 uDarken[17];
+uniform float uRough, uT, uSeconds, uSteps, uGrey;
 uniform vec2 uOrigin; uniform vec2 uDisplay; uniform float uScale, uCanvasH; uniform bool uRaw;
 out vec4 o;
 const float BAYER[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
@@ -164,34 +249,54 @@ float noise32(uint s,float x,float y){
   float top=c00+(c10-c00)*tx, bottom=c01+(c11-c01)*tx;
   return top+(bottom-top)*ty;
 }
+float readSpread(float u){
+  float v=clamp(u,0.0,1.0)*64.0; int i=min(int(floor(v)),63); float f=v-float(i);
+  float a=uSpread[i>>2][i&3], b=uSpread[(i+1)>>2][(i+1)&3];
+  return a+(b-a)*f;
+}
+float readDarken(float u){
+  float v=clamp(u,0.0,1.0)*64.0; int i=min(int(floor(v)),63); float f=v-float(i);
+  float a=uDarken[i>>2][i&3], b=uDarken[(i+1)>>2][(i+1)&3];
+  return a+(b-a)*f;
+}
 float m(uint c,uint r){ return float(texelFetch(uMap,ivec2(int(c-uOrig.x),int(r-uOrig.y)),0).r)/65535.0; }
+float organicWay(float x,float y){
+  float best=3.0e38;
+  for(uint k=0u;k<uNStarts;k++){
+    float dx=x-uStarts[k].x, dy=y-uStarts[k].y;
+    float r=sqrt(dx*dx+dy*dy);
+    float w=0.0;
+    if(r>0.0){
+      float cx=dx/r, cy=dy/r, zx=cx, zy=cy;
+      for(int j=0;j<4;j++){
+        w+=zx*uLobes[j].x-zy*uLobes[j].y;
+        float nx=zx*cx-zy*cy; zy=zx*cy+zy*cx; zx=nx;
+      }
+    }
+    best=min(best,uOpen[k]+r/(1.0+uWobble*w));
+  }
+  return max(best+uLump*(noise32(uLseed,x/uLumpPx,y/uLumpPx)-uLumpZero),0.0);
+}
 float arrival(uint gx,uint gy){
   float half_=float(uGrain)/2.0;
   float x=float(gx*uGrain)+half_, y=float(gy*uGrain)+half_;
   float c, detail=0.0;
   if(uStyle==0u){
-    float ux=clamp(x/uPx-0.5,0.0,float(uCoarse.x-1u)), uy=clamp(y/uPx-0.5,0.0,float(uCoarse.y-1u));
-    uint c0=uint(floor(ux)), r0=uint(floor(uy)); uint c1=min(c0+1u,uCoarse.x-1u), r1=min(r0+1u,uCoarse.y-1u);
-    float fx=ux-float(c0), fy=uy-float(r0);
-    float top=m(c0,r0)+(m(c1,r0)-m(c0,r0))*fx, bottom=m(c0,r1)+(m(c1,r1)-m(c0,r1))*fx;
-    c=top+(bottom-top)*fy;
+    c=organicWay(x,y)/uLongest;
   } else {
     c=m(min(uint(x/uPx),uCoarse.x-1u),min(uint(y/uPx),uCoarse.y-1u));
   }
-  if(uPower!=1.0) c=pow(c,uPower);
+  c=readSpread(c);
   if(uStyle==0u) detail=noise32(uDseed,x/uDpx,y/uDpx);
   float speckle=unit32(hash32(uSseed,gx,gy));
   float span=max(uSeconds-uRough*(uDs+uSs),0.5*uSeconds);
   float t=c*span+uRough*(detail*uDs+speckle*uSs);
-  return min(t,uSeconds)+uLead;
+  return min(t,uSeconds);
 }
 float opacity(float since){
-  if(since<0.0){
-    if(uReach<=0.0||-since>=uReach) return 0.0;
-    float u=1.0+since/uReach; return uVeil*u*u;
-  }
-  float x=since/uRamp; if(x>=1.0) return 1.0;
-  return 1.0-(1.0-uVeil)*pow(1.0-x,uBend);
+  if(since<0.0) return 0.0;
+  float x=since/uDarkenSeconds; if(x>=1.0) return 1.0;
+  return readDarken(x);
 }
 vec2 shade(float a,float d){
   float q=min(floor(clamp(a,0.0,1.0)*uSteps+d)/uSteps,1.0);
@@ -215,28 +320,35 @@ function EntryGL(canvas){
   const prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,ENTRY_VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,ENTRY_FS));
   gl.linkProgram(prog); if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
-  const U={}; for(const n of ["uMap","uCoarse","uOrig","uPx","uDpx","uDs","uSs","uDseed","uSseed","uStyle","uGrain","uRough","uT","uSeconds","uPower","uLead","uRamp","uBend","uReach","uVeil","uSteps","uGrey","uOrigin","uDisplay","uScale","uCanvasH","uRaw"]) U[n]=gl.getUniformLocation(prog,n);
+  const U={}; for(const n of ["uMap","uCoarse","uOrig","uPx","uDpx","uDs","uSs","uDseed","uSseed","uLseed","uStyle","uGrain","uNStarts","uStarts","uLobes","uOpen","uWobble","uLumpPx","uLump","uLumpZero","uLongest","uDarkenSeconds","uSpread","uDarken","uRough","uT","uSeconds","uSteps","uGrey","uOrigin","uDisplay","uScale","uCanvasH","uRaw"]) U[n]=gl.getUniformLocation(prog,n);
   const tex=gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,tex);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
   gl.uniform1i(U.uMap,0);
-  let cur=null;
+  let cur=null, paceKey="", pace=null;
+  const KEYS=["entry_grain_px","entry_roughness","entry_seconds","entry_spread_curve_x1","entry_spread_curve_y1","entry_spread_curve_x2","entry_spread_curve_y2","entry_starts","entry_start_gap","entry_wobble","entry_lump_px","entry_darken_seconds","entry_darken_curve_x1","entry_darken_curve_y1","entry_darken_curve_x2","entry_darken_curve_y2","entry_bits","entry_passage_grey"];
   return {
     gl,
     setSpread(S){
-      if(cur===S) return; cur=S;
+      if(cur===S) return; cur=S; paceKey="";
       gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,S.mc,S.mr,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,S.map);
-      gl.uniform2ui(U.uCoarse,S.cols,S.rows); gl.uniform2ui(U.uOrig,S.oc,S.or); gl.uniform1f(U.uPx,S.px); gl.uniform1f(U.uDpx,S.dpx);
+      // The organic spread has no map: a 1 x 1 texture the shader never reads.
+      if(S.mc>0&&S.mr>0) gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,S.mc,S.mr,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,S.map);
+      else gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,1,1,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,new Uint16Array(1));
+      gl.uniform2ui(U.uCoarse,Math.max(1,S.cols),Math.max(1,S.rows)); gl.uniform2ui(U.uOrig,S.oc,S.or); gl.uniform1f(U.uPx,Math.max(1,S.px)); gl.uniform1f(U.uDpx,S.dpx);
       gl.uniform1f(U.uDs,S.ds); gl.uniform1f(U.uSs,S.ss); gl.uniform1ui(U.uStyle,S.style);
-      gl.uniform1ui(U.uDseed,S.dseed>>>0); gl.uniform1ui(U.uSseed,S.sseed>>>0);
+      gl.uniform1ui(U.uDseed,S.dseed>>>0); gl.uniform1ui(U.uSseed,S.sseed>>>0); gl.uniform1ui(U.uLseed,S.lseed>>>0);
+      gl.uniform2fv(U.uStarts,new Float32Array(S.starts.flat())); gl.uniform2fv(U.uLobes,new Float32Array(S.lobes.flat()));
     },
     draw(t,s,v){
-      const k=entryTiming(cur,s), bits=Math.min(8,Math.max(1,Math.round(s.entry_bits)));
-      gl.uniform1ui(U.uGrain,Math.min(4,Math.max(1,Math.round(s.entry_grain_px))));
-      gl.uniform1f(U.uRough,Math.min(2,Math.max(0,s.entry_roughness))); gl.uniform1f(U.uT,t);
-      gl.uniform1f(U.uSeconds,k.seconds); gl.uniform1f(U.uPower,k.power); gl.uniform1f(U.uLead,k.reach);
-      gl.uniform1f(U.uRamp,k.ramp); gl.uniform1f(U.uBend,k.bend); gl.uniform1f(U.uReach,k.reach); gl.uniform1f(U.uVeil,k.veil);
-      gl.uniform1f(U.uSteps,(1<<bits)-1); gl.uniform1f(U.uGrey,Math.min(255,Math.max(0,s.entry_passage_grey)));
+      const key=KEYS.map(n=>s[n]).join();
+      if(key!==paceKey){ pace=entryPace(cur,s); paceKey=key; }
+      const k=pace;
+      gl.uniform1ui(U.uGrain,k.grain); gl.uniform1f(U.uRough,k.roughness); gl.uniform1f(U.uT,t); gl.uniform1f(U.uSeconds,k.seconds);
+      gl.uniform4fv(U.uSpread,k.spread); gl.uniform4fv(U.uDarken,k.darkenTable); gl.uniform1f(U.uDarkenSeconds,k.darken);
+      gl.uniform1ui(U.uNStarts,k.starts); gl.uniform1fv(U.uOpen,new Float32Array(k.open));
+      gl.uniform1f(U.uWobble,k.wobble); gl.uniform1f(U.uLumpPx,k.lumpPx); gl.uniform1f(U.uLump,k.lump);
+      gl.uniform1f(U.uLumpZero,k.lumpZero); gl.uniform1f(U.uLongest,k.longest);
+      gl.uniform1f(U.uSteps,(1<<k.bits)-1); gl.uniform1f(U.uGrey,k.grey);
       gl.uniform2f(U.uOrigin,v.origin[0],v.origin[1]); gl.uniform2f(U.uDisplay,v.width,v.height);
       gl.uniform1f(U.uScale,v.scale); gl.uniform1f(U.uCanvasH,canvas.height);
       gl.uniform1i(U.uRaw,v.raw?1:0);

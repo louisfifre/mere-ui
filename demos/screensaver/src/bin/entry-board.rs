@@ -8,6 +8,7 @@
 mod shared;
 
 use mere_log::{Level, observe};
+use screensaver::params::ENTRY_SETTINGS;
 use screensaver::variants::ENTRY_VARIANTS;
 use screensaver::{Entry, Params, Place, Side, Spread};
 use shared::{ENTRY_JS, FONT, base64, map_part, spread_js};
@@ -36,19 +37,19 @@ const TEXT_FR: &[(&str, &str)] = &[
     ("Right", "côté droit"),
     ("corner", "coin"),
     ("inside", "dans l'écran"),
-    ("organic", "étalement organique"),
-    ("circuit", "étalement en circuit"),
+    ("organic_style", "étalement organique"),
+    ("circuit_style", "étalement en circuit"),
     (
         "one-bit",
-        "Le one-bit du deuxième tour, tel qu'approuvé : chaque grain est le bureau ou noir, le front arrive en vague qui s'émiette, et chaque grain passe au noir en 2,5 à 3,5 s, vite d'abord, puis plus lentement.",
+        "Le one-bit du deuxième tour, tel qu'approuvé, depuis un seul endroit : chaque grain est le bureau ou noir, le noir grandit en une seule forme dont le bord ondule et s'émiette, et chaque grain passe au noir en 3 s, vite d'abord, puis plus lentement.",
     ),
     (
-        "wave",
-        "Une seule pièce par grain, en un bit : une fine densité de grains noirs part 1,2 s avant le front et grandit sans jamais ralentir, puis au front tout accélère d'un coup et le grain est noir une demi-seconde après. Le front est lent près de son départ, plus rapide à travers l'écran.",
+        "blob",
+        "Un seul blob depuis un seul endroit, le noir est noir : une fine bande de grain au bord, une ligne nette derrière, puis du noir plein qui ne fait que grandir ; lent à quitter son départ, puis plus rapide à travers l'écran.",
     ),
     (
         "circuit",
-        "L'étalement en circuit, en un bit : le noir mange l'écran par carrés de 8 px le long de lignes horizontales et verticales, file le long de quelques voies rapides qui se ramifient et se rejoignent, et trace ses diagonales en escaliers ; chaque grain passe au noir d'un coup.",
+        "L'étalement en circuit, en un bit : depuis un seul endroit, le noir mange l'écran par carrés de 8 px le long de lignes horizontales et verticales, file le long de quelques voies rapides qui se ramifient et se rejoignent, et trace ses diagonales en escaliers ; chaque grain passe au noir d'un coup.",
     ),
 ];
 
@@ -96,9 +97,9 @@ fn num(x: f32) -> String {
 }
 
 /// Where a seed's entry starts, in French.
-fn drawn_fr(s: &Spread) -> Result<String, String> {
+fn drawn_fr(s: &Spread, starts: u32) -> Result<String, String> {
     let mut words = Vec::new();
-    for st in &s.starts {
+    for st in s.starts.iter().take(starts as usize) {
         words.push(match st.place {
             Place::Side { side, .. } => fr(match side {
                 Side::Top => "Top",
@@ -113,34 +114,24 @@ fn drawn_fr(s: &Spread) -> Result<String, String> {
             Place::Inside { x, y } => format!("{} ({} %, {} %)", fr("inside")?, (x * 100.0).round(), (y * 100.0).round()),
         });
     }
-    let style = fr(if s.style == screensaver::Style::Circuit { "circuit" } else { "organic" })?;
+    let style = fr(if s.style == screensaver::Style::Circuit { "circuit_style" } else { "organic_style" })?;
     Ok(format!("{style}, {} {}", fr("from")?, words.join(&format!(", {} ", fr("then")?))))
 }
 
-/// The line of settings a preset plays at, from its parameters.
+/// The line of settings a preset plays at, from its parameters: each setting's label, then its value, a curve as
+/// its four numbers x1 y1 x2 y2.
 fn settings_line(p: &Params) -> String {
     let all = p.entries();
     let get = |n: &str| all.iter().find(|(k, _)| *k == n).map(|(_, v)| *v).unwrap_or(0.0);
-    format!(
-        "bits {} · grain {} px · étalement {} à {} s, puissance {} · avance {} s, densité {} · rampe {} à {} s, courbure {} à {} · rugosité {}",
-        num(get("entry_bits")),
-        num(get("entry_grain_px")),
-        num(get("entry_seconds_min")),
-        num(get("entry_seconds_max")),
-        num(get("entry_spread_power")),
-        num(get("entry_reach_seconds")),
-        num(get("entry_veil")),
-        num(get("entry_ramp_seconds_min")),
-        num(get("entry_ramp_seconds_max")),
-        num(get("entry_bend_min")),
-        num(get("entry_bend_max")),
-        num(get("entry_roughness"))
-    )
+    ENTRY_SETTINGS
+        .iter()
+        .map(|s| format!("{} {}", s.label, s.fields().iter().map(|f| num(get(f))).collect::<Vec<_>>().join(" ")))
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// Where the front passes at `t`, in device pixels, whatever the length of the ramp behind it: the middle of
-/// the tenth of the screen where most grains were reached in the 0.3 s before. The middle of the screen if none. The middle of the
-/// screen if none is.
+/// the tenth of the screen where most grains were reached in the 0.3 s before. The middle of the screen if none is.
 fn front_at(e: &Entry, t: f64) -> (u32, u32) {
     // Counted on a grid of 10 x 10 boxes; the centre of the box with the most.
     let (bw, bh) = (SCREEN.0 / 10, SCREEN.1 / 10);
@@ -172,7 +163,7 @@ fn run(a: &Args) -> Result<(), String> {
         for v in &ENTRY_VARIANTS {
             let p = v.params();
             let e = Entry::new(seed, &p, SCREEN.0, SCREEN.1);
-            words.push(format!("\"{}\"", html(&drawn_fr(&e.spread)?)));
+            words.push(format!("\"{}\"", html(&drawn_fr(&e.spread, e.pace.starts)?)));
             let mut moments = Vec::new();
             for share in MOMENTS {
                 let t = share * e.end();
@@ -193,7 +184,8 @@ fn run(a: &Args) -> Result<(), String> {
     let mut boxes = String::new();
     let mut presets = Vec::new();
     for (i, v) in ENTRY_VARIANTS.iter().enumerate() {
-        let sets: Vec<String> = v.sets.iter().map(|(n, x)| format!("{n}:{x}")).collect();
+        // Every parameter, by name: the page's shader reads the lumps' size and the like besides the settings.
+        let sets: Vec<String> = v.params().entries().iter().map(|(n, x)| format!("{n}:{x}")).collect();
         presets.push(format!("{{{}}}", sets.join(",")));
         let mut views = String::new();
         for (desk, word) in [("light", &light), ("dark", &dark)] {
@@ -275,7 +267,7 @@ mod tests {
         for v in &ENTRY_VARIANTS {
             assert!(fr(v.name).is_ok(), "{}", v.name);
         }
-        for k in ["title", "intro", "seed", "next_seed", "light", "dark", "moment", "inexact", "no_webgl", "settings", "from", "then", "corner", "inside", "organic", "circuit"] {
+        for k in ["title", "intro", "seed", "next_seed", "light", "dark", "moment", "inexact", "no_webgl", "settings", "from", "then", "corner", "inside", "organic_style", "circuit_style"] {
             assert!(fr(k).is_ok(), "{k}");
         }
     }
@@ -289,11 +281,26 @@ mod tests {
     }
 
     #[test]
-    fn the_settings_line_is_french() {
+    fn the_settings_line_shows_every_setting() {
         assert_eq!(
             settings_line(&ENTRY_VARIANTS[0].params()),
-            "bits 1 · grain 2 px · étalement 5 à 7,5 s, puissance 1 · avance 0 s, densité 0 · rampe 2,5 à 3,5 s, courbure 1,4 à 2 · rugosité 1"
+            "Bits 1 · Grain 2 · Spread time 6,25 · Spread curve 0 0 1 1 · Starting places 1 · Start gap 0,3 · Wobble 0,5 · Roughness 1 · Darken time 3 · Darken curve 0,5 0,85 0,85 1 · Passage grey 0 · Style 0"
         );
+        // Every setting of the entry is in the line, a curve as its four numbers.
+        let line = settings_line(&ENTRY_VARIANTS[2].params());
+        for s in &ENTRY_SETTINGS {
+            assert!(line.contains(s.label), "{}", s.label);
+        }
+        assert!(line.contains("Spread curve 0,25 0,05 0,65 0,5"), "{line}");
+    }
+
+    #[test]
+    fn the_blob_asks_its_question_and_no_wave_is_left() {
+        assert!(fr("blob").unwrap().starts_with("Un seul blob depuis un seul endroit, le noir est noir"));
+        assert!(fr("wave").is_err());
+        for name in ["one-bit", "circuit"] {
+            assert!(fr(name).unwrap().contains("depuis un seul endroit"), "{name}");
+        }
     }
 
     #[test]
@@ -303,9 +310,32 @@ mod tests {
         let page = std::fs::read_to_string(&out).unwrap();
         let _ = std::fs::remove_file(&out);
         assert!(page.len() < MAX_BYTES, "{} bytes", page.len());
-        // No height of the viewport, no full height on html or body: the frame that shows the page sizes it.
+        // The four rules of the frame that shows the page. First, it is 360 px wide: nothing is wider than that, in
+        // the style or in a canvas, which takes its size from its box.
         let style = page[..page.find("<script>").unwrap()].replace(&base64(FONT), "");
-        assert!(!style.contains("vh") && !style.contains("height:100%") && !style.contains("height: 100%"));
+        assert!(!style.contains("min-width"), "a minimum width");
+        for (i, _) in style.match_indices("width:") {
+            if style[..i].ends_with("max-") || style[..i].ends_with("border-") || style[..i].ends_with("outline-") {
+                continue;
+            }
+            let digits: String = style[i + 6..].trim_start().chars().take_while(|c| c.is_ascii_digit()).collect();
+            if !digits.is_empty() && style[i + 6..].trim_start()[digits.len()..].starts_with("px") {
+                assert!(digits.parse::<u32>().unwrap() <= 360, "a width of {digits} px");
+            }
+        }
+        assert!(style.contains("width: 100%"), "the boxes take the width of the frame");
+        assert!(TEMPLATE.contains("clientWidth") && TEMPLATE.contains("Math.min(CROPW"), "a canvas is never wider than its box");
+        // Second, no height of the viewport anywhere, the page, the shader and the texts included.
+        assert!(!TEMPLATE.contains("vh") && !ENTRY_JS.contains("vh") && TEXT_FR.iter().all(|(_, t)| !t.contains("vh")), "a height of the viewport");
+        // Third, no full height on html or body, nor on any rule: the frame sizes the page.
+        assert!(!style.contains("height:100%") && !style.contains("height: 100%"));
+        for rule in style.split('}') {
+            let selector = rule.split('{').next().unwrap_or("");
+            if selector.split(',').any(|s| matches!(s.trim(), "html" | "body")) {
+                assert!(!rule.contains("height"), "a height on html or body: {rule}");
+            }
+        }
+        // Fourth, under 450 KB (above), and no view averages grains.
         assert!(!ENTRY_JS.contains("avg") && !TEMPLATE.contains("avg"), "a view that averages grains");
     }
 }
