@@ -2,7 +2,7 @@
 //! under the window, then the core's scene as glyphs on black.
 
 use mere_app::{App, Event, Gfx, WindowRequest};
-use mere_draw::{Cmd, Dissolve, DrawList, ImageId, TimesId, Weight};
+use mere_draw::{Cmd, Dissolve, DissolveView, DrawList, ImageId, TimesId, Weight};
 use mere_math::{Color, Rect, Vec2};
 use screensaver::{Frame, Params, Saver};
 use std::time::Instant;
@@ -159,6 +159,7 @@ impl App for SaverApp {
                 seconds: look.darken,
                 curve: look.curve,
                 passage_grey: look.passage_grey,
+                view: DissolveView::WHOLE,
             });
         } else {
             gfx.begin(Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 });
