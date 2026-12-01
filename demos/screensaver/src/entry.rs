@@ -515,13 +515,17 @@ fn blur(f: &mut [f32], tmp: &mut [f32], w: usize, h: usize, r: usize, (x0, x1, y
     }
 }
 
+/// A share of black under one in ten thousand pushes nothing: the blur's running sums leave float residue (about
+/// 1e-7) far from the black, which would otherwise raise the pressure there and start the band everywhere.
+const D_FLOOR: f32 = 1e-4;
+
 /// The pressure spread's coarse fields, a mean field on squares of `entry_coarse_px`: each square holds a
 /// pressure that rises with the share of black in a zone of about `entry_pressure_zone_px` around it (raised to
 /// `entry_pressure_sharpness`) and falls with the ground's slowness; a grain of threshold `b` turns black when
 /// its square's pressure reaches `-ln(1 - b)`. The pressure starts full at the first starting place only.
 ///
-/// Returns the squares across and down, their side, `map` (when the pressure first rises above 0 in each: the
-/// band of grain starts) and `band` (when it reaches the level of the last threshold: solid black), both as shares
+/// Returns the squares across and down, their side, `map` (when the pressure first reaches the lowest threshold a grain
+/// can hold in each: the band of grain starts) and `band` (when it reaches the level of the last threshold: solid black), both as shares
 /// of the longest `band` in 16 bits, and `profile`, the mean share of the way across the band at which each
 /// sixty-fourth of the thresholds is reached. A square the pressure has not filled after 20000 steps reads the
 /// last step for the levels it did not reach.
@@ -542,7 +546,14 @@ fn pressure(seed: u64, p: &Params, starts: &[Start], width: u32, height: u32) ->
     let r = (p.entry_pressure_zone_px / b as f32 / 2.0).round().max(1.0) as usize;
     // The pressure at which each level of the threshold is reached: level k is the share k / 64 of black, the
     // last one a little short of 1.
-    let theta: Vec<f32> = (0..LEVELS).map(|k| if k + 1 == LEVELS { -(1.0 / 8192.0f32).ln() } else { -(1.0 - k as f32 / 64.0).ln() }).collect();
+    // Level 0 is the lowest threshold a grain can hold (half a rank of 4096), not 0, so that no residue starts a band.
+    let theta: Vec<f32> = (0..LEVELS)
+        .map(|k| match k {
+            0 => -(1.0 - 0.5 / 4096.0f32).ln(),
+            64 => -(1.0 / 8192.0f32).ln(),
+            _ => -(1.0 - k as f32 / 64.0).ln(),
+        })
+        .collect();
 
     let mut pr = vec![0.0f32; n];
     let mut times = vec![f32::NAN; n * LEVELS];
@@ -574,6 +585,13 @@ fn pressure(seed: u64, p: &Params, starts: &[Start], width: u32, height: u32) ->
             }
         }
         blur(&mut d, &mut tmp, w, h, r, bx);
+        for y in bx.2..=bx.3 {
+            for v in &mut d[y * w + bx.0..=y * w + bx.1] {
+                if *v < D_FLOOR {
+                    *v = 0.0;
+                }
+            }
+        }
         let (mut nc0, mut nc1, mut nr0, mut nr1) = (c0, c1, r0, r1);
         for y in bx.2..=bx.3 {
             for x in bx.0..=bx.1 {
@@ -592,8 +610,8 @@ fn pressure(seed: u64, p: &Params, starts: &[Start], width: u32, height: u32) ->
                 }
                 while (next[i] as usize) < LEVELS {
                     let k = next[i] as usize;
-                    // Level 0 is the first step the pressure is above 0, the others the step it passes theta.
-                    if k > 0 && after < theta[k] {
+                    // Every level, the 0th included, is the step the pressure passes its theta.
+                    if after < theta[k] {
                         break;
                     }
                     let f = ((theta[k] - before) / (after - before)).clamp(0.0, 1.0);

@@ -85,3 +85,61 @@ fn seeds_differ_and_one_seed_repeats() {
     assert_eq!(maps[3].arrivals(), again.arrivals());
     assert_eq!(maps[3].spread, again.spread);
 }
+
+/// For each block, how many blocks away the nearest block of `from` is (8-connected steps).
+fn distance(from: &[bool], bw: usize, bh: usize) -> Vec<u32> {
+    let mut d = vec![u32::MAX; from.len()];
+    let mut queue: std::collections::VecDeque<usize> = (0..from.len()).filter(|&i| from[i]).collect();
+    for &i in &queue {
+        d[i] = 0;
+    }
+    while let Some(i) = queue.pop_front() {
+        let (x, y) = ((i % bw) as i64, (i / bw) as i64);
+        for dy in -1..=1i64 {
+            for dx in -1..=1i64 {
+                let (nx, ny) = (x + dx, y + dy);
+                if nx < 0 || ny < 0 || nx >= bw as i64 || ny >= bh as i64 {
+                    continue;
+                }
+                let n = ny as usize * bw + nx as usize;
+                if d[n] == u32::MAX {
+                    d[n] = d[i] + 1;
+                    queue.push_back(n);
+                }
+            }
+        }
+    }
+    d
+}
+
+#[test]
+fn no_black_grain_lies_far_ahead_of_the_edge() {
+    let p = pressure();
+    for seed in [1, 2] {
+        let e = Entry::new(seed, &p, 1920, 1080);
+        let (bw, bh) = ((e.cols / 4) as usize, (e.rows / 4) as usize);
+        let block_px = 4.0 * e.grain as f32;
+        let limit = (320.0 / block_px).ceil() as u32;
+        for share in [0.25, 0.5] {
+            let t = share * e.end() as f64;
+            let (mut body, mut any) = (vec![false; bw * bh], vec![false; bw * bh]);
+            for by in 0..bh {
+                for bx in 0..bw {
+                    let (mut sum, mut black) = (0.0, false);
+                    for k in 0..16 {
+                        let (gx, gy) = (bx * 4 + k % 4, by * 4 + k / 4);
+                        let o = e.look.opacity((t - e.arrivals()[gy * e.cols as usize + gx] as f64) as f32);
+                        sum += o;
+                        black |= o > 0.5;
+                    }
+                    body[by * bw + bx] = sum / 16.0 >= 0.5;
+                    any[by * bw + bx] = black;
+                }
+            }
+            assert!(body.iter().any(|&b| b), "seed {seed} at {share}: no body");
+            let d = distance(&body, bw, bh);
+            let far = (0..bw * bh).filter(|&i| any[i]).map(|i| d[i]).max().unwrap_or(0);
+            assert!(far <= limit, "seed {seed} at {share}: a black grain {} px from the body", far as f32 * block_px);
+        }
+    }
+}
