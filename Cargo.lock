@@ -103,6 +103,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "screensaver"
+version = "0.17.0"
+dependencies = [
+ "mere-log",
+ "mere-math",
+]
+
+[[package]]
 name = "shell-boxes"
 version = "0.17.0"
 dependencies = [
