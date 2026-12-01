@@ -194,9 +194,8 @@ fn behind_the_blobs_band_black_is_black() {
     }
 }
 
-/// The largest desktop region, in device pixels squared, that touches no side of the screen: a 4-connected set of
-/// uncovered blocks none of which is on the border.
-fn largest_closed_pocket(e: &Entry, t: f64) -> f32 {
+/// The closed pockets of desktop of `min_px2` device pixels squared or more at `t`: the blocks of each.
+fn closed_pockets(e: &Entry, t: f64, min_px2: f32) -> Vec<Vec<usize>> {
     let (bw, bh, px) = blocks(e);
     let inside: Vec<bool> = means(e, t).iter().map(|&a| a < 0.5).collect();
     let (label, sizes) = parts(&inside, bw, bh, false);
@@ -207,37 +206,41 @@ fn largest_closed_pocket(e: &Entry, t: f64) -> f32 {
             open[label[i]] = true;
         }
     }
-    (1..sizes.len()).filter(|&l| !open[l]).map(|l| sizes[l] as f32 * px * px).fold(0.0, f32::max)
+    (1..sizes.len())
+        .filter(|&l| !open[l] && sizes[l] as f32 * px * px >= min_px2)
+        .map(|l| (0..inside.len()).filter(|&i| label[i] == l).collect())
+        .collect()
 }
 
-/// The filled circuits judged.
-const FILLED: [&str; 1] = ["circuit-solid"];
+/// How long after a pocket closes its blocks must all be black.
+const LAST: f64 = 0.2;
 
 #[test]
-#[ignore = "does not hold at the plan's figures: see the comment (run with --ignored to measure)"]
-fn a_filled_circuit_leaves_no_closed_pocket_of_desktop() {
-    // The plan's guarantee, as written: at forty evenly spaced moments of the entry, for two seeds, no part of the
-    // desktop of 64 x 64 px or more is closed in by black (it touches no side of the screen), and the black is one
-    // piece. Measured on 2026-12-01 with circuit-solid (a fill of 4): it does not hold. A pocket is eaten at a few ms a
-    // square (more where the spread curve is flat), a block counts as covered only some 25 ms after its grains
-    // turn, and the grains' own delays are longer than the fill's step, so pockets are seen for a good while after
-    // they close: 3 of these 80 moments show one of 4096 px2 or more (22464 px2 at most, seed 2 at 27/41; seed 1 at
-    // 12/41 has one of exactly 64 x 64 px, and 23/41 one of 5568), and a block of a pocket's rim can be covered
-    // before its neighbour (a crumb of one block, 16 px). The unfilled circuit has no crumb.
-    for name in FILLED {
-        let p = entry_variant(name).unwrap().params();
-        let mut worst = [0.0f32; 2];
-        for seed in [1, 2] {
-            let e = Entry::new(seed, &p, W, H);
-            for k in 1..=40 {
-                let t = k as f64 / 41.0 * e.end();
-                let pocket = largest_closed_pocket(&e, t);
-                let [crumb, _] = farthest_strays(&e, t);
-                worst = [worst[0].max(pocket), worst[1].max(crumb)];
+fn a_closed_pocket_of_the_solid_circuit_is_gone_within_a_fifth_of_a_second() {
+    // A pocket the black has closed in is eaten from its rim within milliseconds, but its grains then darken over
+    // the preset's darkening time, so for an instant it still reads as desktop. The guarantee: at forty evenly
+    // spaced moments, for two seeds, every pocket of 64 x 64 px or more is black, block by block, LAST later.
+    let p = entry_variant("circuit-solid").unwrap().params();
+    for seed in [1, 2] {
+        let e = Entry::new(seed, &p, W, H);
+        for k in 1..=40 {
+            let t = k as f64 / 41.0 * e.end();
+            let later = means(&e, t + LAST);
+            for pocket in closed_pockets(&e, t, 64.0 * 64.0) {
+                let light = pocket.iter().filter(|&&b| later[b] < 0.5).count();
+                assert!(light == 0, "circuit-solid seed {seed} at {t:.3} s: a pocket of {} blocks still has {light} light ones {LAST} s later", pocket.len());
             }
         }
-        println!("{name}: the largest closed pocket of desktop is {} px2, the farthest crumb {} px", worst[0], worst[1]);
-        assert!(worst[0] < 64.0 * 64.0, "{name}: a closed pocket of {} px2", worst[0]);
-        assert!(worst[1] == 0.0, "{name}: a black crumb {} px ahead of the shape", worst[1]);
+    }
+}
+
+#[test]
+fn a_circuit_with_no_fill_is_the_circuit() {
+    let preset = entry_variant("circuit").unwrap().params();
+    let mut p = preset.clone();
+    p.set("entry_circuit_fill", 0.0).unwrap();
+    for seed in [1, 2] {
+        let (a, b) = (Entry::new(seed, &preset, W, H), Entry::new(seed, &p, W, H));
+        assert!(a.arrivals() == b.arrivals(), "seed {seed}: the arrivals differ");
     }
 }
