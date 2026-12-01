@@ -29,7 +29,7 @@ Row 0 is the bottom; a layer takes only from rows under it, and the next table s
 | `mere-win32` | The Windows backend: the window and its own frame, Direct3D 11 for meshes, Direct2D and DirectWrite for drawing, offscreen pictures, the system's settings, the input method, the clipboard, the launcher. The only crate that names Windows and the only one with a third-party crate (`windows`). | `mere-math`, `mere-log`, `mere-draw`, `mere-mesh`, `mere-app` (and `mere-ui`, `mere-png` for its tests) | Components, layout, application logic. |
 | `mere-png` | A PNG writer and a reader for the files it writes, for picture tests. | nothing | Any other layer. |
 
-`mere-base` held the first five layers in one crate until 0.17.0. At 0.18.0 it only re-exports them, so that applications move their imports at their own pace; it goes away at the next tag.
+`mere-base` held the first five layers in one crate until 0.17.0; at 0.18.0 it only re-exported them, while applications moved their imports, and it was removed at 0.19.0.
 
 ## What each layer misses for the screensaver
 
