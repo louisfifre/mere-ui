@@ -97,7 +97,7 @@ const MAX_BYTES: usize = 450 * 1024;
 const SCREEN: (u32, u32) = (3840, 2160);
 /// The largest crop a page draws, in device pixels: a phone 360 px wide at a ratio of 3 is 1080 across, and a
 /// crop is at most 160 px high. Each crop carries the part of the coarse map under this much screen.
-const CROP: (u32, u32) = (1200, 480);
+const CROP: (u32, u32) = (1200, 432);
 /// The moments shown, as shares of the entry's time.
 const MOMENTS: [f64; 3] = [0.3, 0.5, 0.7];
 const USAGE: &str = "usage: entry-board [--out PATH] [--seed N]\n  --seed N is the first of two seeds, N and N+1 (default 1)";
