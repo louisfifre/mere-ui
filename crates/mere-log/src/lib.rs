@@ -46,6 +46,6 @@ pub fn stderr_sink(min: Level) -> impl Fn(&Record) + Send + Sync {
 #[macro_export]
 macro_rules! observe {
     ($level:ident, $($arg:tt)+) => {
-        $crate::log::emit($crate::log::Level::$level, module_path!(), format_args!($($arg)+))
+        $crate::emit($crate::Level::$level, module_path!(), format_args!($($arg)+))
     };
 }

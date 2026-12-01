@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/mere-base", "crates/mere-png", "crates/mere-win32", "crates/mere-layout", "crates/mere-ui", "demos/shell-boxes", "demos/widgets"]
+members = ["crates/mere-math", "crates/mere-log", "crates/mere-draw", "crates/mere-mesh", "crates/mere-app", "crates/mere-base", "crates/mere-png", "crates/mere-win32", "crates/mere-layout", "crates/mere-ui", "demos/shell-boxes", "demos/widgets"]
 
 [workspace.package]
 version = "0.17.0"
@@ -8,6 +8,11 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
+mere-math = { path = "crates/mere-math" }
+mere-log = { path = "crates/mere-log" }
+mere-draw = { path = "crates/mere-draw" }
+mere-mesh = { path = "crates/mere-mesh" }
+mere-app = { path = "crates/mere-app" }
 mere-base = { path = "crates/mere-base" }
 mere-png = { path = "crates/mere-png" }
 mere-win32 = { path = "crates/mere-win32" }

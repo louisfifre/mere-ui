@@ -1,7 +1,7 @@
 //! A camera that turns around a point, as the page's OrbitControls did: drag to turn, wheel to come closer,
 //! and a glide to rest after the hand lets go. The glide is why a frame can ask for the next one.
 
-use crate::math::{Mat4, Vec3};
+use mere_math::{Mat4, Vec3};
 use std::f32::consts::FRAC_PI_2;
 
 #[derive(Clone, Debug, PartialEq)]

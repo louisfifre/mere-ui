@@ -3,14 +3,53 @@
 version = 4
 
 [[package]]
+name = "mere-app"
+version = "0.17.0"
+dependencies = [
+ "mere-draw",
+ "mere-math",
+ "mere-mesh",
+]
+
+[[package]]
 name = "mere-base"
 version = "0.17.0"
+dependencies = [
+ "mere-app",
+ "mere-draw",
+ "mere-log",
+ "mere-math",
+ "mere-mesh",
+]
+
+[[package]]
+name = "mere-draw"
+version = "0.17.0"
+dependencies = [
+ "mere-math",
+]
 
 [[package]]
 name = "mere-layout"
 version = "0.17.0"
 dependencies = [
  "mere-base",
+]
+
+[[package]]
+name = "mere-log"
+version = "0.17.0"
+
+[[package]]
+name = "mere-math"
+version = "0.17.0"
+
+[[package]]
+name = "mere-mesh"
+version = "0.17.0"
+dependencies = [
+ "mere-draw",
+ "mere-math",
 ]
 
 [[package]]

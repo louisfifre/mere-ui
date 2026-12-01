@@ -1,0 +1,10 @@
+[package]
+name = "mere-draw"
+description = "Interface drawing as plain data: a list of commands any backend can draw, or a test can read."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+mere-math.workspace = true

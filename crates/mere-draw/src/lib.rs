@@ -1,7 +1,9 @@
 //! Interface drawing as plain data: a list of commands any backend can draw, or a test can read.
 
-use crate::{Color, ImageId};
-use crate::math::{Rect, Vec2};
+use mere_math::{Color, Rect, Vec2};
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ImageId(pub u32);
 
 /// How heavy text is drawn: the page uses regular and the 600 weight of its main button.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default)]
