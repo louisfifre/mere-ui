@@ -1,12 +1,12 @@
 //! Writes one self-contained HTML file that plays the core in a browser: a tool to look at it, not a product.
-//! The entry is computed in the page by a WebGL2 shader from each seed's spread (`shared::ENTRY_JS`, checked
-//! against the core by this program's test), so every slider position shows exactly what the core gives; the
-//! scene's variants are replayed from the marks the core computed.
+//! The entry is computed in the page by a WebGL2 shader from each seed's spread, one per entry variant
+//! (`shared::ENTRY_JS`, checked against the core by this program's test), so every slider position shows exactly
+//! what the core gives; the scene's variants are replayed from the marks the core computed.
 
 mod shared;
 
 use mere_log::{Level, observe};
-use screensaver::variants::{ENTRY_VARIANTS, VARIANTS};
+use screensaver::variants::{ENTRY_VARIANTS, VARIANTS, Variant};
 use screensaver::{Params, Saver, Spread};
 use shared::{ENTRY_JS, FONT, base64, drawn_text, js_str, presets_js, scene_marks, settings_js, spread_js};
 use std::fmt::Write as _;
@@ -76,13 +76,24 @@ fn run(a: &Args) -> Result<(), String> {
         p.set(n, *v)?;
     }
     let seeds: Vec<u64> = (0..a.seeds).map(|k| a.seed.wrapping_add(k as u64)).collect();
-    let seed_js: Vec<String> = seeds
-        .iter()
-        .map(|&seed| {
-            let s = Spread::new(seed, &p, a.width, a.height);
-            format!("{{seed:\"{seed}\",drawn:{},spread:{}}}", js_str(&drawn_text(&s)), spread_js(&s))
-        })
-        .collect();
+    // Each entry variant has its own spread, as a variant may set the spread's style; the person's `--set` over it.
+    let preset_params = |v: &Variant| -> Result<Params, String> {
+        let mut vp = v.params();
+        for (n, x) in &a.sets {
+            vp.set(n, *x)?;
+        }
+        Ok(vp)
+    };
+    let mut seed_js = Vec::new();
+    for &seed in &seeds {
+        let (mut drawn, mut spreads) = (Vec::new(), Vec::new());
+        for v in &ENTRY_VARIANTS {
+            let s = Spread::new(seed, &preset_params(v)?, a.width, a.height);
+            drawn.push(js_str(&drawn_text(&s)));
+            spreads.push(spread_js(&s, None));
+        }
+        seed_js.push(format!("{{seed:\"{seed}\",drawn:[{}],spreads:[{}]}}", drawn.join(","), spreads.join(",")));
+    }
     let prep_secs = prep.elapsed().as_secs_f64();
 
     // Each variant's own changes first, then the person's `--set` over them.
@@ -227,7 +238,7 @@ canvas { left:0; top:0; }
 </div>
 <div id="ui">
 <div><button id="bReplay">Replay (R)</button><button id="bPause">Pause (Space)</button><button id="bFit">Fit (F)</button> <span id="tm"></span></div>
-<div><button data-sp="0.5">0.5x ([)</button><button data-sp="1" class="on">1x (\)</button><button data-sp="2">2x (])</button></div>
+<div><button data-sp="0.25">0.25x (-)</button><button data-sp="0.5">0.5x ([)</button><button data-sp="1" class="on">1x (\)</button><button data-sp="2">2x (])</button></div>
 <div class="head">Entry</div>
 <div id="pb"></div><div id="pq"></div>
 <div id="sl"></div>
@@ -246,30 +257,32 @@ const CMD=__CMD__, PARAMS=__PARAMS__, SETTINGS=__SETTINGS__, PRESETS=__PRESETS__
 const VARS=__VARS__, SEEDS=__SEEDS__;
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 __ENTRY__
-for(const S of SEEDS)decodeSpread(S.spread);
+for(const S of SEEDS)S.spreads.forEach(decodeSpread);
 for(const v of VARS){
   v.marks=b64(v.marks); const sb=b64(v.starts); v.glyphs=Array.from(v.glyphs);
   v.starts=new Uint32Array(sb.length/4);
   for(let i=0;i<v.starts.length;i++)v.starts[i]=(sb[4*i]|sb[4*i+1]<<8|sb[4*i+2]<<16|sb[4*i+3]<<24)>>>0;
   v.nf=v.starts.length-1;
 }
-const LABELS={entry_bits:"Levels",entry_grain_px:"Grain",entry_curve_seconds:"Curve",entry_bend:"Bend",entry_passage_grey:"Passage grey",entry_roughness:"Roughness"};
-const SHORT={entry_bits:"bits",entry_grain_px:"grain",entry_curve_seconds:"curve",entry_bend:"bend",entry_passage_grey:"grey",entry_roughness:"roughness"};
+const LABELS={entry_bits:"Levels",entry_grain_px:"Grain",entry_seconds_min:"Spread from",entry_seconds_max:"Spread to",entry_spread_power:"Speed-up",entry_reach_seconds:"Reach",entry_veil:"Faint start",entry_ramp_seconds_min:"Ramp from",entry_ramp_seconds_max:"Ramp to",entry_bend_min:"Bend from",entry_bend_max:"Bend to",entry_passage_grey:"Passage grey",entry_roughness:"Roughness"};
+const SHORT={entry_bits:"bits",entry_grain_px:"grain",entry_seconds_min:"spread",entry_seconds_max:"to",entry_spread_power:"power",entry_reach_seconds:"reach",entry_veil:"faint",entry_ramp_seconds_min:"ramp",entry_ramp_seconds_max:"to",entry_bend_min:"bend",entry_bend_max:"to",entry_passage_grey:"grey",entry_roughness:"roughness"};
+const SECONDS=new Set(["entry_seconds_min","entry_seconds_max","entry_reach_seconds","entry_ramp_seconds_min","entry_ramp_seconds_max"]);
 function shown(n,x){
   if(n==="entry_bits") return x===1?"1 bit: desktop or black":x===8?"8 bits: smooth":x+" bits: "+((1<<x)-1)+" steps";
   if(n==="entry_grain_px") return x+" px";
-  if(n==="entry_curve_seconds") return x.toFixed(2)+" s";
-  if(n==="entry_bend") return x.toFixed(1);
-  if(n==="entry_roughness") return x.toFixed(2);
+  if(SECONDS.has(n)) return x.toFixed(2)+" s";
+  if(n==="entry_spread_power") return x===1?"1: steady":x.toFixed(2)+": slow, then fast";
   return String(x);
 }
+// The settings in play: the sliders, and the first preset's style and spread, until another preset is chosen.
 const set={}; for(const s of SETTINGS)set[s.name]=s.def;
-let sIdx=0, cur=0, pIdx=-1;
+Object.assign(set,PRESETS[0].sets);
+let sIdx=0, cur=0, pIdx=-1, spIdx=0;
 const stage=document.getElementById("stage"), cv=document.getElementById("cv"), sc=document.getElementById("sc"), sctx=sc.getContext("2d");
 let R=null, glError="";
 try{ R=EntryGL(cv); if(!R) glError="This page needs WebGL2, which this browser does not give: the entry cannot be shown."; }
 catch(e){ glError="The entry's shader did not build: "+e.message; }
-const spreadNow=()=>SEEDS[sIdx].spread;
+const spreadNow=()=>SEEDS[sIdx].spreads[spIdx];
 const endT=()=>entryEnd(spreadNow(),set);
 let fit=false, scale=1;
 // The stage is placed on whole device pixels, so that one canvas pixel is one device pixel when it is not fitted.
@@ -303,7 +316,7 @@ function draw(pos){
   const e=endT();
   if(pos<e){
     if(inScene!==false){ sctx.clearRect(0,0,WIDTH,HEIGHT); inScene=false; }
-    if(R){ R.setSpread(spreadNow()); R.draw(pos,set,{origin:[0,0],width:WIDTH,height:HEIGHT,scale:1,avg:false,raw:false}); }
+    if(R){ R.setSpread(spreadNow()); R.draw(pos,set,{origin:[0,0],width:WIDTH,height:HEIGHT,scale:1,raw:false}); }
   } else { inScene=true; drawScene(Math.floor((pos-e)*FPS)); }
 }
 let speed=1, paused=false, pos=0, last=null, hold=0;
@@ -336,17 +349,18 @@ function setVariant(i){
 }
 // The preset whose every setting matches the sliders, or -1.
 function matching(){ return PRESETS.findIndex(p=>Object.keys(p.sets).every(k=>set[k]===p.sets[k])); }
-function setPreset(i){ Object.assign(set,PRESETS[i].sets); syncSliders(); replay(); }
+// A preset sets every slider, and its own spread for every seed, kept when a slider then moves.
+function setPreset(i){ Object.assign(set,PRESETS[i].sets); spIdx=i; syncSliders(); replay(); }
 function showSettings(){
   pIdx=matching();
   document.querySelectorAll("[data-p]").forEach(b=>b.classList.toggle("on",+b.dataset.p===pIdx));
   document.getElementById("pq").textContent=pIdx>=0?PRESETS[pIdx].name+": "+PRESETS[pIdx].question:"Own settings.";
-  const S=SEEDS[sIdx], line=SETTINGS.map(s=>SHORT[s.name]+" "+set[s.name]+(s.name==="entry_grain_px"?" px":s.name==="entry_curve_seconds"?" s":"")).join(" · ");
-  document.getElementById("lab").textContent=line+"\n"+(pIdx>=0?"preset "+PRESETS[pIdx].name:"own settings")+" · seed "+S.seed+" · "+S.drawn+" · desktop "+(stage.classList.contains("dark")?"dark":"light");
+  const S=SEEDS[sIdx], k=entryTiming(spreadNow(),set), line=SETTINGS.map(s=>SHORT[s.name]+" "+set[s.name]+(s.name==="entry_grain_px"?" px":SECONDS.has(s.name)?" s":"")).join(" · ");
+  document.getElementById("lab").textContent=line+"\n"+(pIdx>=0?"preset "+PRESETS[pIdx].name:"own settings on the spread of "+PRESETS[spIdx].name)+" · seed "+S.seed+" · "+S.drawn[spIdx]+" · spread "+k.seconds.toFixed(1)+" s · desktop "+(stage.classList.contains("dark")?"dark":"light");
   const sets=SETTINGS.map(s=>"--set "+s.name+"="+set[s.name]).join(" ");
   document.getElementById("info").textContent="display = "+WIDTH+" x "+HEIGHT+" device pixels\nseeds = "+SEEDS.map(s=>s.seed).join(", ")+"\n\nsettings: "+sets+"\n\n"+
     PARAMS.filter(p=>!(p[0] in set)).map(p=>p[0]+" = "+p[1]).join("\n")+"\n\n"+CMD;
-  try{ history.replaceState(null,"","#"+SETTINGS.map(s=>s.name+"="+set[s.name]).join("&")+"&s="+sIdx+(stage.classList.contains("dark")?"&d=dark":"")); }catch(e){}
+  try{ history.replaceState(null,"","#p="+spIdx+"&"+SETTINGS.map(s=>s.name+"="+set[s.name]).join("&")+"&s="+sIdx+(stage.classList.contains("dark")?"&d=dark":"")); }catch(e){}
 }
 function syncSliders(){
   for(const s of SETTINGS){ document.getElementById("in_"+s.name).value=set[s.name]; document.getElementById("v_"+s.name).textContent=shown(s.name,set[s.name]); }
@@ -394,11 +408,13 @@ addEventListener("keydown",e=>{
   else if(e.code==="KeyH"){
     for(const id of ["ui","lab"]){const u=document.getElementById(id);u.style.display=u.style.display==="none"?"":"none";}
   }
-  else if(e.key==="[")setSpeed(0.5); else if(e.key==="\\")setSpeed(1); else if(e.key==="]")setSpeed(2);
+  else if(e.key==="-")setSpeed(0.25); else if(e.key==="[")setSpeed(0.5); else if(e.key==="\\")setSpeed(1); else if(e.key==="]")setSpeed(2);
 });
-// The address keeps the settings: #entry_bits=3&entry_grain_px=1&... sets those sliders, #s=K the seed index,
+// The address keeps the settings: #p=K the preset whose spread plays, #entry_bits=3&entry_grain_px=1&... sets
+// those sliders, #s=K the seed index,
 // #d=dark the dark stand-in desktop, #v=NAME the scene variant, #t=SECONDS starts the play there.
 const H=location.hash;
+const hp=/[#&]p=(\d+)/.exec(H); if(hp){ spIdx=Math.min(+hp[1],PRESETS.length-1); Object.assign(set,PRESETS[spIdx].sets); }
 for(const s of SETTINGS){ const m=new RegExp("[#&]"+s.name+"=([\\d.]+)").exec(H); if(m)set[s.name]=Math.min(s.max,Math.max(s.min,+m[1])); }
 const hs=/[#&]s=(\d+)/.exec(H); if(hs)sIdx=Math.min(+hs[1],SEEDS.length-1);
 const hv=/[#&]v=([a-z0-9-]+)/.exec(H);
@@ -424,13 +440,14 @@ mod tests {
     /// The check page's display: small, so that the expected shades stay a few hundred kilobytes.
     const CHECK: (u32, u32) = (200, 120);
 
-    /// The settings checked, as (bits, grain, curve seconds, bend, passage grey, roughness): every main and
-    /// secondary setting moves at least once, with a grain that does not divide the display.
-    const CASES: [(f32, f32, f32, f32, f32, f32); 4] = [
-        (1.0, 2.0, 4.5, 2.5, 0.0, 0.5),
-        (3.0, 1.0, 3.0, 1.5, 0.0, 1.0),
-        (8.0, 3.0, 6.0, 4.0, 48.0, 2.0),
-        (8.0, 4.0, 2.0, 5.0, 64.0, 0.0),
+    /// The cases checked: an entry variant, then settings moved over it, so that every setting moves at least
+    /// once, both styles and the faint start included, with a grain that does not divide the display.
+    const CASES: [(&str, &[(&str, f32)]); 5] = [
+        ("one-bit", &[]),
+        ("wave", &[]),
+        ("circuit", &[("entry_roughness", 1.0)]),
+        ("one-bit", &[("entry_bits", 3.0), ("entry_grain_px", 3.0), ("entry_roughness", 2.0), ("entry_passage_grey", 48.0), ("entry_spread_power", 0.5)]),
+        ("wave", &[("entry_bits", 8.0), ("entry_grain_px", 1.0), ("entry_reach_seconds", 5.0), ("entry_veil", 0.6), ("entry_ramp_seconds_min", 0.2), ("entry_ramp_seconds_max", 5.0), ("entry_bend_min", 1.0), ("entry_bend_max", 4.0), ("entry_seconds_min", 1.0), ("entry_seconds_max", 12.0), ("entry_roughness", 0.0)]),
     ];
     const TIMES: [f32; 4] = [0.0, 2.0, 4.5, 7.5];
 
@@ -438,20 +455,13 @@ mod tests {
     /// compares them with the core's shades, then writes what it found into the page.
     fn check_page(seed: u64) -> String {
         let (w, h) = CHECK;
-        let spread = Spread::new(seed, &Params::default(), w, h);
         let mut cases = Vec::new();
-        for &(bits, grain, curve, bend, grey, rough) in &CASES {
-            let mut p = Params::default();
-            for (n, v) in [
-                ("entry_bits", bits),
-                ("entry_grain_px", grain),
-                ("entry_curve_seconds", curve),
-                ("entry_bend", bend),
-                ("entry_passage_grey", grey),
-                ("entry_roughness", rough),
-            ] {
+        for &(name, sets) in &CASES {
+            let mut p = screensaver::variants::entry_variant(name).unwrap().params();
+            for &(n, v) in sets {
                 p.set(n, v).unwrap();
             }
+            let spread = Spread::new(seed, &p, w, h);
             let e = Entry::from_spread(spread.clone(), &p, w, h);
             let mut want = Vec::new();
             let mut out: Vec<Shade> = Vec::new();
@@ -464,27 +474,25 @@ mod tests {
                     }
                 }
             }
-            cases.push(format!(
-                "{{s:{{entry_bits:{bits},entry_grain_px:{grain},entry_curve_seconds:{curve},entry_bend:{bend},entry_passage_grey:{grey},entry_roughness:{rough}}},want:\"{}\"}}",
-                base64(&want)
-            ));
+            let settings: Vec<String> = p.entries().iter().map(|(n, v)| format!("{n}:{v}")).collect();
+            cases.push(format!("{{S:decodeSpread({}),s:{{{}}},want:\"{}\"}}", spread_js(&spread, None), settings.join(","), base64(&want)));
         }
         let times: Vec<String> = TIMES.iter().map(|t| t.to_string()).collect();
         format!(
             r#"<!doctype html><html><body><canvas id="c" width="{w}" height="{h}"></canvas><pre id="out">not run</pre><script>
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 {ENTRY_JS}
-const S=decodeSpread({}), CASES=[{}], TIMES=[{}];
+const CASES=[{}], TIMES=[{}];
 const out=document.getElementById("out");
 try{{
   const c=document.getElementById("c"), R=EntryGL(c);
   if(!R) throw new Error("no WebGL2");
-  R.setSpread(S);
   const px=new Uint8Array({w}*{h}*4); let n=0, bad=0, worst=0, first="";
   for(const C of CASES){{
+    R.setSpread(C.S);
     const want=b64(C.want);
     TIMES.forEach((t,k)=>{{
-      R.draw(t,C.s,{{origin:[0,0],width:{w},height:{h},scale:1,avg:false,raw:true}});
+      R.draw(t,C.s,{{origin:[0,0],width:{w},height:{h},scale:1,raw:true}});
       R.gl.readPixels(0,0,{w},{h},R.gl.RGBA,R.gl.UNSIGNED_BYTE,px);
       for(let y=0;y<{h};y++)for(let x=0;x<{w};x++){{
         const g=4*(({h}-1-y)*{w}+x), e=2*((k*{h}+y)*{w}+x);
@@ -496,7 +504,6 @@ try{{
   out.textContent="RESULT "+JSON.stringify({{n,bad,worst,first}});
 }}catch(e){{ out.textContent="ERROR "+e.message; }}
 </script></body></html>"#,
-            spread_js(&spread),
             cases.join(","),
             times.join(",")
         )

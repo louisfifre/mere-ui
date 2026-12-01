@@ -1,46 +1,66 @@
-//! Writes the entry board: one small self-contained HTML page for a phone, where each preset of the entry plays in
-//! a loop, reduced on a light and a dark stand-in desktop, and on a strip at the screen's real grain. Like the
-//! preview it computes the entry in the page (a WebGL2 shader) from the seeds' spreads and holds no copy of the
-//! core's logic. All its text is French, kept in `TEXT_FR`.
+//! Writes the entry board: one small self-contained HTML page for a phone, where each preset of the entry is
+//! shown at three moments, on a light and a dark stand-in desktop, each time as a crop of the 4K screen at its
+//! real grain, placed where the front passes at that moment. No picture is a mean of grains: the whole screen is
+//! judged in the full-screen preview. Like the preview it computes the entry in the page (a WebGL2 shader) from
+//! the part of each seed's coarse map the crop reads, and holds no copy of the core's logic. All its text is
+//! French, kept in `TEXT_FR`.
 
 mod shared;
 
 use mere_log::{Level, observe};
 use screensaver::variants::ENTRY_VARIANTS;
-use screensaver::{Params, Spread};
-use shared::{ENTRY_JS, FONT, base64, settings_js, spread_js};
+use screensaver::{Entry, Grain, Params, Place, Side, Spread};
+use shared::{ENTRY_JS, FONT, base64, map_part, spread_js};
 use std::time::Instant;
 
-/// French text by English key. The page shows nothing that is not here, apart from numbers and the drawn line.
+/// French text by English key. The page shows nothing that is not here, apart from numbers.
 const TEXT_FR: &[(&str, &str)] = &[
     ("title", "Écran de veille : planche de l'entrée"),
-    ("intro", "Chaque préréglage de l'entrée joue en boucle sur un faux bureau clair et sur un faux bureau sombre : d'abord l'écran entier, réduit, puis une bande au grain réel de l'écran. Le bouton change la graine, qui change le côté, le nombre de départs et la durée de l'étalement."),
+    (
+        "intro",
+        "Chaque préréglage de l'entrée à trois moments, sur un faux bureau clair puis sombre. Chaque image est un morceau de l'écran 4K à son grain réel, un pixel du canevas pour un pixel de l'appareil, pris là où passe le front à ce moment. Aucune image n'est une moyenne de grains. L'écran entier se juge dans l'aperçu plein écran. Le bouton change la graine.",
+    ),
     ("seed", "graine"),
     ("next_seed", "graine suivante"),
     ("light", "bureau clair"),
     ("dark", "bureau sombre"),
-    ("reduced", "Image réduite : chaque point montre la moyenne d'un bloc de 4 × 4 grains, ce que l'œil lit de loin."),
-    ("strip", "La bande montre un morceau de l'écran, le milieu, à son grain réel : un pixel du canevas pour un pixel de l'appareil."),
-    ("inexact", "Le rapport de pixels de cet appareil n'est pas un nombre entier : la bande est proche du grain réel, pas exacte."),
+    ("moment", "de l'entrée"),
+    ("inexact", "Le rapport de pixels de cet appareil n'est pas un nombre entier : les images sont proches du grain réel, pas exactes."),
     ("no_webgl", "Ce navigateur ne donne pas WebGL2 : rien ne peut être montré."),
     ("settings", "réglages :"),
+    ("from", "départ"),
+    ("then", "puis"),
     ("Top", "côté haut"),
     ("Bottom", "côté bas"),
     ("Left", "côté gauche"),
     ("Right", "côté droit"),
-    ("start", "départ"),
-    ("starts", "départs"),
-    ("spread", "étalement"),
-    ("one-bit", "Chaque grain est le bureau ou noir, et seule la densité des grains noirs grandit le long de la courbe : la base qui marche sur n'importe quel écran ?"),
-    ("few-bits", "Trois bits, sept paliers de noir entre le bureau et le noir, répartis par la trame : une texture plus fine qui se lit encore comme des grains ?"),
-    ("smooth", "Huit bits, toutes les opacités qu'un octet peut tenir : la même courbe, sans aucune texture ?"),
-    ("smooth-grey", "Lisse, en passant par un gris de 48 à mi-opacité : de la matière sur un bureau clair, un peu de lumière sur un bureau sombre ?"),
+    ("corner", "coin"),
+    ("inside", "dans l'écran"),
+    ("organic", "étalement organique"),
+    ("circuit", "étalement en circuit"),
+    (
+        "one-bit",
+        "Le one-bit du deuxième tour, tel qu'approuvé : chaque grain est le bureau ou noir, le front arrive en vague qui s'émiette, et chaque grain passe au noir en 2,5 à 3,5 s, vite d'abord, puis plus lentement.",
+    ),
+    (
+        "wave",
+        "Une seule pièce par grain, en un bit : une fine densité de grains noirs part 1,2 s avant le front et grandit sans jamais ralentir, puis au front tout accélère d'un coup et le grain est noir une demi-seconde après. Le front est lent près de son départ, plus rapide à travers l'écran.",
+    ),
+    (
+        "circuit",
+        "L'étalement en circuit, en un bit : le noir mange l'écran par carrés de 8 px le long de lignes horizontales et verticales, file le long de quelques voies rapides qui se ramifient et se rejoignent, et trace ses diagonales en escaliers ; chaque grain passe au noir d'un coup.",
+    ),
 ];
 
 /// A page this big or bigger is refused: the conversation that shows it has a limit.
 const MAX_BYTES: usize = 450 * 1024;
 const SCREEN: (u32, u32) = (3840, 2160);
-const USAGE: &str = "usage: entry-board [--out PATH] [--seed N]\n  --seed N is the first of three seeds, N, N+1 and N+2 (default 1)";
+/// The largest crop a page draws, in device pixels: a phone 360 px wide at a ratio of 3 is 1080 across, and a
+/// crop is at most 160 px high. Each crop carries the part of the coarse map under this much screen.
+const CROP: (u32, u32) = (1200, 480);
+/// The moments shown, as shares of the entry's time.
+const MOMENTS: [f64; 3] = [0.3, 0.5, 0.7];
+const USAGE: &str = "usage: entry-board [--out PATH] [--seed N]\n  --seed N is the first of two seeds, N and N+1 (default 1)";
 
 struct Args {
     out: String,
@@ -75,11 +95,26 @@ fn num(x: f32) -> String {
     s.trim_end_matches('0').trim_end_matches('.').replace('.', ",")
 }
 
-/// What a seed drew, in French: its side, its starting places and the time of its spread.
+/// Where a seed's entry starts, in French.
 fn drawn_fr(s: &Spread) -> Result<String, String> {
-    let d = &s.drawn;
-    let starts = fr(if d.starts > 1 { "starts" } else { "start" })?;
-    Ok(format!("{}, {} {starts}, {} {} s", fr(&format!("{:?}", s.side))?, d.starts, fr("spread")?, num(d.seconds)))
+    let mut words = Vec::new();
+    for st in &s.starts {
+        words.push(match st.place {
+            Place::Side { side, .. } => fr(match side {
+                Side::Top => "Top",
+                Side::Bottom => "Bottom",
+                Side::Left => "Left",
+                Side::Right => "Right",
+            })?
+            .to_string(),
+            Place::Corner { right, bottom } => {
+                format!("{} {} {}", fr("corner")?, if bottom { "bas" } else { "haut" }, if right { "droit" } else { "gauche" })
+            }
+            Place::Inside { x, y } => format!("{} ({} %, {} %)", fr("inside")?, (x * 100.0).round(), (y * 100.0).round()),
+        });
+    }
+    let style = fr(if s.style == screensaver::Style::Circuit { "circuit" } else { "organic" })?;
+    Ok(format!("{style}, {} {}", fr("from")?, words.join(&format!(", {} ", fr("then")?))))
 }
 
 /// The line of settings a preset plays at, from its parameters.
@@ -87,54 +122,91 @@ fn settings_line(p: &Params) -> String {
     let all = p.entries();
     let get = |n: &str| all.iter().find(|(k, _)| *k == n).map(|(_, v)| *v).unwrap_or(0.0);
     format!(
-        "bits {} · grain {} px · courbe {} s · courbure {} · gris {} · rugosité {}",
+        "bits {} · grain {} px · étalement {} à {} s, puissance {} · avance {} s, densité {} · rampe {} à {} s, courbure {} à {} · rugosité {}",
         num(get("entry_bits")),
         num(get("entry_grain_px")),
-        num(get("entry_curve_seconds")),
-        num(get("entry_bend")),
-        num(get("entry_passage_grey")),
+        num(get("entry_seconds_min")),
+        num(get("entry_seconds_max")),
+        num(get("entry_spread_power")),
+        num(get("entry_reach_seconds")),
+        num(get("entry_veil")),
+        num(get("entry_ramp_seconds_min")),
+        num(get("entry_ramp_seconds_max")),
+        num(get("entry_bend_min")),
+        num(get("entry_bend_max")),
         num(get("entry_roughness"))
     )
 }
 
-const DESK: &str = r#"<div class="desk __K__"><div class="w w1"><i></i><b></b><b style="width:60%"></b><b style="width:75%"></b></div><div class="w w2"><i></i><b></b><b style="width:80%"></b><b style="width:45%"></b></div><div class="task"><u></u><u></u><u></u><u></u><u></u></div><canvas data-kind="__V__"></canvas></div>"#;
-
-fn desk(kind: &str, view: &str) -> String {
-    DESK.replace("__K__", kind).replace("__V__", view)
+/// The middle of the grains on their ramp at `t`, in device pixels: where the front passes. The middle of the
+/// screen if none is.
+fn front_at(e: &Entry, t: f64) -> (u32, u32) {
+    let (mut xs, mut ys) = (Vec::new(), Vec::new());
+    for i in 0..e.arrivals().len() {
+        if e.state(t, i) == Grain::Front {
+            xs.push((i as u32 % e.cols) * e.grain);
+            ys.push((i as u32 / e.cols) * e.grain);
+        }
+    }
+    if xs.is_empty() {
+        return (SCREEN.0 / 2, SCREEN.1 / 2);
+    }
+    xs.sort_unstable();
+    ys.sort_unstable();
+    (xs[xs.len() / 2], ys[ys.len() / 2])
 }
 
 fn run(a: &Args) -> Result<(), String> {
     for v in &ENTRY_VARIANTS {
         fr(v.name)?;
     }
-    let seeds = [a.seed, a.seed + 1, a.seed + 2];
-    let defaults = Params::default();
-    let spreads: Vec<Spread> = seeds.iter().map(|&s| Spread::new(s, &defaults, SCREEN.0, SCREEN.1)).collect();
-    let spread_list: Vec<String> = spreads.iter().map(spread_js).collect();
-    let seed_word = fr("seed")?;
+    let seeds = [a.seed, a.seed + 1];
+    // Per seed, per preset, per moment: the time, the crop's corner and the part of the coarse map it reads.
+    let mut seed_js = Vec::new();
     let mut drawn = Vec::new();
-    for (s, n) in spreads.iter().zip(&seeds) {
-        drawn.push(format!("\"{}\"", html(&format!("{seed_word} {n} · {}", drawn_fr(s)?))));
+    for &seed in &seeds {
+        let mut presets = Vec::new();
+        let mut words = Vec::new();
+        for v in &ENTRY_VARIANTS {
+            let p = v.params();
+            let e = Entry::new(seed, &p, SCREEN.0, SCREEN.1);
+            words.push(format!("\"{}\"", html(&drawn_fr(&e.spread)?)));
+            let mut moments = Vec::new();
+            for share in MOMENTS {
+                let t = share * e.end();
+                let (fx, fy) = front_at(&e, t);
+                let x = fx.saturating_sub(CROP.0 / 2).min(SCREEN.0 - CROP.0);
+                let y = fy.saturating_sub(CROP.1 / 2).min(SCREEN.1 - CROP.1);
+                let part = map_part(&e.spread, x, y, CROP.0, CROP.1);
+                moments.push(format!("{{t:{t},share:{share},x:{x},y:{y},S:{}}}", spread_js(&e.spread, Some(part))));
+            }
+            presets.push(format!("[{}]", moments.join(",")));
+        }
+        seed_js.push(format!("[{}]", presets.join(",")));
+        drawn.push(format!("[{}]", words.join(",")));
     }
 
-    let (light, dark) = (html(fr("light")?), html(fr("dark")?));
-    let (reduced, strip, inexact) = (html(fr("reduced")?), html(fr("strip")?), html(fr("inexact")?));
-    let (no_webgl, settings_label) = (html(fr("no_webgl")?), html(fr("settings")?));
+    let (light, dark, moment) = (html(fr("light")?), html(fr("dark")?), html(fr("moment")?));
+    let (inexact, no_webgl, settings_label) = (html(fr("inexact")?), html(fr("no_webgl")?), html(fr("settings")?));
     let mut boxes = String::new();
     let mut presets = Vec::new();
-    for v in &ENTRY_VARIANTS {
+    for (i, v) in ENTRY_VARIANTS.iter().enumerate() {
         let sets: Vec<String> = v.sets.iter().map(|(n, x)| format!("{n}:{x}")).collect();
         presets.push(format!("{{{}}}", sets.join(",")));
+        let mut views = String::new();
+        for (desk, word) in [("light", &light), ("dark", &dark)] {
+            for (m, share) in MOMENTS.iter().enumerate() {
+                views.push_str(&format!(
+                    "<div class=\"cell\"><canvas data-p=\"{i}\" data-m=\"{m}\" data-d=\"{desk}\"></canvas></div><div class=\"cap small\">{word}, {} % {moment}<span class=\"at\"></span></div>\n",
+                    (share * 100.0).round()
+                ));
+            }
+        }
         boxes.push_str(&format!(
-            "<section class=\"box\" data-p=\"{i}\"><div class=\"t\"><div class=\"name\">{name}</div><p>{q}</p><p class=\"small\">{settings_label} {line}</p></div>\n<p class=\"nogl\" hidden>{no_webgl}</p>\n<div class=\"views\">\n<div class=\"cell r\">{d1}</div><div class=\"cap small\">{reduced} ({light})</div>\n<div class=\"cell r\">{d2}</div><div class=\"cap small\">{reduced} ({dark})</div>\n<div class=\"cell s\">{d3}</div><div class=\"cap small\">{strip} ({light})<span class=\"inexact\" hidden> {inexact}</span></div>\n<div class=\"cell s\">{d4}</div><div class=\"cap small\">{dark}</div>\n</div></section>\n",
-            i = presets.len() - 1,
+            "<section class=\"box\" data-p=\"{i}\"><div class=\"t\"><div class=\"name\">{name}</div><p>{q}</p><p class=\"small\">{settings_label} {line}</p><p class=\"small drawn\"></p></div>\n<p class=\"nogl\" hidden>{no_webgl}</p>\n<div class=\"views\">\n{views}</div></section>\n",
             name = html(v.name),
             q = html(fr(v.name)?),
             line = html(&settings_line(&v.params())),
-            d1 = desk("light", "reduced"),
-            d2 = desk("dark", "reduced"),
-            d3 = desk("light", "strip"),
-            d4 = desk("dark", "strip"),
         ));
     }
 
@@ -144,14 +216,20 @@ fn run(a: &Args) -> Result<(), String> {
         .replace("__TITLE__", &html(fr("title")?))
         .replace("__INTRO__", &html(fr("intro")?))
         .replace("__NEXT__", &html(fr("next_seed")?))
+        .replace("__SEEDWORD__", &html(fr("seed")?))
+        .replace("__INEXACT__", &inexact)
         .replace("__BOXES__", &boxes)
         .replace("__CMD__", &html(&cmd))
-        .replace("__SETTINGS__", &settings_js(&defaults))
         .replace("__PRESETS__", &format!("[{}]", presets.join(",")))
-        .replace("__SPREADS__", &format!("[{}]", spread_list.join(",")))
+        .replace("__SEEDLIST__", &format!("[{}]", seeds.map(|s| s.to_string()).join(",")))
+        .replace("__CROPS__", &format!("[{}]", seed_js.join(",")))
         .replace("__DRAWN__", &format!("[{}]", drawn.join(",")))
+        .replace("__WIDTH__", &SCREEN.0.to_string())
+        .replace("__HEIGHT__", &SCREEN.1.to_string())
+        .replace("__CROPW__", &CROP.0.to_string())
+        .replace("__CROPH__", &CROP.1.to_string())
         .replace("__ENTRY__", ENTRY_JS);
-    observe!(Info, "seeds {}, {}, {}, page of {} bytes (limit {MAX_BYTES})", seeds[0], seeds[1], seeds[2], page.len());
+    observe!(Info, "seeds {}, {}, page of {} bytes (limit {MAX_BYTES})", seeds[0], seeds[1], page.len());
     if page.len() >= MAX_BYTES {
         return Err(format!("the page is {} bytes, the limit is {MAX_BYTES}: nothing written", page.len()));
     }
@@ -195,7 +273,7 @@ mod tests {
         for v in &ENTRY_VARIANTS {
             assert!(fr(v.name).is_ok(), "{}", v.name);
         }
-        for k in ["title", "intro", "seed", "next_seed", "light", "dark", "reduced", "strip", "inexact", "no_webgl", "settings", "Top", "Bottom", "Left", "Right", "start", "starts", "spread"] {
+        for k in ["title", "intro", "seed", "next_seed", "light", "dark", "moment", "inexact", "no_webgl", "settings", "from", "then", "corner", "inside", "organic", "circuit"] {
             assert!(fr(k).is_ok(), "{k}");
         }
     }
@@ -212,8 +290,21 @@ mod tests {
     fn the_settings_line_is_french() {
         assert_eq!(
             settings_line(&ENTRY_VARIANTS[0].params()),
-            "bits 1 · grain 2 px · courbe 4,5 s · courbure 2,5 · gris 0 · rugosité 0,5"
+            "bits 1 · grain 2 px · étalement 5 à 7,5 s, puissance 1 · avance 0 s, densité 0 · rampe 2,5 à 3,5 s, courbure 1,4 à 2 · rugosité 1"
         );
+    }
+
+    #[test]
+    fn the_board_fits_and_averages_nothing() {
+        let out = std::env::temp_dir().join(format!("entry-board-{}.html", std::process::id()));
+        run(&Args { out: out.display().to_string(), seed: 1 }).unwrap();
+        let page = std::fs::read_to_string(&out).unwrap();
+        let _ = std::fs::remove_file(&out);
+        assert!(page.len() < MAX_BYTES, "{} bytes", page.len());
+        // No height of the viewport, no full height on html or body: the frame that shows the page sizes it.
+        let style = page[..page.find("<script>").unwrap()].replace(&base64(FONT), "");
+        assert!(!style.contains("vh") && !style.contains("height:100%") && !style.contains("height: 100%"));
+        assert!(!ENTRY_JS.contains("avg") && !TEMPLATE.contains("avg"), "a view that averages grains");
     }
 }
 
@@ -234,106 +325,72 @@ p { margin: 0 0 4px; }
 .name { margin-bottom: 4px; font-size: 13px; color: #fff; overflow-wrap: anywhere; }
 .small { font-size: 11px; color: #888; overflow-wrap: anywhere; }
 button { font: 12px "Plex", monospace; color: #d0d0d0; background: #181818; border: 1px solid #555; padding: 4px 8px; margin: 6px 8px 6px 0; cursor: pointer; }
-.nogl { padding: 0 12px; color: #c8a050; }
+.nogl, .inexact { padding: 0 12px; color: #c8a050; }
 .views { padding: 0 12px; }
-.cell { position: relative; width: 100%; overflow: hidden; background: #000; }
-.cell.r { aspect-ratio: 16/9; }
-.cell.s { height: 120px; }
+.cell { position: relative; width: 100%; height: 140px; overflow: hidden; background: #000; }
+.cell canvas { display: block; }
 .cap { margin: 2px 0 8px; }
-.desk { position: absolute; inset: 0; background: linear-gradient(135deg,#6f86a3 0%,#9aa3ad 45%,#c9b896 100%); }
-.desk canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; display: block; }
-.w { position: absolute; background: #e9e9ea; border: 1px solid #8a8f96; box-shadow: 0 2px 6px rgba(0,0,0,.25); }
-.w i { display: block; height: 8px; background: #d3d6da; border-bottom: 1px solid #b5b9be; }
-.w b { display: block; height: 3px; margin: 5px 6px; background: #b9bcc1; border-radius: 2px; }
-.w1 { left: 10%; top: 12%; width: 38%; height: 46%; }
-.w2 { left: 30%; top: 26%; width: 42%; height: 48%; }
-.task { position: absolute; left: 0; right: 0; bottom: 0; height: 9%; min-height: 8px; background: rgba(20,22,26,.72); display: flex; justify-content: center; align-items: center; gap: 6px; }
-.task u { width: 8px; height: 8px; background: rgba(220,222,226,.75); border-radius: 2px; }
-.desk.dark { background: linear-gradient(135deg,#232a37 0%,#1c1e24 45%,#2a2520 100%); }
-.dark .w { background: #202020; border-color: #3a3a3a; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
-.dark .w i { background: #2b2b2b; border-bottom-color: #383838; }
-.dark .w b { background: #4a4d52; }
-.dark .w2 { background: #0c0c0c; }
-.dark .w2 i { background: #1a1a1a; }
-.dark .w2 b { background: #3c3f44; }
-.dark .task { background: rgba(12,12,14,.85); }
-.dark .task u { background: rgba(200,202,206,.55); }
 </style></head><body>
 <main>
-<section class="box"><div class="t"><h1>__TITLE__</h1><p>__INTRO__</p><button id="next">__NEXT__</button><p class="small" id="drawn"></p></div></section>
+<section class="box"><div class="t"><h1>__TITLE__</h1><p>__INTRO__</p><button id="next">__NEXT__</button><p class="small" id="seed"></p><p class="inexact small" hidden>__INEXACT__</p></div></section>
 __BOXES__<section class="box"><div class="t small">__CMD__</div></section>
 </main>
 <script>
 "use strict";
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 __ENTRY__
-const SETTINGS=__SETTINGS__, SETS=__PRESETS__, SPREADS=__SPREADS__, DRAWN=__DRAWN__;
-const HOLD=1.5, FRAME=1000/30, START=+((/[#&]t=([\d.]+)/.exec(location.hash)||[0,0])[1]);
-const DEF={}; for(const r of SETTINGS)DEF[r.name]=r.def;
-const PRE=SETS.map(s=>Object.assign({},DEF,s));
-for(const S of SPREADS)decodeSpread(S);
+const PRESETS=__PRESETS__, SEEDS=__SEEDLIST__, CROPS=__CROPS__, DRAWN=__DRAWN__;
+const WIDTH=__WIDTH__, HEIGHT=__HEIGHT__, CROPW=__CROPW__, CROPH=__CROPH__;
+for(const s of CROPS)for(const p of s)for(const m of p)decodeSpread(m.S);
+// The stand-in desktop of the saver (demos/saver, stand_in), drawn in display pixels from (ox, oy).
+function desk(ctx,dark,ox,oy,W,H){
+  const stops=dark?["#232a37","#1c1e24","#2a2520"]:["#6f86a3","#9aa3ad","#c9b896"];
+  const [win,border,band]=dark?["#202020","#3a3a3a","#2b2b2b"]:["#e9e9ea","#8a8f96","#d3d6da"];
+  // t = (x / WIDTH + y / HEIGHT) / 2 along the gradient's line.
+  const vx=1/(2*WIDTH), vy=1/(2*HEIGHT), n=vx*vx+vy*vy;
+  const g=ctx.createLinearGradient(-ox,-oy,-ox+vx/n,-oy+vy/n);
+  g.addColorStop(0,stops[0]); g.addColorStop(0.45,stops[1]); g.addColorStop(1,stops[2]);
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  for(const [sx,sy,sw,sh] of [[0.08,0.10,0.42,0.50],[0.55,0.18,0.35,0.40],[0.20,0.62,0.50,0.30]]){
+    const x0=Math.round(sx*WIDTH), y0=Math.round(sy*HEIGHT), x1=Math.round((sx+sw)*WIDTH), y1=Math.round((sy+sh)*HEIGHT);
+    const bandEnd=y0+Math.round((y1-y0)*0.08);
+    ctx.fillStyle=border; ctx.fillRect(x0-ox,y0-oy,x1-x0,y1-y0);
+    ctx.fillStyle=win; ctx.fillRect(x0+1-ox,y0+1-oy,x1-x0-2,y1-y0-2);
+    ctx.fillStyle=band; ctx.fillRect(x0+1-ox,y0+1-oy,x1-x0-2,bandEnd-y0-1);
+  }
+}
 let cur=0;
-const drawnEl=document.getElementById("drawn");
-const showSeed=()=>{ drawnEl.textContent=DRAWN[cur]; };
-showSeed();
+const seedEl=document.getElementById("seed");
 const gl=document.createElement("canvas");
 let R=null;
 try{ R=EntryGL(gl); }catch(e){ R=null; }
-const secs=Array.from(document.querySelectorAll("section[data-p]")).map(el=>({el,p:+el.dataset.p,vis:true,
-  views:Array.from(el.querySelectorAll("canvas")).map(cv=>({cv,ctx:null,strip:cv.dataset.kind==="strip",key:""}))}));
-if(!R){
-  for(const s of secs){ s.el.querySelector(".nogl").hidden=false; s.el.querySelector(".views").hidden=true; }
-}else{
-  const dpr=()=>window.devicePixelRatio||1;
-  const update=()=>{ const ex=dpr()%1!==0; for(const s of secs)s.el.querySelector(".inexact").hidden=!ex; };
-  update();
-  for(const s of secs)for(const v of s.views)v.ctx=v.cv.getContext("2d");
-  const fit=v=>{
-    const w=Math.round(v.cv.clientWidth*dpr()), h=Math.round(v.cv.clientHeight*dpr());
-    if(!w||!h)return false;
-    if(v.cv.width!==w||v.cv.height!==h){ v.cv.width=w; v.cv.height=h; v.key=""; }
-    return true;
-  };
-  window.addEventListener("resize",()=>{ update(); for(const s of secs)for(const v of s.views)v.key=""; });
-  document.getElementById("next").addEventListener("click",()=>{
-    cur=(cur+1)%SPREADS.length; showSeed();
-    for(const s of secs)for(const v of s.views)v.key="";
-  });
-  if("IntersectionObserver" in window){
-    const io=new IntersectionObserver(es=>{ for(const e of es)secs.find(s=>s.el===e.target).vis=e.isIntersecting; });
-    for(const s of secs){ s.vis=false; io.observe(s.el); }
+const views=Array.from(document.querySelectorAll("canvas[data-p]")).map(cv=>({cv,p:+cv.dataset.p,m:+cv.dataset.m,dark:cv.dataset.d==="dark"}));
+function draw(){
+  seedEl.textContent="__SEEDWORD__ "+SEEDS[cur];
+  document.querySelectorAll("section[data-p]").forEach(s=>{ s.querySelector(".drawn").textContent=DRAWN[cur][+s.dataset.p]; });
+  if(!R)return;
+  const dpr=window.devicePixelRatio||1;
+  document.querySelector(".inexact").hidden=dpr%1===0;
+  for(const v of views){
+    // One canvas pixel for one device pixel: the canvas is as many device pixels as its box, never more than the crop.
+    const box=v.cv.parentElement, W=Math.min(CROPW,Math.round(box.clientWidth*dpr)), H=Math.min(CROPH,Math.round(box.clientHeight*dpr));
+    if(!W||!H)continue;
+    v.cv.width=W; v.cv.height=H; v.cv.style.width=W/dpr+"px"; v.cv.style.height=H/dpr+"px";
+    const c=CROPS[cur][v.p][v.m], ox=c.x+Math.floor((CROPW-W)/2), oy=c.y+Math.floor((CROPH-H)/2);
+    gl.width=W; gl.height=H;
+    R.setSpread(c.S);
+    R.draw(c.t,PRESETS[v.p],{origin:[ox,oy],width:WIDTH,height:HEIGHT,scale:1,raw:false});
+    const ctx=v.cv.getContext("2d");
+    desk(ctx,v.dark,ox,oy,W,H);
+    ctx.drawImage(gl,0,0);
+    v.cv.parentElement.nextElementSibling.querySelector(".at").textContent=" ("+c.t.toFixed(1).replace(".",",")+" s)";
   }
-  let t0=null, last=-1e9;
-  const loop=now=>{
-    requestAnimationFrame(loop);
-    if(now-last<FRAME)return;
-    last=now;
-    if(t0===null)t0=now;
-    // #t=SECONDS starts every loop that far in, to look at one moment again.
-    const clock=START+(now-t0)/1000, S=SPREADS[cur];
-    for(const s of secs){
-      if(!s.vis)continue;
-      const set=PRE[s.p], end=entryEnd(S,set);
-      const t=Math.min(clock%(end+HOLD),end);
-      for(const v of s.views){
-        if(!fit(v))continue;
-        const key=cur+":"+v.cv.width+"x"+v.cv.height+":"+Math.round(t*30);
-        if(key===v.key)continue;
-        v.key=key;
-        const W=v.cv.width, H=v.cv.height;
-        gl.width=W; gl.height=H;
-        R.setSpread(S);
-        const view=v.strip
-          ?{origin:[Math.floor((3840-W)/2),Math.floor((2160-H)/2)],width:3840,height:2160,scale:1,avg:false,raw:false}
-          :{origin:[0,0],width:3840,height:2160,scale:3840/W,avg:true,raw:false};
-        R.draw(t,set,view);
-        v.ctx.clearRect(0,0,W,H);
-        v.ctx.drawImage(gl,0,0);
-      }
-    }
-  };
-  requestAnimationFrame(loop);
 }
+if(!R){ for(const s of document.querySelectorAll("section[data-p]")){ s.querySelector(".nogl").hidden=false; s.querySelector(".views").hidden=true; } }
+document.getElementById("next").addEventListener("click",()=>{ cur=(cur+1)%SEEDS.length; draw(); });
+let pending=0;
+window.addEventListener("resize",()=>{ clearTimeout(pending); pending=setTimeout(draw,100); });
+draw();
 </script>
 </body></html>
 "##;

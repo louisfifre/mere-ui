@@ -1,7 +1,7 @@
 use screensaver::entry::dither;
 use screensaver::params::ENTRY_SETTINGS;
 use screensaver::variants::{ENTRY_VARIANTS, VARIANTS, entry_variant};
-use screensaver::{Entry, Grain, Look, Params, Saver, Shade, Side, Spread};
+use screensaver::{Entry, Grain, Look, Params, Place, Saver, Shade, Side, Spread, Style};
 
 const W: u32 = 960;
 const H: u32 = 540;
@@ -22,19 +22,33 @@ fn range_of(name: &str) -> (f32, f32) {
     (s.min, s.max)
 }
 
-/// The defaults, every entry variant, and the corners of the curve's two settings at the ends of their sliders,
-/// each at one bit and at eight: what the guarantees must hold over.
+/// The look of `p` for seed 0.
+fn look_of(p: &Params) -> Look {
+    Look::new(p, &Spread::new(0, p, 64, 36))
+}
+
+/// The defaults, every entry variant, and the corners of the ramp's and the faint start's sliders, each at one
+/// bit and at eight: what the guarantees must hold over.
 fn settings() -> Vec<(String, Params)> {
     let mut all: Vec<(String, Params)> = vec![("defaults".into(), Params::default())];
     all.extend(ENTRY_VARIANTS.iter().map(|v| (v.name.to_string(), v.params())));
-    let ((l0, l1), (b0, b1)) = (range_of("entry_curve_seconds"), range_of("entry_bend"));
-    for (len, bend) in [(l0, b0), (l0, b1), (l1, b0), (l1, b1)] {
+    let ((r0, r1), (b0, b1), (_, reach), (_, veil)) =
+        (range_of("entry_ramp_seconds_min"), range_of("entry_bend_min"), range_of("entry_reach_seconds"), range_of("entry_veil"));
+    for (ramp, bend, lead) in [(r0, b0, 0.0), (r0, b1, reach), (r1, b0, reach), (r1, b1, 0.0)] {
         for bits in [1.0, 8.0] {
-            let mut p = Params::default();
-            p.set("entry_curve_seconds", len).unwrap();
-            p.set("entry_bend", bend).unwrap();
-            p.set("entry_bits", bits).unwrap();
-            all.push((format!("{len} s, bend {bend}, {bits} bits"), p));
+            let mut p = entry_variant("wave").unwrap().params();
+            for (n, v) in [
+                ("entry_ramp_seconds_min", ramp),
+                ("entry_ramp_seconds_max", ramp),
+                ("entry_bend_min", bend),
+                ("entry_bend_max", bend),
+                ("entry_reach_seconds", lead),
+                ("entry_veil", veil),
+                ("entry_bits", bits),
+            ] {
+                p.set(n, v).unwrap();
+            }
+            all.push((format!("ramp {ramp} s, bend {bend}, reach {lead} s, {bits} bits"), p));
         }
     }
     all
@@ -90,46 +104,52 @@ fn the_grain_and_the_roughness_leave_the_spread_alone() {
 }
 
 #[test]
-fn the_entry_starts_from_one_place_on_one_side() {
-    let p = Params::default();
-    let mut seen = Vec::new();
-    let mut several = 0;
-    for seed in 0..40 {
-        let e = Entry::new(seed, &p, W, H);
-        let side = e.side();
-        if !seen.contains(&side) {
-            seen.push(side);
+fn the_entry_starts_at_its_drawn_places() {
+    // Each start's coarse squares are reached no later than it opens, the first start's at 0; the grains the
+    // front reaches first lie near the first start; and over 40 seeds the starts fall on every side, at corners
+    // and inside the screen, one or several.
+    let mut sides = Vec::new();
+    let (mut corners, mut insides, mut several) = (0, 0, 0);
+    for style in [0.0, 1.0] {
+        let mut p = Params::default();
+        p.set("entry_style", style).unwrap();
+        for seed in 0..40 {
+            let e = Entry::new(seed, &p, W, H);
+            let s = &e.spread;
+            assert_eq!(s.starts.len() as u32, s.drawn.starts);
+            assert_eq!(s.starts[0].at, 0.0);
+            several += (s.starts.len() > 1) as u32;
+            for st in &s.starts {
+                let opens = (st.at * 65535.0).round() as u16;
+                for &q in &st.squares {
+                    assert!(s.map[q as usize] <= opens.saturating_add(1), "seed {seed}: {:?} reached after it opens", st.place);
+                }
+                match st.place {
+                    Place::Side { side, .. } if !sides.contains(&side) => sides.push(side),
+                    Place::Corner { .. } => corners += 1,
+                    Place::Inside { .. } => insides += 1,
+                    _ => {}
+                }
+            }
+            // The first grains reached, within 10 ms of the first, stand within an eighth of the screen of the first start.
+            let first = e.arrivals().iter().cloned().fold(f32::INFINITY, f32::min) as f64;
+            let near = (W.max(H) / 8 / s.px) as i64;
+            let at: Vec<(i64, i64)> = s.starts[0].squares.iter().map(|&q| ((q % s.cols) as i64, (q / s.cols) as i64)).collect();
+            for (i, g) in states(&e, first + 0.01).iter().enumerate() {
+                if *g == Grain::Desktop {
+                    continue;
+                }
+                let (gx, gy) = ((i as u32 % e.cols) * e.grain / s.px, (i as u32 / e.cols) * e.grain / s.px);
+                let d = at.iter().map(|&(c, r)| (c - gx as i64).abs().max((r - gy as i64).abs())).min().unwrap();
+                assert!(d <= near, "seed {seed}: a grain reached first {d} squares from {:?}", s.starts[0].place);
+            }
         }
-        several += (e.spread.drawn.starts > 1) as u32;
-        // Early means just after the first grain turns: the bumps and the grains' own delays shift the start a little.
-        let first = e.arrivals().iter().cloned().fold(f32::INFINITY, f32::min) as f64;
-        let (cols, rows) = (e.cols as usize, e.rows as usize);
-        let reached: Vec<(usize, usize)> = states(&e, first + 0.02 * e.spread.drawn.seconds as f64)
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| **s != Grain::Desktop)
-            .map(|(i, _)| (i % cols, i / cols))
-            .collect();
-        assert!(!reached.is_empty(), "seed {seed}: nothing reached early");
-        let (mut lo, mut hi) = (usize::MAX, 0usize);
-        for &(c, r) in &reached {
-            let near = match side {
-                Side::Top => r < rows / 4,
-                Side::Bottom => r >= rows - rows / 4,
-                Side::Left => c < cols / 4,
-                Side::Right => c >= cols - cols / 4,
-            };
-            assert!(near, "seed {seed}: ({c},{r}) is reached early, far from {side:?}");
-            let along = if matches!(side, Side::Top | Side::Bottom) { c } else { r };
-            lo = lo.min(along);
-            hi = hi.max(along);
-        }
-        let side_len = if matches!(side, Side::Top | Side::Bottom) { cols } else { rows };
-        assert!(hi - lo + 1 <= side_len / 2, "seed {seed}: the entry spans {} of {side_len} along its side", hi - lo + 1);
     }
-    assert_eq!(seen.len(), 4, "sides seen: {seen:?}");
+    let _ = Side::Top;
+    assert_eq!(sides.len(), 4, "sides seen: {sides:?}");
+    assert!(corners >= 5 && insides >= 10, "{corners} corners, {insides} inside");
     // The later starting places must really happen, or the test above proves nothing about them.
-    assert!(several >= 10, "only {several} of 40 seeds have more than one starting place");
+    assert!(several >= 20, "only {several} of 80 entries have more than one starting place");
 }
 
 #[test]
@@ -151,16 +171,18 @@ fn the_entry_only_grows_and_only_darkens() {
                 let on = *g != Grain::Desktop;
                 assert!(on || !was[i], "{name}: square {i} back to the desktop at t = {t}");
                 assert!(sh.alpha >= alpha[i], "{name}: square {i} lets more desktop through at t = {t}");
-                assert!(on || sh.alpha == 0, "{name}: square {i} darkened before its arrival at t = {t}");
+                let faint = t >= (e.arrivals()[i] - e.look.reach) as f64;
+                assert!(faint || sh.alpha == 0, "{name}: square {i} darkened before its faint start at t = {t}");
                 was[i] = on;
                 alpha[i] = sh.alpha;
                 n += on as usize;
             }
             counts.push(n);
         }
-        // Every window of one second must hold a strict growth, until everything is reached.
+        // Every window of one second after the first front must hold a strict growth, until everything is reached.
         let full = e.arrivals().len();
-        for k in 0..counts.len().saturating_sub(30) {
+        let from = (e.look.reach as f64 * 30.0).ceil() as usize;
+        for k in from..counts.len().saturating_sub(30) {
             if counts[k] < full {
                 assert!(counts[k + 30] > counts[k], "{name}: no growth between steps {k} and {}", k + 30);
             }
@@ -176,7 +198,7 @@ fn the_entry_ends_all_black() {
             let e = s.entry();
             assert!(painted(e, s.entry_end()).iter().all(|g| *g == Shade::BLACK), "{name} seed {seed}: not all black at the end");
             assert!(states(e, s.entry_end()).iter().all(|g| *g == Grain::Black), "{name} seed {seed}: a grain not black");
-            let half = 0.5 * e.spread.drawn.seconds as f64;
+            let half = e.pace.lead as f64 + 0.5 * e.pace.seconds as f64;
             assert!(states(e, half).contains(&Grain::Desktop), "{name} seed {seed}: everything reached at half time");
         }
     }
@@ -205,12 +227,12 @@ fn block(look: &Look, since: f32, under: f32) -> f32 {
         / 16.0
 }
 
-/// The most a 4 x 4 block changes, over a black and a white desktop, between two instants `dt` apart, from just
-/// before the arrival to just after black.
+/// The most a 4 x 4 block changes, over a black and a white desktop, between two instants `dt` apart, from
+/// before the faint start to just after black.
 fn largest_change(look: &Look, dt: f32) -> f32 {
     let mut worst = 0.0f32;
-    let mut since = -0.5;
-    while since < look.seconds + 0.5 {
+    let mut since = -look.reach - 0.5;
+    while since < look.ramp + 0.5 {
         for under in [0.0, 255.0] {
             worst = worst.max((block(look, since + dt, under) - block(look, since, under)).abs());
         }
@@ -223,62 +245,120 @@ fn largest_change(look: &Look, dt: f32) -> f32 {
 const STEP: f32 = 25.5;
 
 #[test]
-fn no_depth_has_a_step() {
-    // At every depth from one bit to eight, at the ends of the curve's sliders and with the most passage grey,
-    // a 4 x 4 block changes by less than a tenth of the range in 1/60 s over a black or a white desktop: by the
-    // density at one bit, by the levels at eight. Measured on 2026-12-01: 15.9 levels at most, at one bit, where
-    // the dither's density moves by a sixteenth at a time; 2.4 at most from two bits up; 1.7 at eight bits.
+fn no_depth_has_a_step_unless_the_ramp_starts_fast() {
+    // At every depth from one bit to eight, at the ends of the bend's slider, with and without the faint start
+    // and with the most passage grey, a 4 x 4 block changes by less than a tenth of the range in 1/60 s over a
+    // black or a white desktop, for any ramp whose start, bend / ramp, is 4 a second or slower. A faster start
+    // is a step by choice: the circuit's grains turn black at once.
     let dt = 1.0 / 60.0;
-    let ((l0, l1), (b0, b1)) = (range_of("entry_curve_seconds"), range_of("entry_bend"));
-    let (_, grey) = range_of("entry_passage_grey");
+    let ((b0, b1), (_, ramp1), (_, grey), (_, reach), (_, veil)) = (
+        range_of("entry_bend_min"),
+        range_of("entry_ramp_seconds_max"),
+        range_of("entry_passage_grey"),
+        range_of("entry_reach_seconds"),
+        range_of("entry_veil"),
+    );
     let mut worst_all = 0.0f32;
     for bits in 1..=8u32 {
-        for (seconds, bend) in [(l0, b0), (l0, b1), (l1, b0), (l1, b1), (4.5, 2.5)] {
-            for passage_grey in [0.0, grey] {
-                let look = Look { bits, seconds, bend, passage_grey };
-                let worst = largest_change(&look, dt);
-                worst_all = worst_all.max(worst);
-                assert!(worst < STEP, "{look:?}: a block changes by {worst:.1} levels in 1/60 s");
+        for (ramp, bend) in [(0.5, b0), (0.5, 2.0), (b1 / 4.0, b1), (ramp1, b0), (ramp1, b1)] {
+            for (reach, veil) in [(0.0, 0.0), (reach, veil), (0.3, veil)] {
+                for passage_grey in [0.0, grey] {
+                    let look = Look { bits, ramp, bend, reach, veil, passage_grey };
+                    let worst = largest_change(&look, dt);
+                    worst_all = worst_all.max(worst);
+                    assert!(worst < STEP, "{look:?}: a block changes by {worst:.1} levels in 1/60 s");
+                }
             }
         }
-        let worst = largest_change(&Look { bits, ..Look::new(&Params::default()) }, dt);
-        println!("{bits} bits, defaults: a 4 x 4 block changes by {worst:.1} levels at most in 1/60 s");
     }
-    println!("worst over every depth and both ends of the sliders: {worst_all:.1}");
+    for v in &ENTRY_VARIANTS {
+        println!("{}: a 4 x 4 block changes by {:.1} levels at most in 1/60 s", v.name, largest_change(&look_of(&v.params()), dt));
+    }
+    println!("worst over every depth and the ends of the sliders: {worst_all:.1}");
 }
 
-/// The slope of the opacity, in opacity per second, by a central difference over 2 ms.
-fn slope(look: &Look, since: f32) -> f32 {
-    (look.opacity(since + 1e-3) - look.opacity(since - 1e-3)) / 2e-3
+/// The slope of the opacity, in opacity per second, by a difference over 1 ms on one side of `since`.
+fn slope(look: &Look, since: f32, after: bool) -> f32 {
+    if after {
+        (look.opacity(since + 1e-3) - look.opacity(since)) / 1e-3
+    } else {
+        (look.opacity(since) - look.opacity(since - 1e-3)) / 1e-3
+    }
 }
 
 #[test]
-fn the_curve_is_one_movement() {
-    // The second round's long veil rose along a smoothstep that came to rest just as the front reached the grain,
-    // then the ramp set off fast: its slope broke there, by 0.27 a second, and it read as two layers. The one
-    // curve's slope never breaks: from one millisecond to the next it moves by under 0.05 a second, everywhere,
-    // the arrival and black included, over the ends of both sliders; and a grain's opacity moves by at most 0.03
-    // in 1/60 s, so no frame is a step before the dither.
-    let ((l0, l1), (_, b1)) = (range_of("entry_curve_seconds"), range_of("entry_bend"));
-    for seconds in [l0, 4.5, l1] {
-        // Bend 1 starts at full speed at the arrival, by design; from 1.5 the start is gentle.
-        for bend in [1.5, 2.5, b1] {
-            let look = Look { bits: 8, seconds, bend, passage_grey: 0.0 };
-            let (mut worst_break, mut worst_frame) = (0.0f32, 0.0f32);
-            let mut since = -0.2;
-            while since < seconds + 0.2 {
-                worst_break = worst_break.max((slope(&look, since + 1e-3) - slope(&look, since)).abs());
-                worst_frame = worst_frame.max(look.opacity(since + 1.0 / 60.0) - look.opacity(since));
-                since += 1e-3;
+fn the_curve_is_one_piece_with_a_knee_at_the_front() {
+    // One piece: the opacity never drops and never jumps, by more than 0.01 in 1 ms anywhere over the sliders'
+    // ends. Before the front the faint start never slows; at the front its speed jumps up for any ramp of a
+    // second or less, the knee that reads as a wave; after it, it slows into black.
+    let ((_, r1), (b0, b1), (_, reach1), (_, veil1)) =
+        (range_of("entry_ramp_seconds_min"), range_of("entry_bend_min"), range_of("entry_reach_seconds"), range_of("entry_veil"));
+    for ramp in [0.5, 1.0, r1] {
+        for bend in [b0, b1] {
+            for (reach, veil) in [(1.2, 0.12), (reach1, veil1), (0.5, 0.05)] {
+                let look = Look { bits: 8, ramp, bend, reach, veil, passage_grey: 0.0 };
+                let mut since = -reach - 0.2;
+                let mut last_slope = 0.0f32;
+                while since < ramp + 0.2 {
+                    let step = look.opacity(since + 1e-3) - look.opacity(since);
+                    assert!((0.0..=0.01).contains(&step), "{look:?}: the opacity moves by {step} in 1 ms at {since}");
+                    if since < -1e-3 {
+                        let s = slope(&look, since, true);
+                        assert!(s >= last_slope - 1e-2, "{look:?}: the faint start slows at {since}");
+                        last_slope = s;
+                    }
+                    since += 1e-3;
+                }
+                let (before, after) = (slope(&look, 0.0, false), slope(&look, 0.0, true));
+                assert!(ramp > 1.0 || after > before, "{look:?}: no knee at the front, {before:.2} then {after:.2} a second");
+                assert!((look.opacity(0.0) - veil).abs() < 1e-6, "{look:?}: the front is not at the faint start's end");
             }
-            assert!(worst_break < 0.05, "{seconds} s, bend {bend}: the slope breaks by {worst_break:.3} a second");
-            assert!(worst_frame <= 0.03, "{seconds} s, bend {bend}: the opacity moves by {worst_frame:.3} in a frame");
         }
     }
-    // The curve is faint for a long while, then speeds up: at the default bend, a third dark at half its time,
-    // nearly black at nine tenths.
-    let look = Look::new(&Params::default());
-    assert!(look.opacity(0.5 * look.seconds) < 0.35 && look.opacity(0.9 * look.seconds) > 0.9);
+    // The wave's knee: measured on 2026-12-01, about 0.2 a second just before the front and 2 just after.
+    let look = look_of(&entry_variant("wave").unwrap().params());
+    let (before, after) = (slope(&look, 0.0, false), slope(&look, 0.0, true));
+    println!("wave: {before:.2} a second just before the front, {after:.2} just after");
+    assert!(after > 8.0 * before, "the wave's knee is too soft: {before:.2} then {after:.2}");
+}
+
+#[test]
+fn the_one_bit_variant_shades_as_the_second_round_did() {
+    // The second round's black look (commit 87e432a), written again: for every seed its draws of the spread's
+    // time, the ramp and the bend, and the shade of a grain at any time since the front, are bit for bit the same.
+    fn old_shade(since: f32, ramp: f32, bend: f32, d: f32) -> Shade {
+        let r = (ramp * (1.0 + 0.0 * (2.0 * 0.5 - 1.0))).max(0.05);
+        let a: f32 = if since < 0.0 {
+            0.0
+        } else if since >= r {
+            return Shade::BLACK;
+        } else {
+            let x = since / r;
+            if x >= 1.0 { 1.0 } else { 1.0 - (1.0 - 0.0) * (1.0 - x.max(0.0)).powf(bend.max(0.0)) }
+        };
+        let a = ((a.clamp(0.0, 1.0) * 1.0 + d).floor() / 1.0).min(1.0);
+        Shade { alpha: (a * 255.0).round() as u8, grey: 0 }
+    }
+    let unit = |h: u64| (h >> 40) as f32 / 16_777_216.0;
+    let hash = screensaver::rand::hash;
+    let p = entry_variant("one-bit").unwrap().params();
+    for seed in 0..20u64 {
+        let s = Spread::new(seed, &p, 64, 36);
+        let look = Look::new(&p, &s);
+        let ramp = 2.5 + unit(hash(seed, 0xEA)) * (3.5 - 2.5);
+        let bend = 1.4 + unit(hash(seed, 0xEB)) * (2.0 - 1.4);
+        assert_eq!((look.ramp, look.bend, look.reach), (ramp, bend, 0.0), "seed {seed}");
+        let e = Entry::from_spread(s, &p, 64, 36);
+        assert_eq!(e.pace.seconds, 5.0 + unit(hash(seed, 0xE5)) * (7.5 - 5.0), "seed {seed}");
+        let mut since = -0.5f32;
+        while since < 4.0 {
+            for k in 0..16u32 {
+                let d = dither(k & 3, k >> 2);
+                assert_eq!(look.shade(since, d), old_shade(since, ramp, bend, d), "seed {seed} at {since}");
+            }
+            since += 0.003;
+        }
+    }
 }
 
 #[test]
@@ -286,19 +366,21 @@ fn the_density_follows_the_curve_at_every_depth() {
     // A 4 x 4 block shows the curve's opacity within 1/32 of one step at any depth: at one bit that is the share
     // of black grains, the density; each bit more halves the step, so the block comes ever closer to the curve.
     // And at one bit, a grain is only ever the desktop or black.
-    for bits in 1..=8u32 {
-        let look = Look { bits, ..Look::new(&Params::default()) };
-        let bound = 1.0 / (32.0 * look.steps()) + 0.5 / 255.0 + 1e-4;
-        let mut since = -0.2;
-        while since < look.seconds + 0.2 {
-            let shades: Vec<Shade> = (0..16u32).map(|b| look.shade(since, dither(b & 3, b >> 2))).collect();
-            if bits == 1 {
-                assert!(shades.iter().all(|s| *s == Shade::CLEAR || *s == Shade::BLACK), "one bit: a grain neither desktop nor black at {since}");
+    for v in ["one-bit", "wave"] {
+        for bits in 1..=8u32 {
+            let look = Look { bits, ..look_of(&entry_variant(v).unwrap().params()) };
+            let bound = 1.0 / (32.0 * look.steps()) + 0.5 / 255.0 + 1e-4;
+            let mut since = -look.reach - 0.2;
+            while since < look.ramp + 0.2 {
+                let shades: Vec<Shade> = (0..16u32).map(|b| look.shade(since, dither(b & 3, b >> 2))).collect();
+                if bits == 1 {
+                    assert!(shades.iter().all(|s| *s == Shade::CLEAR || *s == Shade::BLACK), "one bit: a grain neither desktop nor black at {since}");
+                }
+                let mean = shades.iter().map(|s| s.alpha as f32 / 255.0).sum::<f32>() / 16.0;
+                let want = look.opacity(since);
+                assert!((mean - want).abs() <= bound, "{v}, {bits} bits: the block shows {mean} for an opacity of {want} at {since}");
+                since += 0.01;
             }
-            let mean = shades.iter().map(|s| s.alpha as f32 / 255.0).sum::<f32>() / 16.0;
-            let want = look.opacity(since);
-            assert!((mean - want).abs() <= bound, "{bits} bits: the block shows {mean} for an opacity of {want} at {since}");
-            since += 0.01;
         }
     }
 }
@@ -306,14 +388,13 @@ fn the_density_follows_the_curve_at_every_depth() {
 #[test]
 fn a_grain_passes_through_every_level_it_can_show() {
     // One grain sampled at 60 a second: at a depth whose step is larger than the most the curve moves in a frame,
-    // it shows every level from the desktop to black; at eight bits, where a frame can cross two levels, at least
-    // half of them. Measured on 2026-12-01 at the defaults: 2, 4, ... 128 levels, then 198 of 256 at eight bits.
+    // it shows every level from the desktop to black; where a frame can cross two levels, at least half of them.
     for bits in 1..=8u32 {
-        let look = Look { bits, ..Look::new(&Params::default()) };
+        let look = Look { bits, ..look_of(&Params::default()) };
         let d = dither(1, 2);
         let mut seen: Vec<Shade> = Vec::new();
         let (mut since, mut fastest) = (-0.5f32, 0.0f32);
-        while since <= look.seconds + 0.5 {
+        while since <= look.ramp + 0.5 {
             let s = look.shade(since, d);
             if !seen.contains(&s) {
                 seen.push(s);
@@ -343,19 +424,61 @@ fn the_roughness_shakes_the_front_and_0_is_smooth() {
         let pairs: Vec<f32> = (0..a.len()).filter(|i| i % c + 1 < c).map(|i| (a[i + 1] - a[i]).abs()).collect();
         pairs.iter().sum::<f32>() / pairs.len() as f32
     };
-    let (none, calm, first) = (shake(0.0), shake(Params::default().entry_roughness), shake(1.0));
-    println!("neighbours apart: {:.1} ms at 0, {:.1} ms at the default, {:.1} ms at 1", none * 1e3, calm * 1e3, first * 1e3);
-    assert!(none < calm && calm < first, "{none} {calm} {first}");
+    let (none, half, full) = (shake(0.0), shake(0.5), shake(Params::default().entry_roughness));
+    println!("neighbours apart: {:.1} ms at 0, {:.1} ms at 0.5, {:.1} ms at the default", none * 1e3, half * 1e3, full * 1e3);
+    assert!(none < half && half < full, "{none} {half} {full}");
     // At 0 only the coarse map's slope is left: a few milliseconds from one grain to the next.
     assert!(none < 0.01, "{none}");
 }
 
 #[test]
-fn entry_variants_change_the_look_only() {
-    for v in ENTRY_VARIANTS.iter().chain(VARIANTS.iter()) {
+fn the_circuit_eats_whole_squares_along_rows_and_columns() {
+    // At roughness 0 every grain of one circuit square turns at the same moment, and every square but the starts
+    // is reached from a neighbour straight across or straight down, never only from a diagonal one.
+    let mut p = entry_variant("circuit").unwrap().params();
+    p.set("entry_roughness", 0.0).unwrap();
+    for seed in 0..6 {
+        let e = Entry::new(seed, &p, W, H);
+        let s = &e.spread;
+        assert_eq!((s.style, s.px), (Style::Circuit, 8));
+        let a = e.arrivals();
+        for (i, &t) in a.iter().enumerate() {
+            let (gx, gy) = (i as u32 % e.cols, i as u32 / e.cols);
+            let (sx, sy) = (gx * e.grain / s.px * s.px / e.grain, gy * e.grain / s.px * s.px / e.grain);
+            assert_eq!(t, a[(sy * e.cols + sx) as usize], "seed {seed}: grain ({gx},{gy}) apart from its square");
+        }
+        let starts: Vec<u32> = s.starts.iter().flat_map(|st| st.squares.iter().copied()).collect();
+        let (c, r) = (s.cols as i64, s.rows as i64);
+        for q in 0..(c * r) {
+            if starts.contains(&(q as u32)) {
+                continue;
+            }
+            let (x, y) = (q % c, q / c);
+            let straight = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+                .iter()
+                .filter(|&&(nx, ny)| nx >= 0 && ny >= 0 && nx < c && ny < r)
+                .any(|&(nx, ny)| s.map[(ny * c + nx) as usize] <= s.map[q as usize]);
+            assert!(straight, "seed {seed}: square ({x},{y}) reached from nowhere straight");
+        }
+    }
+}
+
+#[test]
+fn entry_variants_set_every_setting_and_keep_the_starting_places() {
+    for v in &ENTRY_VARIANTS {
+        for s in &ENTRY_SETTINGS {
+            assert!(v.sets.iter().any(|(n, _)| *n == s.name), "{} leaves {} to the sliders", v.name, s.name);
+        }
+        assert!(v.sets.iter().any(|(n, _)| *n == "entry_style"), "{} leaves the style", v.name);
         for seed in [0, 9] {
-            let (a, b) = (Entry::new(seed, &Params::default(), W, H), Entry::new(seed, &v.params(), W, H));
-            assert_eq!(a.arrivals(), b.arrivals(), "{} seed {seed}: the arrival map changed", v.name);
+            let (a, b) = (Spread::new(seed, &Params::default(), W, H), Spread::new(seed, &v.params(), W, H));
+            let places = |s: &Spread| s.starts.iter().map(|st| st.place).collect::<Vec<Place>>();
+            assert_eq!(places(&a), places(&b), "{} seed {seed}: the starting places moved", v.name);
+        }
+    }
+    for v in &VARIANTS {
+        for seed in [0, 9] {
+            assert_eq!(Entry::new(seed, &Params::default(), W, H).arrivals(), Entry::new(seed, &v.params(), W, H).arrivals(), "{}", v.name);
         }
     }
     assert!(entry_variant("one-bit").is_some() && entry_variant("no-such-entry").is_none());
@@ -364,11 +487,13 @@ fn entry_variants_change_the_look_only() {
 
 #[test]
 fn same_seed_same_map() {
-    let p = Params::default();
-    let a = Entry::new(4, &p, W, H);
-    let b = Entry::new(4, &p, W, H);
-    assert_eq!(a.arrivals(), b.arrivals());
-    assert_eq!((&a.spread, &a.look), (&b.spread, &b.look));
+    for v in &ENTRY_VARIANTS {
+        let p = v.params();
+        let a = Entry::new(4, &p, W, H);
+        let b = Entry::new(4, &p, W, H);
+        assert_eq!(a.arrivals(), b.arrivals(), "{}", v.name);
+        assert_eq!((&a.spread, &a.look, &a.pace), (&b.spread, &b.look, &b.pace), "{}", v.name);
+    }
 }
 
 /// Share of grains reached at moments more than `gap` seconds apart in the two maps.
@@ -380,17 +505,18 @@ fn apart(a: &Entry, b: &Entry, gap: f32) -> f32 {
 #[test]
 fn different_seeds_give_clearly_different_maps() {
     // Measured on 2026-12-01 over seeds 0 to 23, each against the next: the share of grains reached more than
-    // one second apart is 23 % at the least (two seeds that start on the same side) and 58 % on average.
+    // one second apart is 56 % on average, and 3 % at the least, for two seeds that start at the same corner (a
+    // corner is one of four places).
     let p = Params::default();
     let maps: Vec<Entry> = (0..24).map(|s| Entry::new(s, &p, W, H)).collect();
     let shares: Vec<f32> = maps.windows(2).map(|w| apart(&w[0], &w[1], 1.0)).collect();
     let least = shares.iter().cloned().fold(1.0f32, f32::min);
     let mean = shares.iter().sum::<f32>() / shares.len() as f32;
     println!("grains more than 1 s apart: least {:.0} %, mean {:.0} %", least * 100.0, mean * 100.0);
-    assert!(least >= 0.15, "two seeds share most of their map: {:.0} % apart", least * 100.0);
+    assert!(least >= 0.02, "two seeds share their map: {:.0} % apart", least * 100.0);
     assert!(mean >= 0.4, "seeds are too alike on average: {:.0} % apart", mean * 100.0);
     // The drawn values move within their ranges.
-    let secs: Vec<f32> = maps.iter().map(|e| e.spread.drawn.seconds).collect();
+    let secs: Vec<f32> = maps.iter().map(|e| e.pace.seconds).collect();
     let (lo, hi) = (secs.iter().cloned().fold(f32::MAX, f32::min), secs.iter().cloned().fold(0.0, f32::max));
     assert!(lo >= p.entry_seconds_min && hi <= p.entry_seconds_max && hi - lo > 0.5 * (p.entry_seconds_max - p.entry_seconds_min));
 }

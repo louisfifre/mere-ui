@@ -5,7 +5,7 @@
 
 use screensaver::params::ENTRY_SETTINGS;
 use screensaver::variants::ENTRY_VARIANTS;
-use screensaver::{Frame, Params, Saver, Spread};
+use screensaver::{Frame, Params, Place, Saver, Spread, Style};
 use std::fmt::Write as _;
 
 /// IBM Plex Mono, Latin-1 subset; its licence comment stays in each page that embeds it.
@@ -41,15 +41,26 @@ pub fn js_str(s: &str) -> String {
 }
 
 /// One seed's spread as a JS object literal: what a page needs to compute every grain of the entry for any
-/// grain size and roughness. `map` is the coarse map, base64 of little-endian u16; `side`, `starts` and
-/// `seconds` (the drawn time) are also shown in the page's corner.
-pub fn spread_js(s: &Spread) -> String {
-    let map: Vec<u8> = s.map.iter().flat_map(|v| v.to_le_bytes()).collect();
+/// setting that moves without a new spread. `map` is the coarse map, base64 of little-endian u16, whole or only
+/// the part `part` holds (first column, first row, columns, rows), for a page that shows one crop of the screen;
+/// `oc` and `or` are where that part starts. `su`, `ru` and `bu` are the seed's draws of the spread's time, the
+/// ramp and the bend; `starts` is the count of starting places, shown in the page's corner.
+pub fn spread_js(s: &Spread, part: Option<(u32, u32, u32, u32)>) -> String {
+    let (oc, or, mc, mr) = part.unwrap_or((0, 0, s.cols, s.rows));
+    assert!(oc + mc <= s.cols && or + mr <= s.rows, "the part leaves the coarse map");
+    let mut map = Vec::with_capacity(mc as usize * mr as usize * 2);
+    for r in or..or + mr {
+        for c in oc..oc + mc {
+            map.extend(s.map[(r * s.cols + c) as usize].to_le_bytes());
+        }
+    }
     format!(
-        "{{side:\"{:?}\",starts:{},seconds:{},cols:{},rows:{},px:{},dpx:{},ds:{},ss:{},dseed:{},sseed:{},map:\"{}\"}}",
-        s.side,
+        "{{style:{},starts:{},su:{},ru:{},bu:{},cols:{},rows:{},px:{},oc:{oc},or:{or},mc:{mc},mr:{mr},dpx:{},ds:{},ss:{},dseed:{},sseed:{},map:\"{}\"}}",
+        (s.style == Style::Circuit) as u32,
         s.drawn.starts,
-        s.drawn.seconds,
+        s.seconds_draw,
+        s.ramp_draw,
+        s.bend_draw,
         s.cols,
         s.rows,
         s.px,
@@ -60,6 +71,16 @@ pub fn spread_js(s: &Spread) -> String {
         s.speckle_seed,
         base64(&map)
     )
+}
+
+/// The part of a spread's coarse map that the crop of the display from (`x`, `y`), `w` x `h` device pixels,
+/// reads: the squares under it and one more on each side, for the reading between centres.
+pub fn map_part(s: &Spread, x: u32, y: u32, w: u32, h: u32) -> (u32, u32, u32, u32) {
+    let c0 = (x / s.px).saturating_sub(1);
+    let r0 = (y / s.px).saturating_sub(1);
+    let c1 = ((x + w).div_ceil(s.px) + 1).min(s.cols);
+    let r1 = ((y + h).div_ceil(s.px) + 1).min(s.rows);
+    (c0, r0, c1 - c0, r1 - r0)
 }
 
 /// The settings a page shows as sliders, as a JS array: name, range, step, and the value of `p` as default.
@@ -88,24 +109,34 @@ pub fn presets_js() -> String {
 }
 
 /// The entry for a page, in JS: `decodeSpread(S)` turns a `spread_js` object's map into a Uint16Array,
-/// `entryEnd(S, s)` is when every grain is black at settings `s` (an object by setting name), and
-/// `EntryGL(canvas)` gives a renderer, or null without WebGL2. Its `draw(t, s, v)` paints the entry at `t`
-/// seconds into the whole canvas; `v.origin` is the display pixel at the canvas's top-left, `v.width` and
-/// `v.height` the display's size, `v.scale` the display pixels per canvas pixel (1 shows the grains exactly),
-/// `v.avg` shows the mean of the 16 dither spots, what the eye reads from afar, and `v.raw` writes the
-/// opacity and the grey as the red and green bytes for a check against the core.
+/// `entryTiming(S, s)` gives the seed's spread time, ramp, bend, reach, veil and power at settings `s` (an object
+/// by setting name), `entryEnd(S, s)` is when every grain is black, and `EntryGL(canvas)` gives a renderer, or
+/// null without WebGL2. Its `draw(t, s, v)` paints the entry at `t` seconds into the whole canvas; `v.origin` is
+/// the display pixel at the canvas's top-left, `v.width` and `v.height` the display's size, `v.scale` the display
+/// pixels per canvas pixel (1 shows the grains exactly; above 1 a canvas pixel shows one grain, not a mean), and
+/// `v.raw` writes the opacity and the grey as the red and green bytes for a check against the core.
 ///
 /// The fragment shader is `Spread::arrival` and `Look::shade` written again, step by step in the same order,
-/// with the same 32-bit hash; the preview's test runs it in a browser against the core.
-pub const ENTRY_JS: &str = r#"function decodeSpread(S){ const b=b64(S.map); S.map=new Uint16Array(b.buffer,0,S.cols*S.rows); return S; }
-function entryEnd(S,s){ return S.seconds+Math.max(0.05,s.entry_curve_seconds)+0.001; }
+/// with the same 32-bit hash, and `entryTiming` is `Look::new` and `Pace::new` in single precision; the preview's
+/// test runs them in a browser against the core.
+pub const ENTRY_JS: &str = r#"function decodeSpread(S){ const b=b64(S.map); S.map=new Uint16Array(b.buffer,0,S.mc*S.mr); return S; }
+function entryTiming(S,s){
+  const f=Math.fround, between=(u,lo,hi)=>f(f(lo)+f(f(u)*f(f(Math.max(hi,lo))-f(lo))));
+  const reach=Math.max(0,f(s.entry_reach_seconds));
+  return {seconds:between(S.su,s.entry_seconds_min,s.entry_seconds_max),
+    ramp:Math.max(f(0.05),between(S.ru,s.entry_ramp_seconds_min,s.entry_ramp_seconds_max)),
+    bend:Math.min(8,Math.max(1,between(S.bu,s.entry_bend_min,s.entry_bend_max))),
+    reach, veil:reach>0?Math.min(1,Math.max(0,f(s.entry_veil))):0,
+    power:Math.min(1,Math.max(f(0.2),f(s.entry_spread_power)))};
+}
+function entryEnd(S,s){ const k=entryTiming(S,s); return k.reach+k.seconds+k.ramp+0.001; }
 const ENTRY_VS=`#version 300 es
 void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(p*2.0-1.0,0.0,1.0); }`;
 const ENTRY_FS=`#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
-uniform usampler2D uMap; uniform uvec2 uCoarse; uniform float uPx, uDpx, uDs, uSs, uDrawn; uniform uint uDseed, uSseed;
-uniform uint uGrain; uniform float uRough, uT, uCurve, uBend, uSteps, uGrey;
-uniform vec2 uOrigin; uniform vec2 uDisplay; uniform float uScale, uCanvasH; uniform bool uAvg, uRaw;
+uniform usampler2D uMap; uniform uvec2 uCoarse, uOrig; uniform float uPx, uDpx, uDs, uSs; uniform uint uDseed, uSseed, uStyle;
+uniform uint uGrain; uniform float uRough, uT, uSeconds, uPower, uLead, uRamp, uBend, uReach, uVeil, uSteps, uGrey;
+uniform vec2 uOrigin; uniform vec2 uDisplay; uniform float uScale, uCanvasH; uniform bool uRaw;
 out vec4 o;
 const float BAYER[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
 uint mix32(uint x){ x^=x>>16u; x*=0x7feb352du; x^=x>>15u; x*=0x846ca68bu; return x^(x>>16u); }
@@ -119,24 +150,34 @@ float noise32(uint s,float x,float y){
   float top=c00+(c10-c00)*tx, bottom=c01+(c11-c01)*tx;
   return top+(bottom-top)*ty;
 }
-float m(uint c,uint r){ return float(texelFetch(uMap,ivec2(int(c),int(r)),0).r)/65535.0; }
+float m(uint c,uint r){ return float(texelFetch(uMap,ivec2(int(c-uOrig.x),int(r-uOrig.y)),0).r)/65535.0; }
 float arrival(uint gx,uint gy){
   float half_=float(uGrain)/2.0;
   float x=float(gx*uGrain)+half_, y=float(gy*uGrain)+half_;
-  float ux=clamp(x/uPx-0.5,0.0,float(uCoarse.x-1u)), uy=clamp(y/uPx-0.5,0.0,float(uCoarse.y-1u));
-  uint c0=uint(floor(ux)), r0=uint(floor(uy)); uint c1=min(c0+1u,uCoarse.x-1u), r1=min(r0+1u,uCoarse.y-1u);
-  float fx=ux-float(c0), fy=uy-float(r0);
-  float top=m(c0,r0)+(m(c1,r0)-m(c0,r0))*fx, bottom=m(c0,r1)+(m(c1,r1)-m(c0,r1))*fx;
-  float c=top+(bottom-top)*fy;
-  float detail=noise32(uDseed,x/uDpx,y/uDpx), speckle=unit32(hash32(uSseed,gx,gy));
-  float span=max(uDrawn-uRough*(uDs+uSs),0.5*uDrawn);
+  float c, detail=0.0;
+  if(uStyle==0u){
+    float ux=clamp(x/uPx-0.5,0.0,float(uCoarse.x-1u)), uy=clamp(y/uPx-0.5,0.0,float(uCoarse.y-1u));
+    uint c0=uint(floor(ux)), r0=uint(floor(uy)); uint c1=min(c0+1u,uCoarse.x-1u), r1=min(r0+1u,uCoarse.y-1u);
+    float fx=ux-float(c0), fy=uy-float(r0);
+    float top=m(c0,r0)+(m(c1,r0)-m(c0,r0))*fx, bottom=m(c0,r1)+(m(c1,r1)-m(c0,r1))*fx;
+    c=top+(bottom-top)*fy;
+  } else {
+    c=m(min(uint(x/uPx),uCoarse.x-1u),min(uint(y/uPx),uCoarse.y-1u));
+  }
+  if(uPower!=1.0) c=pow(c,uPower);
+  if(uStyle==0u) detail=noise32(uDseed,x/uDpx,y/uDpx);
+  float speckle=unit32(hash32(uSseed,gx,gy));
+  float span=max(uSeconds-uRough*(uDs+uSs),0.5*uSeconds);
   float t=c*span+uRough*(detail*uDs+speckle*uSs);
-  return min(t,uDrawn);
+  return min(t,uSeconds)+uLead;
 }
 float opacity(float since){
-  if(since<=0.0) return 0.0;
-  float x=since/uCurve; if(x>=1.0) return 1.0;
-  float u=1.0-pow(x,uBend); return 1.0-u*u;
+  if(since<0.0){
+    if(uReach<=0.0||-since>=uReach) return 0.0;
+    float u=1.0+since/uReach; return uVeil*u*u;
+  }
+  float x=since/uRamp; if(x>=1.0) return 1.0;
+  return 1.0-(1.0-uVeil)*pow(1.0-x,uBend);
 }
 vec2 shade(float a,float d){
   float q=min(floor(clamp(a,0.0,1.0)*uSteps+d)/uSteps,1.0);
@@ -148,14 +189,7 @@ void main(){
   vec2 dp=floor(uOrigin+(vec2(cx,cy)+0.5)*uScale);
   if(dp.x<0.0||dp.y<0.0||dp.x>=uDisplay.x||dp.y>=uDisplay.y){ o=vec4(0.0); return; }
   uint gx=uint(dp.x)/uGrain, gy=uint(dp.y)/uGrain;
-  float a=opacity(uT-arrival(gx,gy));
-  vec2 s;
-  if(uAvg){
-    float al=0.0, pg=0.0;
-    for(int k=0;k<16;k++){ vec2 v=shade(a,(BAYER[k]+0.5)/16.0); al+=v.x; pg+=v.x*v.y; }
-    o=vec4(vec3(pg/(16.0*255.0*255.0)),al/(16.0*255.0)); return;
-  }
-  s=shade(a,(BAYER[(gy&3u)*4u+(gx&3u)]+0.5)/16.0);
+  vec2 s=shade(opacity(uT-arrival(gx,gy)),(BAYER[(gy&3u)*4u+(gx&3u)]+0.5)/16.0);
   if(uRaw){ o=vec4(s.x/255.0,s.y/255.0,0.0,1.0); return; }
   float al=s.x/255.0; o=vec4(vec3(s.y/255.0*al),al);
 }`;
@@ -167,7 +201,7 @@ function EntryGL(canvas){
   const prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,ENTRY_VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,ENTRY_FS));
   gl.linkProgram(prog); if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
-  const U={}; for(const n of ["uMap","uCoarse","uPx","uDpx","uDs","uSs","uDrawn","uDseed","uSseed","uGrain","uRough","uT","uCurve","uBend","uSteps","uGrey","uOrigin","uDisplay","uScale","uCanvasH","uAvg","uRaw"]) U[n]=gl.getUniformLocation(prog,n);
+  const U={}; for(const n of ["uMap","uCoarse","uOrig","uPx","uDpx","uDs","uSs","uDseed","uSseed","uStyle","uGrain","uRough","uT","uSeconds","uPower","uLead","uRamp","uBend","uReach","uVeil","uSteps","uGrey","uOrigin","uDisplay","uScale","uCanvasH","uRaw"]) U[n]=gl.getUniformLocation(prog,n);
   const tex=gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,tex);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
   gl.uniform1i(U.uMap,0);
@@ -177,30 +211,39 @@ function EntryGL(canvas){
     setSpread(S){
       if(cur===S) return; cur=S;
       gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,S.cols,S.rows,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,S.map);
-      gl.uniform2ui(U.uCoarse,S.cols,S.rows); gl.uniform1f(U.uPx,S.px); gl.uniform1f(U.uDpx,S.dpx);
-      gl.uniform1f(U.uDs,S.ds); gl.uniform1f(U.uSs,S.ss); gl.uniform1f(U.uDrawn,S.seconds);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,S.mc,S.mr,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,S.map);
+      gl.uniform2ui(U.uCoarse,S.cols,S.rows); gl.uniform2ui(U.uOrig,S.oc,S.or); gl.uniform1f(U.uPx,S.px); gl.uniform1f(U.uDpx,S.dpx);
+      gl.uniform1f(U.uDs,S.ds); gl.uniform1f(U.uSs,S.ss); gl.uniform1ui(U.uStyle,S.style);
       gl.uniform1ui(U.uDseed,S.dseed>>>0); gl.uniform1ui(U.uSseed,S.sseed>>>0);
     },
     draw(t,s,v){
-      const bits=Math.min(8,Math.max(1,Math.round(s.entry_bits)));
+      const k=entryTiming(cur,s), bits=Math.min(8,Math.max(1,Math.round(s.entry_bits)));
       gl.uniform1ui(U.uGrain,Math.min(4,Math.max(1,Math.round(s.entry_grain_px))));
       gl.uniform1f(U.uRough,Math.min(2,Math.max(0,s.entry_roughness))); gl.uniform1f(U.uT,t);
-      gl.uniform1f(U.uCurve,Math.max(0.05,s.entry_curve_seconds)); gl.uniform1f(U.uBend,Math.min(8,Math.max(1,s.entry_bend)));
+      gl.uniform1f(U.uSeconds,k.seconds); gl.uniform1f(U.uPower,k.power); gl.uniform1f(U.uLead,k.reach);
+      gl.uniform1f(U.uRamp,k.ramp); gl.uniform1f(U.uBend,k.bend); gl.uniform1f(U.uReach,k.reach); gl.uniform1f(U.uVeil,k.veil);
       gl.uniform1f(U.uSteps,(1<<bits)-1); gl.uniform1f(U.uGrey,Math.min(255,Math.max(0,s.entry_passage_grey)));
       gl.uniform2f(U.uOrigin,v.origin[0],v.origin[1]); gl.uniform2f(U.uDisplay,v.width,v.height);
       gl.uniform1f(U.uScale,v.scale); gl.uniform1f(U.uCanvasH,canvas.height);
-      gl.uniform1i(U.uAvg,v.avg?1:0); gl.uniform1i(U.uRaw,v.raw?1:0);
+      gl.uniform1i(U.uRaw,v.raw?1:0);
       gl.viewport(0,0,canvas.width,canvas.height); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.TRIANGLES,0,3);
     }
   };
 }"#;
 
-/// What the seed drew, in one short English line for a page's corner.
+/// Where a seed's entry starts, in one short English line for a page's corner.
 pub fn drawn_text(s: &Spread) -> String {
-    let d = &s.drawn;
-    format!("{:?} side, {} start{}, spread {:.1} s", s.side, d.starts, if d.starts > 1 { "s" } else { "" }, d.seconds)
+    let words: Vec<String> = s
+        .starts
+        .iter()
+        .map(|st| match st.place {
+            Place::Side { side, .. } => format!("{} side", format!("{side:?}").to_lowercase()),
+            Place::Corner { right, bottom } => format!("{}-{} corner", if bottom { "bottom" } else { "top" }, if right { "right" } else { "left" }),
+            Place::Inside { x, y } => format!("inside at {:.0} %, {:.0} %", x * 100.0, y * 100.0),
+        })
+        .collect();
+    format!("{} spread from {}", if s.style == Style::Circuit { "circuit" } else { "organic" }, words.join(", then "))
 }
 
 /// How many frames lie between two scene times at `fps`.
