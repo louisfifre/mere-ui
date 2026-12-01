@@ -1,30 +1,42 @@
-//! The viewer as an application of the kit, laid out as the world preview of Outpost Tools: the panel at the left,
-//! its sections folds, the preset and every setting of the core's table a value row whose sentence is its help, and a
-//! stage that shows the entry pixel for pixel under a transport bar that is always there.
+//! The viewer as an application of the kit, laid out as the world preview of Outpost Tools: its own bar at the top
+//! (the panel's button, the view switches and the window buttons, in place of the system's title bar), the panel at
+//! the left (its sections folds, the preset and every setting of the core's table a value row whose sentence is its
+//! help, resized by its grip and put away by its button), and the stage, which shows the entry pixel for pixel under
+//! a transport bar that floats over its bottom.
+//!
+//! In the window the entry is solved on a thread of its own, so that a setting dragged at 4K does not stop the
+//! window (a solve takes 50 to 300 ms there); a picture solves it in place, so that it shows the settings it was given.
 //!
 //! The Ui and the state are two fields so that the Ui can build with the state borrowed mutably.
 
 use crate::model::{Model, View, ViewKind, desktop_view, screen_point, view_geometry};
 use crate::text;
-use mere_app::{App, Cursor, Event, Gfx};
+use mere_app::{App, Clipboard, Cursor, Event, Gfx, Hit, WindowRequest};
 use mere_draw::{Dissolve, DissolveView, DrawList, ImageId, TimesId};
-use mere_layout::{Align, Dim, Edges, Justify, Style};
+use mere_layout::{Align, Dim, Edges, Insets, Justify, Position, Style};
 use mere_log::observe;
 use mere_math::{Rect, Vec2};
-use mere_ui::tokens::{CONTROL_COMPACT, GAP, GAP_WIDE};
+use mere_ui::tokens::{BAR, CONTROL_COMPACT, GAP, GAP_WIDE, INSET_TIGHT};
 use mere_ui::{
-    ActionLook, CurveEdit, GUTTER, HelpText, Id, NumberSpec, Part, SelectOpts, StagePlan, TextLook, Theme, Tone, Ui, ValueResp,
-    ValueRow, curve_edit, slider,
+    ActionLook, CurveEdit, GUTTER, HELP_MARK_W, HelpText, IconLook, IconOpts, Id, NumberSpec, Part, SelectOpts, StagePlan, TextLook, Theme, Tone,
+    Ui, ValueResp, ValueRow, WindowWords, chrome_hit, chrome_icons, curve_edit, help_anchor, slider,
 };
 use saver::{Desktop, stand_in};
+use screensaver::Entry;
+use screensaver::Params;
 use screensaver::params::{ENTRY_SETTINGS, Kind, Setting};
 use screensaver::variants::ENTRY_VARIANTS;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Instant;
 
-/// The left panel's width, in logical px.
+/// The left panel's first width, in logical px; a double press on its grip gives it back.
 pub const PANEL_W: f32 = 440.0;
-/// A row's width as the panel lays it out, less the scrollbar's gutter: what its label's lines are broken at.
-const ROW_W: f32 = PANEL_W - GUTTER;
+/// The narrowest a drag makes the panel: a label still has room beside the note and the control.
+pub const PANEL_MIN: f32 = 340.0;
+/// The narrowest a drag of the panel leaves the stage.
+const STAGE_MIN: f32 = 480.0;
+/// The window's least size: the panel at its least, the stage at its least and the transport bar on one line.
+pub const MIN_SIZE: (f32, f32) = (PANEL_MIN + STAGE_MIN + 3.0 * GAP_WIDE, 600.0);
 /// The time slider's width.
 const TIME_SLIDER_W: f32 = 260.0;
 /// The control column of every value row: a setting's slider takes it whole, a curve's square fits in it.
@@ -47,9 +59,69 @@ fn decimals(step: f32) -> usize {
     format!("{step}").split_once('.').map_or(0, |(_, d)| d.len())
 }
 
+/// What an entry is solved for.
+type Ask = (u64, Params, (u32, u32));
+
+/// The thread that solves the entry while the window goes on: one ask in flight at a time, the latest settings asked
+/// as soon as it is back, so that a drag gives the newest entry the thread can make and never queues stale ones.
+struct Solver {
+    ask: Sender<Ask>,
+    back: Receiver<Entry>,
+    asked: Ask,
+    pending: bool,
+    /// The entry on show.
+    shown: Entry,
+}
+
+impl Solver {
+    /// Solves the first entry here, then hands the model, its spread kept, to the thread.
+    fn start(model: &mut Model) -> Solver {
+        let shown = model.build();
+        let asked = (model.seed, model.params.clone(), model.screen);
+        let (ask, asks) = channel::<Ask>();
+        let (give, back) = channel::<Entry>();
+        let mut m = model.clone();
+        std::thread::spawn(move || {
+            while let Ok(mut a) = asks.recv() {
+                while let Ok(newer) = asks.try_recv() {
+                    a = newer;
+                }
+                (m.seed, m.params, m.screen) = a;
+                let started = Instant::now();
+                let e = m.build();
+                observe!(Debug, "entry rebuilt in {:.1} ms", started.elapsed().as_secs_f64() * 1e3);
+                if give.send(e).is_err() {
+                    break;
+                }
+            }
+        });
+        Solver { ask, back, asked, pending: false, shown }
+    }
+
+    /// Takes the entry the thread finished, and asks for the model's settings when they are not the ones on show or
+    /// asked; true when a new entry is to be shown.
+    fn poll(&mut self, model: &Model) -> bool {
+        let mut changed = false;
+        if let Ok(e) = self.back.try_recv() {
+            self.shown = e;
+            self.pending = false;
+            changed = true;
+        }
+        let want = (model.seed, model.params.clone(), model.screen);
+        if !self.pending && want != self.asked {
+            self.pending = self.ask.send(want.clone()).is_ok();
+            self.asked = want;
+        }
+        changed
+    }
+}
+
 /// Everything but the Ui.
 struct State {
     model: Model,
+    /// In the window: the thread that solves the entry. None for a picture, which solves it in place.
+    solver: Option<Solver>,
+    live: bool,
     /// The entry's time, in seconds.
     t: f64,
     playing: bool,
@@ -58,16 +130,33 @@ struct State {
     dark_desktop: bool,
     kind: ViewKind,
     panel_y: f32,
+    panel_open: bool,
+    /// The panel's width as a hand left it.
+    panel_w: f32,
+    /// The press on the grip being dragged: where the pointer was and the panel's width then.
+    grip: Option<(f32, f32)>,
+    /// What a value row is wide this frame: the panel less the scrollbar's gutter.
+    row_w: f32,
     /// One editor state per setting of the table, used by the curves.
     curves: Vec<CurveEdit>,
     /// The setting whose help is open (`PRESET_HELP` for the preset's).
     help: Option<usize>,
-    /// Each fold of the panel open: presets, view, settings.
-    folds: [bool; 3],
+    seed_help: bool,
+    /// Each fold of the panel open: presets, settings.
+    folds: [bool; 2],
     /// The preset's select and whether its list was open, so that Space is left to them while they have the keyboard.
     select: Id,
     select_open: bool,
     view_id: Id,
+    transport: Id,
+    /// The bar, and what in it a press must not take for a drag of the window.
+    bar: Id,
+    bar_buttons: Vec<Id>,
+    maximized: bool,
+    request: Option<WindowRequest>,
+    clipboard: Option<Box<dyn Clipboard>>,
+    /// The settings were just copied: the line under the stage says so until the next press.
+    copied: bool,
     view: Option<View>,
     full: Option<(bool, Vec<u8>)>,
     uploaded: Option<(View, bool, (u32, u32))>,
@@ -82,8 +171,16 @@ struct State {
 }
 
 impl State {
+    /// The entry on show: the thread's last one in the window, the model's own for a picture.
+    fn entry(&mut self) -> &Entry {
+        match &self.solver {
+            Some(s) => &s.shown,
+            None => self.model.entry(),
+        }
+    }
+
     fn end(&mut self) -> f64 {
-        self.model.entry().end()
+        self.entry().end()
     }
 
     fn choose_preset(&mut self, i: usize) {
@@ -103,7 +200,7 @@ impl State {
 
     /// Play or pause; played from the end it starts again, since there is nothing left to see.
     fn toggle_play(&mut self) {
-        if !self.playing && self.t >= self.model.entry().end() {
+        if !self.playing && self.t >= self.end() {
             self.t = 0.0;
         }
         self.playing = !self.playing;
@@ -141,6 +238,16 @@ impl State {
         }
     }
 
+    /// The line that starts the viewer on these settings, to the clipboard and to the log.
+    fn copy_settings(&mut self) {
+        let line = self.model.command_line();
+        observe!(Info, "settings: {line}");
+        if let Some(c) = self.clipboard.as_mut() {
+            c.set(&line);
+        }
+        self.copied = true;
+    }
+
     fn key_char(&mut self, ui: &Ui, ch: char) {
         match ch {
             '1'..='5' => {
@@ -159,6 +266,7 @@ impl State {
             'n' | 'N' => self.next_seed(),
             'd' | 'D' => self.dark_desktop = !self.dark_desktop,
             'g' | 'G' => self.toggle_grain(None),
+            'c' | 'C' => self.copy_settings(),
             _ => {}
         }
     }
@@ -176,6 +284,8 @@ impl Viewer {
             ui: Ui::new(theme),
             s: State {
                 model,
+                solver: None,
+                live: false,
                 t: 0.0,
                 playing: true,
                 last: now,
@@ -183,12 +293,24 @@ impl Viewer {
                 dark_desktop: false,
                 kind: ViewKind::Whole,
                 panel_y: 0.0,
+                panel_open: true,
+                panel_w: PANEL_W,
+                grip: None,
+                row_w: PANEL_W - GUTTER,
                 curves: vec![CurveEdit::default(); ENTRY_SETTINGS.len()],
                 help: None,
-                folds: [true; 3],
+                seed_help: false,
+                folds: [true; 2],
                 select: Id::ROOT,
                 select_open: false,
                 view_id: Id::ROOT,
+                transport: Id::ROOT,
+                bar: Id::ROOT,
+                bar_buttons: Vec::new(),
+                maximized: false,
+                request: None,
+                clipboard: None,
+                copied: false,
                 view: None,
                 full: None,
                 uploaded: None,
@@ -199,6 +321,13 @@ impl Viewer {
                 scroll_request: 0.0,
             },
         }
+    }
+
+    /// For the window: the entry is solved on a thread of its own from `start` on, and the settings go to `clipboard`.
+    pub fn live(mut self, clipboard: Box<dyn Clipboard>) -> Viewer {
+        self.s.live = true;
+        self.s.clipboard = Some(clipboard);
+        self
     }
 
     /// Holds the clock at `t` seconds, paused: for a picture.
@@ -218,12 +347,20 @@ impl Viewer {
         self
     }
 
-    /// Opens the help of the setting `name` (a curve by its prefix), or the preset's for "preset": for a picture of it.
+    /// The panel shown or put away.
+    pub fn panel_open(mut self, open: bool) -> Viewer {
+        self.s.panel_open = open;
+        self
+    }
+
+    /// Opens the help of the setting `name` (a curve by its prefix), the preset's for "preset" or the seed's for
+    /// "seed": for a picture of it.
     pub fn help_open(mut self, name: &str) -> Result<Viewer, String> {
-        self.s.help = match name {
-            "preset" => Some(PRESET_HELP),
-            _ => Some(ENTRY_SETTINGS.iter().position(|s| s.name == name).ok_or_else(|| format!("no setting named {name}"))?),
-        };
+        match name {
+            "preset" => self.s.help = Some(PRESET_HELP),
+            "seed" => self.s.seed_help = true,
+            _ => self.s.help = Some(ENTRY_SETTINGS.iter().position(|s| s.name == name).ok_or_else(|| format!("no setting named {name}"))?),
+        }
         Ok(self)
     }
 
@@ -239,6 +376,16 @@ impl Viewer {
         self.s.view
     }
 
+    /// The transport bar's rectangle in the last frame, in device pixels: what of the stage it covers.
+    pub fn transport_rect(&self) -> Option<[u32; 4]> {
+        self.ui.rect(self.s.transport).map(|r| device_rect(r, self.s.scale))
+    }
+
+    /// The end of the entry on show, in seconds.
+    pub fn entry_end(&mut self) -> f64 {
+        self.s.end()
+    }
+
     pub fn time(&self) -> f64 {
         self.s.t
     }
@@ -246,61 +393,150 @@ impl Viewer {
     pub fn model(&mut self) -> &mut Model {
         &mut self.s.model
     }
+
+    /// Whether an entry is being solved on the thread.
+    pub fn solving(&self) -> bool {
+        self.s.solver.as_ref().is_some_and(|s| s.pending)
+    }
 }
 
+/// The view switches, the panel's button and the window buttons, in the bar that stands for the title bar.
+fn bar(ui: &mut Ui, s: &mut State) {
+    let style = Style { h: Dim::Px(BAR), shrink: 0.0, align_items: Align::Center, gap: Vec2::new(GAP_WIDE, 0.0), pad: Edges::new(0.0, 0.0, 0.0, INSET_TIGHT), ..Style::default() };
+    let mut buttons = Vec::new();
+    s.bar = ui.node("bar", style, |ui| {
+        let icon = &chrome_icons().panels[0][s.panel_open as usize];
+        let r = ui.icon_action("panel", icon, IconLook::Caption, IconOpts::default());
+        ui.title(r.id, if s.panel_open { text::HIDE_PANEL } else { text::SHOW_PANEL });
+        buttons.push(r.id);
+        if r.clicked {
+            s.panel_open = !s.panel_open;
+            s.grip = None;
+        }
+        let mut dark = s.dark_desktop;
+        let r = ui.toggle("desktop", &mut dark, text::DARK_DESKTOP, text::LIGHT_DESKTOP);
+        buttons.push(r.id);
+        if r.clicked {
+            s.dark_desktop = dark;
+        }
+        let mut grain = matches!(s.kind, ViewKind::Grain { .. });
+        let r = ui.toggle("grain", &mut grain, text::REAL_GRAIN, text::WHOLE_SCREEN);
+        buttons.push(r.id);
+        if r.clicked {
+            s.toggle_grain(None);
+        }
+        let r = ui.action("full", text::PLAY_FULL_SCREEN, ActionLook::Plain);
+        buttons.push(r.id);
+        if r.clicked {
+            s.full_screen = true;
+        }
+        ui.node("space", Style { grow: 1.0, ..Style::default() }, |_| {});
+        let words = WindowWords { minimize: text::MINIMIZE, maximize: text::MAXIMIZE, restore: text::RESTORE, close: text::CLOSE };
+        let w = ui.window_buttons("ends", s.maximized, words);
+        buttons.extend(w.ids);
+        if w.request.is_some() {
+            s.request = w.request;
+        }
+    });
+    s.bar_buttons = buttons;
+}
+
+/// Play, Replay, the clock and its slider, and Next seed with the seed's help: a box over the stage's bottom.
 fn transport(ui: &mut Ui, s: &mut State) {
-    let style = Style { wrap: true, gap: Vec2::new(GAP_WIDE, GAP), align_items: Align::Center, pad: Edges::new(0.0, 0.0, GAP, 0.0), shrink: 0.0, ..Style::default() };
-    ui.node("bar", style, |ui| {
-        let word = if s.playing { text::PAUSE } else { text::PLAY };
-        if ui.action("play", word, ActionLook::Primary).clicked {
-            s.toggle_play();
-        }
-        if ui.action("replay", text::REPLAY, ActionLook::Plain).clicked {
-            s.replay();
-        }
-        let end = s.end();
-        // The clock at the left moves with the entry; it keeps the end's width, so that the slider does not move.
-        let body = TextLook::body(Tone::Text);
-        let clock = Style { w: Dim::Px(body.width(&text::seconds(end)).ceil()), shrink: 0.0, justify: Justify::End, ..Style::default() };
-        ui.node("clock", clock, |ui| ui.text(&text::seconds(s.t), body));
-        let mut t = s.t;
-        let spec = NumberSpec { min: 0.0, max: end, step: TIME_STEP };
-        slider(ui, "time", &mut t, spec, TIME_SLIDER_W);
-        if t != s.t {
-            // Dragging the clock is looking at a still: it stops.
-            s.t = t;
-            s.playing = false;
-        }
-        ui.text(&text::seconds(end), TextLook::body(Tone::Muted));
-        ui.text(&text::seed_is(s.model.seed), TextLook::body(Tone::Text));
-        if ui.action("next", text::NEXT_SEED, ActionLook::Plain).clicked {
-            s.next_seed();
+    let anchor = Style { pad: Edges::all(GAP), ..help_anchor() };
+    let mut row_id = Id::ROOT;
+    s.transport = ui.overlay("transport", anchor, |ui| {
+        let row = Style { gap: Vec2::new(GAP_WIDE, 0.0), align_items: Align::Center, shrink: 0.0, ..Style::default() };
+        row_id = ui.node("row", row, |ui| {
+            let word = if s.playing { text::PAUSE } else { text::PLAY };
+            if ui.action("play", word, ActionLook::Primary).clicked {
+                s.toggle_play();
+            }
+            if ui.action("replay", text::REPLAY, ActionLook::Plain).clicked {
+                s.replay();
+            }
+            let end = s.end();
+            // The clock at the left moves with the entry; it keeps the end's width, so that the slider does not move.
+            let body = TextLook::body(Tone::Text);
+            let clock = Style { w: Dim::Px(body.width(&text::seconds(end)).ceil()), shrink: 0.0, justify: Justify::End, ..Style::default() };
+            ui.node("clock", clock, |ui| ui.text(&text::seconds(s.t), body));
+            let mut t = s.t;
+            let spec = NumberSpec { min: 0.0, max: end, step: TIME_STEP };
+            slider(ui, "time", &mut t, spec, TIME_SLIDER_W);
+            if t != s.t {
+                // Dragging the clock is looking at a still: it stops.
+                s.t = t;
+                s.playing = false;
+            }
+            ui.text(&text::seconds(end), TextLook::body(Tone::Muted));
+            if ui.action("next", text::NEXT_SEED, ActionLook::Plain).clicked {
+                s.next_seed();
+            }
+            let mark = Style { position: Position::Relative, w: Dim::Px(HELP_MARK_W), h: Dim::Px(body.line), shrink: 0.0, ..Style::default() };
+            ui.node("seed", mark, |ui| {
+                if ui.help_mark(text::HELP_MARK, Vec2::new(0.0, 0.0), true, s.seed_help).clicked {
+                    s.seed_help = !s.seed_help;
+                }
+            });
+        });
+        if s.seed_help {
+            let hint = text::seed_help(s.model.seed);
+            if ui.help_panel("seedHelp", row_id, HelpText { title: text::SEED, hint: &hint, facts: "" }).closed {
+                s.seed_help = false;
+            }
         }
     });
 }
 
 fn stage(ui: &mut Ui, s: &mut State, caption: &str) {
-    transport(ui, s);
     let fills = Style { grow: 1.0, shrink: 1.0, basis: Dim::Px(0.0), min_w: Dim::Px(0.0), min_h: Dim::Px(0.0), ..Style::default() };
-    // The view is this canvas, between the bar and the lines: the entry is never under a control.
-    let resp = ui.canvas("view", fills, |_, _| Vec::new());
-    s.view_id = resp.id;
-    if resp.pressed {
-        match (s.view, ui.pointer()) {
-            (Some(view), Some(p)) if matches!(s.kind, ViewKind::Whole) => {
-                let at = screen_point(&view, ((p.x * s.scale).round().max(0.0) as u32, (p.y * s.scale).round().max(0.0) as u32));
-                if at.is_some() {
-                    s.toggle_grain(at);
-                }
+    let screen = Style { column: true, position: Position::Relative, ..fills };
+    ui.node("screen", screen, |ui| {
+        // The cursor says what a press does: closer (the real grain under it) on the whole screen, back from the grain.
+        let target = s.view.map(|v| {
+            let [x, y, w, h] = v.target.map(|n| n as f32 / s.scale);
+            Rect::new(x, y, w, h)
+        });
+        let whole = matches!(s.kind, ViewKind::Whole);
+        let resp = ui.canvas("view", fills, |ui, r| {
+            match (r.hovered, ui.pointer()) {
+                (true, Some(p)) if whole && target.is_some_and(|t| t.contains(p)) => ui.want_cursor(Cursor::ZoomIn),
+                (true, _) if !whole => ui.want_cursor(Cursor::ZoomOut),
+                _ => {}
             }
-            (_, _) if matches!(s.kind, ViewKind::Grain { .. }) => s.toggle_grain(None),
-            _ => {}
+            Vec::new()
+        });
+        s.view_id = resp.id;
+        if resp.pressed {
+            match (s.view, ui.pointer()) {
+                (Some(view), Some(p)) if whole => {
+                    let at = screen_point(&view, ((p.x * s.scale).round().max(0.0) as u32, (p.y * s.scale).round().max(0.0) as u32));
+                    if at.is_some() {
+                        s.toggle_grain(at);
+                    }
+                }
+                _ if !whole => s.toggle_grain(None),
+                _ => {}
+            }
         }
-    }
+        // Over the stage's bottom, centred, where a player's controls are looked for: the whole screen is centred
+        // above it and, in a stage of another shape than the screen's, the bar falls in the room the view leaves.
+        let float = Style {
+            position: Position::Absolute,
+            inset: Insets { left: Dim::Px(0.0), right: Dim::Px(0.0), bottom: Dim::Px(GAP_WIDE), ..Insets::default() },
+            justify: Justify::Center,
+            ..Style::default()
+        };
+        ui.node("float", float, |ui| transport(ui, s));
+    });
     let line = Style { pad: Edges::new(GAP, 0.0, 0.0, 0.0), shrink: 0.0, ..Style::default() };
     ui.node("lines", Style { column: true, ..line }, |ui| {
         ui.paragraph(caption, TextLook::small(Tone::Muted));
-        ui.paragraph(text::KEYS_HELP, TextLook::small(Tone::Muted));
+        if s.copied {
+            ui.paragraph(text::COPIED, TextLook::small(Tone::Text));
+        } else {
+            ui.paragraph(text::KEYS_HELP, TextLook::small(Tone::Muted));
+        }
     });
 }
 
@@ -321,7 +557,7 @@ fn presets(ui: &mut Ui, s: &mut State) {
         let v = &ENTRY_VARIANTS[s.model.preset];
         let label = if s.model.own_settings() { text::own_settings(v.name) } else { text::PRESET.to_string() };
         let help = (s.help == Some(PRESET_HELP)).then_some(HelpText { title: v.name, hint: v.question, facts: "" });
-        let row = ValueRow { label: &label, note: "", mark: text::HELP_MARK, width: ROW_W, control_w: CONTROL_W, gutter: 0.0 };
+        let row = ValueRow { label: &label, note: "", mark: text::HELP_MARK, width: s.row_w, control_w: CONTROL_W, gutter: 0.0 };
         let names: Vec<String> = ENTRY_VARIANTS.iter().map(|v| v.name.to_string()).collect();
         let mut chosen = s.model.preset;
         let mut picked = None;
@@ -340,24 +576,6 @@ fn presets(ui: &mut Ui, s: &mut State) {
     s.folds[0] = open;
 }
 
-fn view_group(ui: &mut Ui, s: &mut State) {
-    let mut open = s.folds[1];
-    ui.fold("view", text::VIEW, &mut open, |ui| {
-        let mut dark = s.dark_desktop;
-        if ui.toggle("desktop", &mut dark, text::DARK_DESKTOP, text::LIGHT_DESKTOP).clicked {
-            s.dark_desktop = dark;
-        }
-        let mut grain = matches!(s.kind, ViewKind::Grain { .. });
-        if ui.toggle("grain", &mut grain, text::REAL_GRAIN, text::WHOLE_SCREEN).clicked {
-            s.toggle_grain(None);
-        }
-        if ui.action("full", text::PLAY_FULL_SCREEN, ActionLook::Plain).clicked {
-            s.full_screen = true;
-        }
-    });
-    s.folds[1] = open;
-}
-
 /// One setting as a value row: its value as the note, its slider or curve as the control, its sentence as the help.
 /// A curve's four numbers are the help's last line: the drawing says the rest.
 fn setting(ui: &mut Ui, s: &mut State, i: usize, set: &Setting) {
@@ -368,7 +586,7 @@ fn setting(ui: &mut Ui, s: &mut State, i: usize, set: &Setting) {
         Kind::Curve => (String::new(), text::curve_value(&[now[0], now[1], now[2], now[3]])),
     };
     let help = (s.help == Some(i)).then_some(HelpText { title: set.label, hint: set.sentence, facts: &facts });
-    let row = ValueRow { label: set.label, note: &note, mark: text::HELP_MARK, width: ROW_W, control_w: CONTROL_W, gutter: 0.0 };
+    let row = ValueRow { label: set.label, note: &note, mark: text::HELP_MARK, width: s.row_w, control_w: CONTROL_W, gutter: 0.0 };
     let model = &mut s.model;
     let curve = &mut s.curves[i];
     let r = ui.value_row(set.name, row, help, |ui| match set.kind {
@@ -397,16 +615,22 @@ fn panel(ui: &mut Ui, s: &mut State) {
     let mut y = s.panel_y;
     ui.panel_scroll("panel", &mut y, |ui| {
         presets(ui, s);
-        view_group(ui, s);
-        let mut open = s.folds[2];
+        let mut open = s.folds[1];
         ui.fold("settings", text::SETTINGS, &mut open, |ui| {
             for (i, set) in ENTRY_SETTINGS.iter().enumerate() {
                 setting(ui, s, i, set);
             }
         });
-        s.folds[2] = open;
+        s.folds[1] = open;
     });
     s.panel_y = y;
+}
+
+/// The panel's width at a window `width` logical px wide: what a hand left, kept between its least and what leaves
+/// the stage its own.
+fn panel_width(wanted: f32, width: f32) -> f32 {
+    let most = (width - STAGE_MIN - 3.0 * GAP_WIDE).max(PANEL_MIN);
+    wanted.clamp(PANEL_MIN, most).floor()
 }
 
 /// The stage's rectangle in whole device pixels: each edge rounded, so that two rectangles that touch still do.
@@ -421,19 +645,52 @@ impl Viewer {
     fn build(&mut self) -> (DrawList, Option<View>, String) {
         let (w, h) = self.s.size;
         let scale = self.s.scale;
-        self.ui.begin_frame(Vec2::new(w as f32 / scale, h as f32 / scale));
+        let size = Vec2::new(w as f32 / scale, h as f32 / scale);
+        self.ui.begin_frame(size);
+        // The grip's drag is applied before the build, so that the frame it happens in already shows it.
+        if let (Some((from, start)), Some(p)) = (self.s.grip, self.ui.pointer()) {
+            self.s.panel_w = panel_width(start + p.x - from, size.x);
+        }
+        let panel_w = panel_width(self.s.panel_w, size.x);
+        self.s.row_w = panel_w - GUTTER;
         let caption = match self.s.view {
             Some(v) => self.s.caption(&v),
             None => String::new(),
         };
-        let plan = StagePlan { widths: [Some(PANEL_W), None], stacked: false, stage_h: 0.0, gap: GAP_WIDE, pad: Edges::all(GAP_WIDE) };
         let mut unused = [0.0f32; 2];
         let s = &mut self.s;
-        let resp = self.ui.stage_template("page", plan, &mut unused, |ui, part| match part {
-            Part::Stage => stage(ui, s, &caption),
-            Part::Side(_) => panel(ui, s),
+        let body = Style { column: true, w: Dim::Pct(100.0), h: Dim::Pct(100.0), ..Style::default() };
+        let mut grip = None;
+        self.ui.node("body", body, |ui| {
+            bar(ui, s);
+            // After the bar, whose button may just have put the panel away.
+            let plan = StagePlan {
+                widths: [s.panel_open.then_some(panel_w), None],
+                stacked: false,
+                stage_h: 0.0,
+                gap: GAP_WIDE,
+                pad: Edges::new(0.0, GAP_WIDE, GAP_WIDE, GAP_WIDE),
+            };
+            let resp = ui.stage_template("page", plan, &mut unused, |ui, part| match part {
+                Part::Stage => stage(ui, s, &caption),
+                Part::Side(_) => panel(ui, s),
+            });
+            grip = resp.grips[0];
+            if let Some(g) = grip {
+                ui.title(g.resp.id, text::RESIZE_PANEL);
+            }
         });
-        let _ = resp;
+        // A press takes hold of the panel's width, a double press gives back its first one; the hold ends with the press.
+        match grip {
+            Some(g) if g.resp.pressed && g.reset => {
+                s.panel_w = PANEL_W;
+                s.grip = None;
+            }
+            Some(g) if g.resp.pressed => s.grip = self.ui.pointer().map(|p| (p.x, panel_w)),
+            Some(g) if !g.resp.held => s.grip = None,
+            None => s.grip = None,
+            _ => {}
+        }
         let list = self.ui.end_frame().clone();
         let view = self.ui.rect(self.s.view_id).map(|r| device_rect(r, scale)).filter(|r| r[2] > 0 && r[3] > 0).map(|stage| {
             view_geometry(self.s.kind, self.s.model.screen, stage)
@@ -449,8 +706,12 @@ impl App for Viewer {
         self.s.scale = gfx.scale();
         // A new backend holds nothing of ours.
         self.s.uploaded = None;
-        let _ = self.s.model.entry_changed();
-        let e = self.s.model.entry();
+        if self.s.live && self.s.solver.is_none() {
+            self.s.solver = Some(Solver::start(&mut self.s.model));
+        } else {
+            let _ = self.s.model.entry_changed();
+        }
+        let e = self.s.entry();
         gfx.upload_times(TimesId(0), e.cols, e.rows, e.arrivals());
     }
 
@@ -461,6 +722,8 @@ impl App for Viewer {
                 self.s.scale = *scale;
             }
             Event::Char { ch } => self.s.key_char(&self.ui, *ch),
+            Event::PointerDown { .. } => self.s.copied = false,
+            Event::Window { maximized } => self.s.maximized = *maximized,
             _ => {}
         }
         self.ui.event(&e);
@@ -505,18 +768,24 @@ impl App for Viewer {
         }
 
         let started = Instant::now();
-        let changed = self.s.model.entry_changed();
+        let changed = match self.s.solver.as_mut() {
+            Some(solver) => solver.poll(&self.s.model),
+            None => self.s.model.entry_changed(),
+        };
         if changed {
-            let e = self.s.model.entry();
+            let e = self.s.entry();
             gfx.upload_times(TimesId(0), e.cols, e.rows, e.arrivals());
             let end = e.end();
-            observe!(Debug, "entry rebuilt in {:.1} ms", started.elapsed().as_secs_f64() * 1e3);
+            if self.s.solver.is_none() {
+                observe!(Debug, "entry rebuilt in {:.1} ms", started.elapsed().as_secs_f64() * 1e3);
+            }
             self.s.t = self.s.t.min(end);
         }
 
         let ground = self.ui.theme().ground;
         gfx.begin(ground);
-        gfx.draw_list(&list);
+        // The stage first and the interface over it: the transport bar and the helps lie over the entry. Nothing of
+        // the interface but them is painted where the stage is.
         if let Some(view) = view {
             let scale = self.s.scale;
             let dark = self.s.dark_desktop;
@@ -535,12 +804,13 @@ impl App for Viewer {
             let mut desk = DrawList::default();
             desk.image(ImageId(0), Rect::new(x, y, w, h));
             gfx.draw_list(&desk);
-            let entry = self.s.model.entry();
+            let t = self.s.t as f32;
+            let entry = self.s.entry();
             let look = &entry.look;
             gfx.draw_dissolve(&Dissolve {
                 times: TimesId(0),
                 square_px: entry.grain,
-                now: self.s.t as f32,
+                now: t,
                 steps: look.steps() as u32,
                 seconds: look.darken,
                 curve: look.curve,
@@ -548,12 +818,22 @@ impl App for Viewer {
                 view: DissolveView { target: view.target, origin: view.origin, stride: view.stride },
             });
         }
+        gfx.draw_list(&list);
         gfx.end();
-        self.s.playing || changed || self.ui.want_redraw()
+        self.s.playing || changed || self.solving() || self.ui.want_redraw()
+    }
+
+    fn hit(&self, pos: Vec2) -> Hit {
+        let size = Vec2::new(self.s.size.0 as f32 / self.s.scale, self.s.size.1 as f32 / self.s.scale);
+        chrome_hit(&self.ui, pos, size, self.s.maximized, self.s.bar, &self.s.bar_buttons)
     }
 
     fn cursor(&self) -> Cursor {
         self.ui.cursor()
+    }
+
+    fn take_request(&mut self) -> Option<WindowRequest> {
+        self.s.request.take()
     }
 
     fn wake_in(&self) -> Option<f32> {

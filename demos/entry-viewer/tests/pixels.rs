@@ -46,11 +46,19 @@ fn check(preset: usize, kind: ViewKind) {
     }
 
     let desk = stand_in(Desktop::Light, SCREEN.0, SCREEN.1);
+    // The transport bar floats over the stage: what it covers is the bar's, not the entry's.
+    let bar = viewer.transport_rect().expect("the transport bar was laid out");
     let entry = viewer.model().entry();
     let n = entry.look.steps();
+    let under = |x: u32, y: u32| x >= bar[0] && x < bar[0] + bar[2] && y >= bar[1] && y < bar[1] + bar[3];
+    let mut covered = 0usize;
     let (mut flips, mut clear, mut black) = (0usize, 0usize, 0usize);
     for y in 0..th {
         for x in 0..tw {
+            if under(tx + x, ty + y) {
+                covered += 1;
+                continue;
+            }
             let (sx, sy) = (view.origin[0] + x * view.stride, view.origin[1] + y * view.stride);
             let (sx, sy) = (sx.min(SCREEN.0 - 1), sy.min(SCREEN.1 - 1));
             let (gx, gy) = ((sx / entry.grain).min(entry.cols - 1), (sy / entry.grain).min(entry.rows - 1));
@@ -75,7 +83,9 @@ fn check(preset: usize, kind: ViewKind) {
             flips += 1;
         }
     }
-    let area = (tw * th) as usize;
+    let area = (tw * th) as usize - covered;
+    // The bar covers a strip of the stage, never most of the entry.
+    assert!(covered * 10 <= area, "the transport bar covers {covered} of {area} pixels");
     assert!(flips * 1000 <= area, "{flips} level flips of {area}");
     // A picture of nothing but desktop or nothing but black would pass for the wrong reason.
     assert!(clear > area / 20 && black > area / 20, "t={T} is not mid-entry: {clear} clear, {black} black of {area}");

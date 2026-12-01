@@ -15,10 +15,17 @@ pub const DARK_DESKTOP: &str = "Dark desktop";
 pub const WHOLE_SCREEN: &str = "Whole screen";
 pub const REAL_GRAIN: &str = "Real grain";
 pub const PLAY_FULL_SCREEN: &str = "Play full screen";
-pub const KEYS_HELP: &str = "Keys: 1 to 5 presets · R replay · Space pause · N next seed · D desktop · G whole screen or real grain";
+pub const KEYS_HELP: &str = "Keys: 1 to 5 presets · R replay · Space pause · N next seed · D desktop · G whole screen or real grain · C copy the settings";
 pub const PRESETS: &str = "Presets";
-pub const VIEW: &str = "View";
 pub const SETTINGS: &str = "Settings";
+pub const SHOW_PANEL: &str = "Show the panel";
+pub const HIDE_PANEL: &str = "Put the panel away";
+pub const RESIZE_PANEL: &str = "Drag to resize the panel · double-click for its first width";
+pub const MINIMIZE: &str = "Minimise";
+pub const MAXIMIZE: &str = "Maximise";
+pub const RESTORE: &str = "Restore";
+pub const CLOSE: &str = "Close";
+pub const COPIED: &str = "Settings copied: paste the line in a terminal to start the viewer on this look again.";
 pub const CURVE_FIELDS: [&str; 4] = ["x1", "y1", "x2", "y2"];
 
 /// The preset row's label once a setting has moved from the preset it started from.
@@ -41,9 +48,9 @@ pub fn seconds(t: f64) -> String {
     format!("{t:.1} s")
 }
 
-/// The seed of the entry on show.
-pub fn seed_is(seed: u64) -> String {
-    format!("{SEED} {seed}")
+/// What the seed's help says: which seed is on show, and how to keep it.
+pub fn seed_help(seed: u64) -> String {
+    format!("This entry is drawn from seed {seed}. Next seed draws another. C copies the line that starts the viewer on this seed with your settings.")
 }
 
 /// A number setting's value with the digits its step has.

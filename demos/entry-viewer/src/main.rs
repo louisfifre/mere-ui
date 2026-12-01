@@ -3,7 +3,7 @@
 
 use entry_viewer::model::{Model, ViewKind};
 use entry_viewer::text;
-use entry_viewer::viewer::Viewer;
+use entry_viewer::viewer::{MIN_SIZE, Viewer};
 use mere_log::{Level, observe};
 use mere_ui::Theme;
 use saver::{Clock, SaverApp};
@@ -12,7 +12,7 @@ use screensaver::variants::ENTRY_VARIANTS;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "usage: entry-viewer [--seed N] [--preset NAME] [--set NAME=VALUE]... [--screen WxH] [--desktop light|dark] [--view whole|grain] [--light]\n       entry-viewer --shot PATH [--at S] [--width PX] [--height PX] [--scroll PX] [--help SETTING|preset] [the options above]\n       entry-viewer --play [--seed N] [--set NAME=VALUE]...";
+const USAGE: &str = "usage: entry-viewer [--seed N] [--preset NAME] [--set NAME=VALUE]... [--screen WxH] [--desktop light|dark] [--view whole|grain] [--panel open|closed] [--light]\n       entry-viewer --shot PATH [--at S] [--width PX] [--height PX] [--scroll PX] [--help SETTING|preset|seed] [the options above]\n       entry-viewer --play [--seed N] [--set NAME=VALUE]...";
 
 struct Play {
     seed: u64,
@@ -60,6 +60,7 @@ struct Args {
     sets: Vec<(String, f64)>,
     dark_desktop: bool,
     grain: bool,
+    panel: bool,
     light: bool,
 }
 
@@ -77,6 +78,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         sets: Vec::new(),
         dark_desktop: false,
         grain: false,
+        panel: true,
         light: false,
     };
     let mut it = args.iter();
@@ -123,6 +125,13 @@ fn parse(args: &[String]) -> Result<Args, String> {
                     other => return Err(format!("--view is whole or grain, got `{other}`")),
                 }
             }
+            "--panel" => {
+                a.panel = match v.as_str() {
+                    "open" => true,
+                    "closed" => false,
+                    other => return Err(format!("--panel is open or closed, got `{other}`")),
+                }
+            }
             other => return Err(format!("unknown argument `{other}`")),
         }
     }
@@ -145,7 +154,7 @@ fn run(a: Args) -> ExitCode {
         }
     }
     let theme = if a.light { Theme::light() } else { Theme::dark() };
-    let mut viewer = Viewer::new(model, theme).dark_desktop(a.dark_desktop);
+    let mut viewer = Viewer::new(model, theme).dark_desktop(a.dark_desktop).panel_open(a.panel);
     if a.grain {
         viewer = viewer.view_kind(ViewKind::Grain { centre: (screen.0 / 2, screen.1 / 2) });
     }
@@ -178,7 +187,10 @@ fn run(a: Args) -> ExitCode {
             }
         };
     }
-    match mere_win32::run(text::WINDOW_TITLE, &mut viewer) {
+    // The window draws its own bar (`viewer::bar`): the system's title bar is gone, its buttons are the kit's.
+    let mut viewer = viewer.live(Box::new(mere_win32::SystemClipboard));
+    let frame = mere_win32::Frame { own: true, min: MIN_SIZE, ..Default::default() };
+    match mere_win32::run_with(text::WINDOW_TITLE, &mut viewer, frame) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             observe!(Error, "the window failed: {e}");
