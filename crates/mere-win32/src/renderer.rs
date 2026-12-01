@@ -201,14 +201,23 @@ impl Renderer {
             AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
             ..Default::default()
         };
-        let chain = unsafe { factory.CreateSwapChainForComposition(&device, &desc, None)? };
+        // Each step names itself when it fails: this path can only be tried on a live desktop, and the error
+        // code alone does not say which call refused.
+        let step = |what: &str| {
+            let what = what.to_string();
+            move |e: Error| {
+                observe!(Error, "composition: {what} failed: {e}");
+                e
+            }
+        };
+        let chain = unsafe { factory.CreateSwapChainForComposition(&device, &desc, None).map_err(step("swap chain"))? };
         let composition = unsafe {
-            let dcomp: IDCompositionDevice = DCompositionCreateDevice(&device.cast::<IDXGIDevice>()?)?;
-            let target = dcomp.CreateTargetForHwnd(hwnd, true)?;
-            let visual = dcomp.CreateVisual()?;
-            visual.SetContent(&chain)?;
-            target.SetRoot(&visual)?;
-            dcomp.Commit()?;
+            let dcomp: IDCompositionDevice = DCompositionCreateDevice(&device.cast::<IDXGIDevice>()?).map_err(step("device"))?;
+            let target = dcomp.CreateTargetForHwnd(hwnd, true).map_err(step("target"))?;
+            let visual = dcomp.CreateVisual().map_err(step("visual"))?;
+            visual.SetContent(&chain).map_err(step("content"))?;
+            target.SetRoot(&visual).map_err(step("root"))?;
+            dcomp.Commit().map_err(step("commit"))?;
             (dcomp, target, visual)
         };
         let mut r = Renderer::new(device, ctx, Target::Window(chain), width, height, scale)?;
