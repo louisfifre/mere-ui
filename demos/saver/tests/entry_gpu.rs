@@ -11,7 +11,7 @@ const H: u32 = 240;
 type Setting = (&'static str, f32);
 
 /// An entry variant, then settings moved over it: every preset, and the ends of the sliders.
-const CASES: [(&str, &[Setting]); 7] = [
+const CASES: [(&str, &[Setting]); 12] = [
     ("one-bit", &[]),
     ("blob", &[]),
     ("circuit", &[]),
@@ -19,6 +19,11 @@ const CASES: [(&str, &[Setting]); 7] = [
     ("blob", &[("entry_bits", 8.0), ("entry_passage_grey", 40.0), ("entry_grain_px", 4.0), ("entry_darken_seconds", 5.0), ("entry_starts", 4.0), ("entry_wobble", 1.0)]),
     ("one-bit", &[("entry_bits", 2.0), ("entry_roughness", 2.0), ("entry_darken_seconds", 0.05), ("entry_darken_curve_x1", 1.0), ("entry_darken_curve_y1", 0.0), ("entry_darken_curve_x2", 0.0), ("entry_darken_curve_y2", 1.0)]),
     ("blob", &[("entry_bits", 4.0), ("entry_darken_curve_x1", 0.0), ("entry_darken_curve_y1", 1.0), ("entry_darken_curve_x2", 0.0), ("entry_darken_curve_y2", 1.0), ("entry_darken_seconds", 2.0)]),
+    ("pressure", &[]),
+    ("circuit-solid", &[]),
+    ("one-bit", &[("entry_pattern", 1.0)]),
+    ("blob", &[("entry_pattern", 1.0)]),
+    ("circuit", &[("entry_circuit_fill", 2.0)]),
 ];
 
 fn params((name, settings): (&str, &[Setting])) -> Params {
@@ -107,6 +112,7 @@ fn shot(seed: u64, p: &Params, t: f64, desktop: Desktop) -> Vec<u8> {
 
 #[test]
 fn the_gpu_entry_equals_the_cores_reference() {
+    let (mut comparisons, mut flipped) = (0usize, 0usize);
     for seed in [1u64, 7] {
         for (c, settings) in CASES.iter().enumerate() {
             let p = params(*settings);
@@ -123,10 +129,13 @@ fn the_gpu_entry_equals_the_cores_reference() {
                     write("saver_entry_expected.png", &o.expected);
                     panic!("seed {seed} case {} t={t:.2}: {f}", c + 1);
                 }
+                comparisons += 1;
+                flipped += o.flips;
                 assert!(o.flips * 1000 <= (W * H) as usize, "seed {seed} case {}: {} level flips", c + 1, o.flips);
             }
         }
     }
+    println!("{comparisons} comparisons, {flipped} pixels differing by a level");
 }
 
 #[test]
