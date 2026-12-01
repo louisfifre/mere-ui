@@ -1,14 +1,21 @@
-//! The entry: when each grain square of the display turns, spreading from one or more lines on the sides of
-//! the screen, and the one curve of black each grain follows from the desktop to black. Its grain is in device
-//! pixels and has nothing to do with the character cells.
+//! The entry: when each grain square of the display turns, the black growing from one starting place (a point
+//! on a side, a corner or inside the screen; more if a person asks), and the one curve of black each grain
+//! follows from the desktop to black. Its grain is in device pixels and has nothing to do with the character cells.
 //!
 //! A grain's shade is a pure function of its arrival time, its spot in a 4 x 4 dither and the clock, through a
-//! `Look` that is the same for every grain. Its arrival is itself a pure function of the seed's `Spread` (a coarse
-//! map of a few tens of thousands of values) and the grain's place, so a window can upload either the arrival map
-//! or only the coarse map, and a shader computes every shade from it and the time.
+//! `Look` that is the same for every grain. Its arrival is itself a pure function of the seed's `Spread`, the
+//! settings' `Pace` and the grain's place, so a window can upload the arrival map, or a page can compute every
+//! arrival and shade in a shader from a few numbers (and, for the circuit, a coarse map).
+//!
+//! The organic spread is one shape by construction: a grain's time is its distance from the starting place,
+//! divided by a speed that varies with the direction in a few broad lobes, plus broad lumps whose slope is held
+//! under the distance's. So the time grows along every ray from the start, and the black at any moment is a
+//! star around the start: one piece, without holes. Only the roughness (bumps of a few pixels and each grain's
+//! own delay) crumbles its edge, within a band the tests measure.
 
+use crate::curve::{self, Curve, Table};
 use crate::params::Params;
-use crate::rand::{hash, hash32, noise, noise32, range, unit32};
+use crate::rand::{hash, hash32, noise, noise32, range, unit, unit32};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -20,12 +27,44 @@ pub enum Side {
     Right,
 }
 
-/// Where one grain square stands, read from its arrival and the curve's length alone.
+/// Where one starting place of the entry stands.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum Place {
+    /// A point on a side, at `centre` (0..1 along it).
+    Side { side: Side, centre: f32 },
+    /// A corner: right or left, bottom or top.
+    Corner { right: bool, bottom: bool },
+    /// A point inside the screen, at shares `x` and `y` of its width and height.
+    Inside { x: f32, y: f32 },
+}
+
+/// The most starting places a person can ask for: the seed always draws this many, the settings use the first ones.
+pub const STARTS_MAX: usize = 4;
+
+/// One starting place the seed drew.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Start {
+    pub place: Place,
+    /// Its point in device pixels.
+    pub point: [f32; 2],
+}
+
+/// How the front moves.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// One shape growing from its starting place in every direction, its outline wobbling in a few broad lobes.
+    Organic,
+    /// Along horizontal and vertical runs only, square by square, fast along some runs (lanes) that branch and
+    /// join, its diagonals drawn as staircases.
+    Circuit,
+}
+
+/// Where one grain square stands, read from its arrival and the look alone.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Grain {
-    /// Not reached yet: the desktop shows.
+    /// Before the front: the desktop shows.
     Desktop,
-    /// Reached and still on its curve, not black yet.
+    /// Reached by the front and not black yet.
     Front,
     Black,
 }
@@ -52,18 +91,18 @@ pub fn dither(gx: u32, gy: u32) -> f32 {
     (BAYER[((gy & 3) * 4 + (gx & 3)) as usize] as f32 + 0.5) / 16.0
 }
 
-/// The uniforms of the shade: one value each for the whole display, fixed by the settings, the same for every
-/// seed. Each grain follows one curve of black from 0 (the desktop itself) at its arrival to 1, shown in
-/// `2^bits - 1` steps spread by the dither. Only black at a rising opacity is sure never to lighten a desktop the
-/// window cannot read, so a passage grey is an option, nothing more.
+/// The uniforms of the shade, one value each for the whole display. A grain's opacity is 0 until the front
+/// reaches it, then follows the darkening curve over `darken` seconds to 1. It is shown in `2^bits - 1` steps
+/// spread by the dither. Only black at a rising opacity is sure never to lighten a desktop the window cannot
+/// read, so a passage grey is an option, nothing more.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     /// 1..=8.
     pub bits: u32,
-    /// The curve's length, at least 0.05 s so that the division by it stays sound.
-    pub seconds: f32,
-    /// 1..=8: under 1 the curve would leave the desktop with an infinite slope, a step.
-    pub bend: f32,
+    /// Seconds from the front to black, at least 0.05 s so that the division by it stays sound.
+    pub darken: f32,
+    /// The darkening curve: the opacity at each sixty-fourth of `darken`.
+    pub curve: Table,
     /// The grey at half opacity, 0..255.
     pub passage_grey: f32,
 }
@@ -72,8 +111,8 @@ impl Look {
     pub fn new(p: &Params) -> Look {
         Look {
             bits: p.entry_bits.clamp(1, 8),
-            seconds: p.entry_curve_seconds.max(0.05),
-            bend: p.entry_bend.clamp(1.0, 8.0),
+            darken: p.entry_darken_seconds.max(0.05),
+            curve: Curve::of(p, "entry_darken_curve").table(),
             passage_grey: p.entry_passage_grey.clamp(0.0, 255.0),
         }
     }
@@ -83,19 +122,17 @@ impl Look {
         ((1u32 << self.bits) - 1) as f32
     }
 
-    /// The opacity before the dither `since` seconds after the grain's arrival: 0 before it, then
-    /// 1 - (1 - x^bend)^2 at share x of the curve gone, 1 after it. Its slope is 0 at both ends and has no
-    /// break between them: one movement, faint for a while, then faster, then softly into black.
+    /// The opacity before the dither `since` seconds after the front (`since` < 0 is before it): the curve read
+    /// at share `since / darken`, 1 after it.
     pub fn opacity(&self, since: f32) -> f32 {
-        if since <= 0.0 {
+        if since < 0.0 {
             return 0.0;
         }
-        let x = since / self.seconds;
+        let x = since / self.darken;
         if x >= 1.0 {
             return 1.0;
         }
-        let u = 1.0 - x.powf(self.bend);
-        1.0 - u * u
+        curve::read(&self.curve, x)
     }
 
     /// The shade at opacity `a` for a grain of dither threshold `d`: the opacity in `steps()` levels spread by
@@ -107,39 +144,37 @@ impl Look {
         Shade { alpha: (a * 255.0).round() as u8, grey: grey.round() as u8 }
     }
 
-    /// The shade `since` seconds after the arrival of a grain of dither threshold `d` (`since` < 0 is before):
-    /// the whole formula a shader would hold.
+    /// The shade `since` seconds after the front reached a grain of dither threshold `d`: the whole formula a
+    /// shader holds.
     pub fn shade(&self, since: f32, d: f32) -> Shade {
         self.shade_at(self.opacity(since), d)
     }
 }
 
-/// The values this seed drew from the parameters' ranges, for a preview to show.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Drawn {
-    /// Time from the first grain reached to the last.
-    pub seconds: f32,
-    /// Starting places, the first included.
-    pub starts: u32,
-    pub start_share: f32,
-    pub unevenness: f32,
-    pub patch_px: f32,
-}
-
-/// What a seed fixes of the entry on one display, before the grain size and the roughness are chosen: the
-/// side, the drawn values, and the coarse map of when the front reaches each coarse square. A grain's arrival
-/// is `arrival`, a pure function of this, the grain size, the roughness and the grain's place.
+/// What a seed fixes of the entry on one display before its settings: the style, the starting places, the
+/// outline's lobes and lumps, the hash seeds of the roughness, and for the circuit its coarse map. A grain's
+/// arrival is `arrival`, a pure function of this, a `Pace` and the grain's place.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spread {
-    /// The side of the first starting place.
-    pub side: Side,
-    pub drawn: Drawn,
-    /// Coarse squares across and down, and their side in device pixels.
+    pub style: Style,
+    /// Always `STARTS_MAX` places; the settings use the first `entry_starts`.
+    pub starts: Vec<Start>,
+    /// The display's size in device pixels.
+    pub width: u32,
+    pub height: u32,
+    /// Organic: the outline's lobes, k = 1 to 4 times round, each as (amplitude x cos phase, amplitude x sin
+    /// phase), the amplitudes summing to 1: the speed in direction theta is `1 + wobble x sum of a_k cos(k theta +
+    /// phase_k)`.
+    pub lobes: [[f32; 2]; 4],
+    /// Organic: the hash seed of the broad lumps.
+    pub lump_seed: u32,
+    /// Circuit: coarse squares across and down, and their side in device pixels (0 for the organic spread).
     pub cols: u32,
     pub rows: u32,
     pub px: u32,
-    /// When the front reaches each coarse square, row-major, 0 for the first and 65535 for the last: a share of
-    /// `span`, kept in 16 bits so that a window or a page can hold the very same values.
+    /// Circuit: when the front reaches each coarse square, row-major, 0 for the first and 65535 for the last: a
+    /// share of the spread's way, kept in 16 bits so that a page can hold the very same values. Empty for the
+    /// organic spread, whose way a shader computes.
     pub map: Vec<u16>,
     pub detail_px: f32,
     /// The two delays at a roughness of 1.
@@ -150,11 +185,11 @@ pub struct Spread {
     pub speckle_seed: u32,
 }
 
-/// Shortest times from the sources (index, start time) over a grid of `w` columns with a speed per square.
-/// Dijkstra rather than a plain distance: an uneven speed field makes the front creep around slow pockets and run
-/// ahead in fast tendrils, which is the "spreads more or less fast" look. Times are never negative, so their bits
-/// order like the numbers; (time, index) gives a total order and a deterministic result.
-fn spread(w: usize, h: usize, speed: &[f32], sources: &[(usize, f32)]) -> Vec<f32> {
+/// Shortest times from the sources (index, start time) over a grid of `w` columns, `step(from, to)` the time
+/// from a square to one of its 4 straight neighbours. Dijkstra rather than a plain distance: an uneven speed
+/// makes the front creep around slow pockets and run ahead along fast lanes. Times are never negative, so their
+/// bits order like the numbers; (time, index) gives a total order and a deterministic result.
+fn shortest(w: usize, h: usize, sources: &[(usize, f32)], step: impl Fn(usize, usize) -> f32) -> Vec<f32> {
     let mut raw = vec![f32::INFINITY; w * h];
     let mut heap = BinaryHeap::new();
     for &(s, t) in sources {
@@ -168,96 +203,102 @@ fn spread(w: usize, h: usize, speed: &[f32], sources: &[(usize, f32)]) -> Vec<f3
         if t > raw[i] {
             continue;
         }
-        let (c, r) = ((i % w) as i64, (i / w) as i64);
-        for dr in -1i64..=1 {
-            for dc in -1i64..=1 {
-                let (nc, nr) = (c + dc, r + dr);
-                if (dc == 0 && dr == 0) || nc < 0 || nr < 0 || nc >= w as i64 || nr >= h as i64 {
-                    continue;
-                }
-                let n = nr as usize * w + nc as usize;
-                let step = if dc != 0 && dr != 0 { std::f32::consts::SQRT_2 } else { 1.0 };
-                let nt = t + step / ((speed[i] + speed[n]) / 2.0);
-                if nt < raw[n] {
-                    raw[n] = nt;
-                    heap.push(Reverse((nt.to_bits(), n)));
-                }
+        let (c, r) = (i % w, i / w);
+        let mut near = [None; 4];
+        if c > 0 {
+            near[0] = Some(i - 1);
+        }
+        if c + 1 < w {
+            near[1] = Some(i + 1);
+        }
+        if r > 0 {
+            near[2] = Some(i - w);
+        }
+        if r + 1 < h {
+            near[3] = Some(i + w);
+        }
+        for n in near.into_iter().flatten() {
+            let nt = t + step(i, n);
+            if nt < raw[n] {
+                raw[n] = nt;
+                heap.push(Reverse((nt.to_bits(), n)));
             }
         }
     }
     raw
 }
 
-/// The coarse squares of a starting line on `side`, centred at `centre` (0..1 along the side), `share` of it long.
-fn line(side: Side, centre: f32, share: f32, w: usize, h: usize) -> Vec<usize> {
-    let len = if matches!(side, Side::Top | Side::Bottom) { w } else { h };
-    let half = ((len as f32 * share / 2.0).round() as usize).max(1);
-    let centre = (centre * (len as f32 - 1.0)).round() as usize;
-    let (from, to) = (centre.saturating_sub(half), (centre + half).min(len - 1));
-    (from..=to)
-        .map(|k| match side {
-            Side::Top => k,
-            Side::Bottom => (h - 1) * w + k,
-            Side::Left => k * w,
-            Side::Right => k * w + w - 1,
-        })
-        .collect()
+/// The 3 x 3 coarse squares around the square that holds a starting point, on a grid of `w` x `h` squares of `px`.
+fn squares(point: [f32; 2], px: u32, w: usize, h: usize) -> Vec<usize> {
+    let c = ((point[0] / px as f32) as usize).min(w - 1);
+    let r = ((point[1] / px as f32) as usize).min(h - 1);
+    let mut v = Vec::new();
+    for rr in r.saturating_sub(1)..=(r + 1).min(h - 1) {
+        for cc in c.saturating_sub(1)..=(c + 1).min(w - 1) {
+            v.push(rr * w + cc);
+        }
+    }
+    v
 }
 
 const SIDES: [Side; 4] = [Side::Top, Side::Bottom, Side::Left, Side::Right];
 
 impl Spread {
     pub fn new(seed: u64, p: &Params, width: u32, height: u32) -> Spread {
-        let cpx = p.entry_coarse_px.max(1);
-        let (w, h) = (width.div_ceil(cpx).max(1) as usize, height.div_ceil(cpx).max(1) as usize);
+        let style = if p.entry_style >= 0.5 { Style::Circuit } else { Style::Organic };
+        let (fw, fh) = (width as f32, height as f32);
 
-        // Each draw has its own hash key, so adding a draw later changes none of the others.
-        let pick = |key: u64, lo: f32, hi: f32| range(hash(seed, key), lo, hi.max(lo));
-        let drawn = Drawn {
-            seconds: pick(0xE5, p.entry_seconds_min, p.entry_seconds_max),
-            starts: 1 + (hash(seed, 0xE6) % p.entry_starts_max.max(1) as u64) as u32,
-            start_share: pick(0xE7, p.entry_start_share_min, p.entry_start_share_max),
-            unevenness: pick(0xE8, p.entry_unevenness_min, p.entry_unevenness_max),
-            patch_px: pick(0xE9, p.entry_patch_px_min, p.entry_patch_px_max),
-        };
-
-        let side = SIDES[(hash(seed, 0xE0) % 4) as usize];
-        let first = line(side, range(hash(seed, 0xE1), 0.15, 0.85), drawn.start_share, w, h);
-
-        let speed_seed = hash(seed, 0xE2);
-        let speed: Vec<f32> = (0..w * h)
-            .map(|i| {
-                let (x, y) = (((i % w) as f32 + 0.5) * cpx as f32, ((i / w) as f32 + 0.5) * cpx as f32);
-                let n = noise(speed_seed, x / drawn.patch_px, y / drawn.patch_px);
-                (drawn.unevenness * (2.0 * n - 1.0)).exp()
+        // Where each start stands. Each draw has its own hash key, so adding a draw later changes none of the
+        // others; the first start on a side keeps the keys of the first rounds.
+        let inside = p.entry_start_inside.clamp(0.0, 1.0);
+        let corner = p.entry_start_corner.clamp(0.0, 1.0 - inside);
+        let starts: Vec<Start> = (0..STARTS_MAX as u64)
+            .map(|k| {
+                let u = unit(hash(seed, 0x1000 + k));
+                let place = if u < inside {
+                    Place::Inside { x: range(hash(seed, 0x1100 + k), 0.15, 0.85), y: range(hash(seed, 0x1200 + k), 0.15, 0.85) }
+                } else if u < inside + corner {
+                    let c = hash(seed, 0x1300 + k);
+                    Place::Corner { right: c & 1 == 1, bottom: c & 2 == 2 }
+                } else if k == 0 {
+                    Place::Side { side: SIDES[(hash(seed, 0xE0) % 4) as usize], centre: range(hash(seed, 0xE1), 0.15, 0.85) }
+                } else {
+                    Place::Side { side: SIDES[(hash(seed, 0xF00 + k) % 4) as usize], centre: range(hash(seed, 0xF20 + k), 0.15, 0.85) }
+                };
+                let point = match place {
+                    Place::Side { side: Side::Top, centre } => [centre * fw, 0.0],
+                    Place::Side { side: Side::Bottom, centre } => [centre * fw, fh],
+                    Place::Side { side: Side::Left, centre } => [0.0, centre * fh],
+                    Place::Side { side: Side::Right, centre } => [fw, centre * fh],
+                    Place::Corner { right, bottom } => [if right { fw } else { 0.0 }, if bottom { fh } else { 0.0 }],
+                    Place::Inside { x, y } => [x * fw, y * fh],
+                };
+                Start { place, point }
             })
             .collect();
 
-        // Shortest paths on coarse squares only: a 4K display has millions of grain squares, too many to solve
-        // over, so the grains read the coarse map between its centres. The later starting places open at a
-        // share of the time the first alone takes, so the first spread is solved once alone to measure that
-        // time; it is cheap at the coarse size.
-        let mut sources: Vec<(usize, f32)> = first.iter().map(|&s| (s, 0.0)).collect();
-        let mut raw = spread(w, h, &speed, &sources);
-        if drawn.starts > 1 {
-            let alone = raw.iter().cloned().fold(0.0f32, f32::max);
-            for k in 1..drawn.starts as u64 {
-                let s = SIDES[(hash(seed, 0xF00 + k) % 4) as usize];
-                let at = pick(0xF10 + k, p.entry_late_start_min, p.entry_late_start_max) * alone;
-                for i in line(s, range(hash(seed, 0xF20 + k), 0.15, 0.85), drawn.start_share, w, h) {
-                    sources.push((i, at));
-                }
-            }
-            raw = spread(w, h, &speed, &sources);
+        // The lobes: amplitudes falling as 1/k so that the broad ones lead, summing to 1.
+        let amps: Vec<f32> = (1..=4u64).map(|k| (0.25 + unit(hash(seed, 0x1400 + k))) / k as f32).collect();
+        let total: f32 = amps.iter().sum();
+        let mut lobes = [[0.0f32; 2]; 4];
+        for (k, l) in lobes.iter_mut().enumerate() {
+            let phase = unit(hash(seed, 0x1500 + k as u64)) * std::f32::consts::TAU;
+            let a = amps[k] / total;
+            *l = [a * phase.cos(), a * phase.sin()];
         }
-        let raw_max = raw.iter().cloned().fold(0.0f32, f32::max).max(f32::MIN_POSITIVE);
+
+        let (cols, rows, px, map) = if style == Style::Circuit { circuit(seed, p, &starts, width, height) } else { (0, 0, 0, Vec::new()) };
         Spread {
-            side,
-            drawn,
-            cols: w as u32,
-            rows: h as u32,
-            px: cpx,
-            map: raw.iter().map(|&t| (t / raw_max * 65535.0).round() as u16).collect(),
+            style,
+            starts,
+            width,
+            height,
+            lobes,
+            lump_seed: hash(seed, 0x1600) as u32,
+            cols,
+            rows,
+            px,
+            map,
             detail_px: p.entry_detail_px.max(1.0),
             detail_seconds: p.entry_detail_seconds.max(0.0),
             speckle_seconds: p.entry_speckle_seconds.max(0.0),
@@ -266,46 +307,206 @@ impl Spread {
         }
     }
 
-    /// Seconds of the coarse map's whole range at roughness `r`: what is left of the drawn time once the two
-    /// delays are added, so that the last grain is reached at about the drawn time.
-    pub fn span(&self, r: f32) -> f32 {
-        (self.drawn.seconds - r * (self.detail_seconds + self.speckle_seconds)).max(0.5 * self.drawn.seconds)
+    /// The organic way to the point (`x`, `y`), in device pixels of distance, before the pace's scale: the
+    /// shortest over the open starts of their opening plus the distance over the direction's speed, plus the
+    /// lumps, never under 0. Written step by step in the order a shader follows, so that both round alike.
+    pub fn organic_way(&self, pace: &Pace, x: f32, y: f32) -> f32 {
+        let mut best = f32::INFINITY;
+        for k in 0..pace.starts as usize {
+            let (dx, dy) = (x - self.starts[k].point[0], y - self.starts[k].point[1]);
+            let r = (dx * dx + dy * dy).sqrt();
+            let mut w = 0.0f32;
+            if r > 0.0 {
+                // cos(j theta + phase) from the powers of the direction as a complex number: no trigonometry, so
+                // that a page in JavaScript and a shader compute the same.
+                let (cx, cy) = (dx / r, dy / r);
+                let (mut zx, mut zy) = (cx, cy);
+                for l in &self.lobes {
+                    w += zx * l[0] - zy * l[1];
+                    let nx = zx * cx - zy * cy;
+                    zy = zx * cy + zy * cx;
+                    zx = nx;
+                }
+            }
+            best = best.min(pace.open[k] + r / (1.0 + pace.wobble * w));
+        }
+        (best + pace.lump * (noise32(self.lump_seed, x / pace.lump_px, y / pace.lump_px) - pace.lump_zero)).max(0.0)
     }
 
-    /// The arrival of the grain at column `gx`, row `gy`, for grains of `grain` device pixels and roughness `r`:
-    /// the coarse map read bilinearly at the grain's centre, plus the bumps and the grain's own delay. Written
-    /// step by step in the order a shader follows, so that both round alike.
-    pub fn arrival(&self, grain: u32, r: f32, gx: u32, gy: u32) -> f32 {
-        let half = grain as f32 / 2.0;
-        let (x, y) = ((gx * grain) as f32 + half, (gy * grain) as f32 + half);
-        let axis = |c: f32, count: u32| {
-            let u = (c / self.px as f32 - 0.5).clamp(0.0, (count - 1) as f32);
-            let i0 = u.floor() as u32;
-            (i0, (i0 + 1).min(count - 1), u - i0 as f32)
+    /// The arrival of the grain at column `gx`, row `gy`: its share of the spread's way (the organic way over its
+    /// longest, or the circuit's coarse map square by square), turned into a share of the spread's time by the
+    /// spread curve, plus the bumps (organic only) and the grain's own delay. Written step by step in the order a
+    /// shader follows, so that both round alike.
+    pub fn arrival(&self, pace: &Pace, gx: u32, gy: u32) -> f32 {
+        let half = pace.grain as f32 / 2.0;
+        let (x, y) = ((gx * pace.grain) as f32 + half, (gy * pace.grain) as f32 + half);
+        let c = match self.style {
+            Style::Organic => self.organic_way(pace, x, y) / pace.longest,
+            Style::Circuit => {
+                let (c, r) = (((x / self.px as f32) as u32).min(self.cols - 1), ((y / self.px as f32) as u32).min(self.rows - 1));
+                self.map[(r * self.cols + c) as usize] as f32 / 65535.0
+            }
         };
-        let ((c0, c1, fx), (r0, r1, fy)) = (axis(x, self.cols), axis(y, self.rows));
-        let m = |c: u32, r: u32| self.map[(r * self.cols + c) as usize] as f32 / 65535.0;
-        let top = m(c0, r0) + (m(c1, r0) - m(c0, r0)) * fx;
-        let bottom = m(c0, r1) + (m(c1, r1) - m(c0, r1)) * fx;
-        let c = top + (bottom - top) * fy;
-        let detail = noise32(self.detail_seed, x / self.detail_px, y / self.detail_px);
+        let c = curve::read(&pace.spread, c);
+        let detail = match self.style {
+            Style::Organic => noise32(self.detail_seed, x / self.detail_px, y / self.detail_px),
+            Style::Circuit => 0.0,
+        };
         let speckle = unit32(hash32(self.speckle_seed, gx, gy));
-        let t = c * self.span(r) + r * (detail * self.detail_seconds + speckle * self.speckle_seconds);
-        t.min(self.drawn.seconds)
+        let r = pace.roughness;
+        let span = (pace.seconds - r * (self.detail_seconds + self.speckle_seconds)).max(0.5 * pace.seconds);
+        let t = c * span + r * (detail * self.detail_seconds + speckle * self.speckle_seconds);
+        t.min(pace.seconds)
+    }
+}
+
+/// The circuit's coarse map: Dijkstra over squares of `entry_circuit_px`, along rows and columns, from the 3 x 3
+/// squares around each open start, each later start opening `entry_start_gap` of the first's time after the one
+/// before. Its starting places' count is part of its spread.
+fn circuit(seed: u64, p: &Params, starts: &[Start], width: u32, height: u32) -> (u32, u32, u32, Vec<u16>) {
+    let cpx = p.entry_circuit_px.max(1);
+    let (w, h) = (width.div_ceil(cpx).max(1) as usize, height.div_ceil(cpx).max(1) as usize);
+    let patch = p.entry_patch_px.max(1.0);
+    let speed_seed = hash(seed, 0xE2);
+    let speed: Vec<f32> = (0..w * h)
+        .map(|i| {
+            let (x, y) = (((i % w) as f32 + 0.5) * cpx as f32, ((i / w) as f32 + 0.5) * cpx as f32);
+            (p.entry_unevenness * (2.0 * noise(speed_seed, x / patch, y / patch) - 1.0)).exp()
+        })
+        .collect();
+    // The lanes: each row and each column cut into runs of a drawn length, some of them fast.
+    let lanes = |across: bool| -> Vec<f32> {
+        let (lines, len) = if across { (h, w) } else { (w, h) };
+        let mut fast = vec![1.0f32; w * h];
+        let (lo, hi) = (p.entry_circuit_run_min.min(p.entry_circuit_run_max), p.entry_circuit_run_max.max(p.entry_circuit_run_min));
+        let key = if across { 0xC1 } else { 0xC2 };
+        for line in 0..lines {
+            let (mut k, mut run) = (0usize, 0u64);
+            while k < len {
+                let hr = hash(hash(seed, key), (line as u64) << 32 | run);
+                let n = lo as usize + (hr % (hi - lo + 1) as u64) as usize;
+                let lane = unit(hash(hr, 1)) < p.entry_circuit_lanes;
+                for j in k..(k + n).min(len) {
+                    let i = if across { line * w + j } else { j * w + line };
+                    fast[i] = if lane { p.entry_circuit_lane_speed.max(1.0) } else { 1.0 };
+                }
+                k += n;
+                run += 1;
+            }
+        }
+        fast
+    };
+    let (along_rows, along_cols) = (lanes(true), lanes(false));
+    let step = |i: usize, n: usize| {
+        // A move along a row is fast only between two squares of one fast run of that row; the same down a column.
+        let lane = if i / w == n / w { &along_rows } else { &along_cols };
+        1.0 / ((speed[i] + speed[n]) / 2.0 * lane[i].min(lane[n]))
+    };
+    let count = (p.entry_starts as usize).clamp(1, STARTS_MAX);
+    let mut sources: Vec<(usize, f32)> = squares(starts[0].point, cpx, w, h).into_iter().map(|s| (s, 0.0)).collect();
+    let mut raw = shortest(w, h, &sources, step);
+    if count > 1 {
+        // The later starts open at shares of the time the first alone takes, so the first is solved alone once.
+        let alone = raw.iter().cloned().fold(0.0f32, f32::max);
+        let gap = p.entry_start_gap.clamp(0.0, 1.0);
+        for (k, st) in starts.iter().enumerate().take(count).skip(1) {
+            sources.extend(squares(st.point, cpx, w, h).into_iter().map(|s| (s, k as f32 * gap * alone)));
+        }
+        raw = shortest(w, h, &sources, step);
+    }
+    let raw_max = raw.iter().cloned().fold(0.0f32, f32::max).max(f32::MIN_POSITIVE);
+    (w as u32, h as u32, cpx, raw.iter().map(|&t| (t / raw_max * 65535.0).round() as u16).collect())
+}
+
+/// How one seed's spread is played at the settings: the grain size, the roughness, the spread's time and curve,
+/// and for the organic spread the open starts, their openings, the outline's wobble and lumps, and the longest
+/// way, by which every way is divided.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pace {
+    /// Device pixels, 1..=4.
+    pub grain: u32,
+    /// 0..=2.
+    pub roughness: f32,
+    pub seconds: f32,
+    /// The spread curve inverted: the share of the spread's time at each sixty-fourth of its way.
+    pub spread: Table,
+    /// Open starts, 1..=`STARTS_MAX`.
+    pub starts: u32,
+    /// Organic: when each start opens, in pixels of way.
+    pub open: [f32; STARTS_MAX],
+    /// Organic: 0.4 x the wobble, the most the speed departs from 1 with the direction.
+    pub wobble: f32,
+    /// Organic: the lumps' size in device pixels, and their height in pixels of way.
+    pub lump_px: f32,
+    pub lump: f32,
+    /// Organic: the lumps' value at the first start, taken off so that the way is 0 there.
+    pub lump_zero: f32,
+    /// Organic: the longest way on the display's border, where the way is longest since it grows along every
+    /// ray from a start; 1 for the circuit.
+    pub longest: f32,
+}
+
+/// The longest organic way over the display's border, sampled every 8 device pixels and at the far corner: the
+/// same points in a page.
+fn longest_way(s: &Spread, pace: &Pace) -> f32 {
+    let (w, h) = (s.width, s.height);
+    let mut m = s.organic_way(pace, w as f32, h as f32);
+    for x in (0..w).step_by(8) {
+        m = m.max(s.organic_way(pace, x as f32, 0.0)).max(s.organic_way(pace, x as f32, h as f32));
+    }
+    for y in (0..h).step_by(8) {
+        m = m.max(s.organic_way(pace, 0.0, y as f32)).max(s.organic_way(pace, w as f32, y as f32));
+    }
+    m.max(1.0)
+}
+
+impl Pace {
+    pub fn new(p: &Params, s: &Spread) -> Pace {
+        let wobble = p.entry_wobble.clamp(0.0, 1.0);
+        let lump_px = p.entry_lump_px.max(16.0);
+        let first = s.starts[0].point;
+        let mut pace = Pace {
+            grain: p.entry_grain_px.clamp(1, 4),
+            roughness: p.entry_roughness.clamp(0.0, 2.0),
+            seconds: p.entry_seconds.max(0.1),
+            spread: Curve::of(p, "entry_spread_curve").inverse_table(),
+            starts: p.entry_starts.clamp(1, STARTS_MAX as u32),
+            open: [0.0; STARTS_MAX],
+            wobble: 0.4 * wobble,
+            lump_px,
+            // A quarter of the lumps' size at most: their slope then stays under 0.25 x 1.5 x sqrt 2 = 0.53 of the
+            // distance's at a wobble of 1, whose own slope is at least 1 / 1.4 = 0.71, so the way grows along every ray.
+            lump: 0.25 * wobble * lump_px,
+            lump_zero: noise32(s.lump_seed, first[0] / lump_px, first[1] / lump_px),
+            longest: 1.0,
+        };
+        if s.style == Style::Organic {
+            if pace.starts > 1 {
+                let all = pace.starts;
+                pace.starts = 1;
+                let alone = longest_way(s, &pace);
+                let gap = p.entry_start_gap.clamp(0.0, 1.0);
+                for k in 1..all as usize {
+                    pace.open[k] = k as f32 * gap * alone;
+                }
+                pace.starts = all;
+            }
+            pace.longest = longest_way(s, &pace);
+        }
+        pace
     }
 }
 
 pub struct Entry {
     pub spread: Spread,
+    pub pace: Pace,
+    pub look: Look,
     /// Device pixels, already clamped to 1..=4.
     pub grain: u32,
     /// Grain squares across: width.div_ceil(grain).
     pub cols: u32,
     /// Grain squares down: height.div_ceil(grain).
     pub rows: u32,
-    /// Already clamped to 0..=2.
-    pub roughness: f32,
-    pub look: Look,
     /// Seconds, per grain square, row-major.
     arrival: Vec<f32>,
     end: f32,
@@ -313,34 +514,30 @@ pub struct Entry {
 
 impl Entry {
     pub fn new(seed: u64, p: &Params, width: u32, height: u32) -> Entry {
-        Entry::from_spread(Spread::new(seed, p, width, height), p, width, height)
+        Entry::from_spread(Spread::new(seed, p, width, height), p)
     }
 
-    /// The entry of an already solved spread, at the grain, roughness and look of `p`: what changes when a
-    /// person moves a setting, without solving the spread again.
-    pub fn from_spread(spread: Spread, p: &Params, width: u32, height: u32) -> Entry {
-        let grain = p.entry_grain_px.clamp(1, 4);
-        let roughness = p.entry_roughness.clamp(0.0, 2.0);
+    /// The entry of an already solved spread, at the settings of `p`: what changes when a person moves a setting,
+    /// without solving the spread again (for the circuit, its starting places' count is part of the spread).
+    pub fn from_spread(spread: Spread, p: &Params) -> Entry {
         let look = Look::new(p);
-        let (cols, rows) = (width.div_ceil(grain), height.div_ceil(grain));
+        let pace = Pace::new(p, &spread);
+        let grain = pace.grain;
+        let (cols, rows) = (spread.width.div_ceil(grain), spread.height.div_ceil(grain));
         let mut arrival = Vec::with_capacity(cols as usize * rows as usize);
         for gy in 0..rows {
             for gx in 0..cols {
-                arrival.push(spread.arrival(grain, roughness, gx, gy));
+                arrival.push(spread.arrival(&pace, gx, gy));
             }
         }
         // A millisecond more, so that rounding never leaves a grain short of black at the end.
-        let end = arrival.iter().cloned().fold(0.0f32, f32::max) + look.seconds + 1e-3;
-        Entry { spread, grain, cols, rows, roughness, look, arrival, end }
+        let end = arrival.iter().cloned().fold(0.0f32, f32::max) + look.darken + 1e-3;
+        Entry { spread, pace, look, grain, cols, rows, arrival, end }
     }
 
-    /// Seconds after the start at which each grain square is reached, row-major: what a window receives.
+    /// Seconds after the start at which the front reaches each grain square, row-major: what a window receives.
     pub fn arrivals(&self) -> &[f32] {
         &self.arrival
-    }
-
-    pub fn side(&self) -> Side {
-        self.spread.side
     }
 
     /// When every grain is black: the scene starts here.
@@ -348,12 +545,12 @@ impl Entry {
         self.end as f64
     }
 
-    /// Where grain square `i` stands at time `t`: Desktop before its arrival, Front on its curve, then Black.
+    /// Where grain square `i` stands at time `t`: Desktop before the front, Front while it darkens, then Black.
     pub fn state(&self, t: f64, i: usize) -> Grain {
         let since = t - self.arrival[i] as f64;
         if since < 0.0 {
             Grain::Desktop
-        } else if since < self.look.seconds as f64 {
+        } else if since < self.look.darken as f64 {
             Grain::Front
         } else {
             Grain::Black

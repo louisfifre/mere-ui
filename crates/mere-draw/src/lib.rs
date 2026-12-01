@@ -9,11 +9,15 @@ pub struct ImageId(pub u32);
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TimesId(pub u32);
 
+/// Values in a dissolve's curve: its opacity at shares 0, 1/64, ..., 1 of its time.
+pub const DISSOLVE_CURVE: usize = 65;
+
 /// The kit's third built-in shader (`docs/design.md`, R13): it covers the whole target square by square, each
-/// square of `square_px` device pixels turning from clear to an opaque grey along one curve that starts at its
-/// own time in the map. At share x of the curve gone its opacity is 1 - (1 - x^bend)^2, shown in `steps` steps
-/// spread by a 4 x 4 ordered dither; the grey is `passage_grey x 4 a (1 - a)` at opacity a. Drawn over what the
-/// target holds: `under x (1 - a) + grey x a`, or the live desktop under a transparent window.
+/// square of `square_px` device pixels turning from clear to an opaque grey along one curve from its own time in
+/// the map: clear before it, then over `seconds` the opacity `curve` gives, read at the share of `seconds` gone
+/// with a straight line between its two nearest values, then opaque. It is shown in `steps` steps spread by a
+/// 4 x 4 ordered dither; the grey is `passage_grey x 4 a (1 - a)` at opacity a. Drawn over what the target holds:
+/// `under x (1 - a) + grey x a`, or the live desktop under a transparent window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dissolve {
     pub times: TimesId,
@@ -24,10 +28,11 @@ pub struct Dissolve {
     pub now: f32,
     /// Steps between clear and opaque, 1 to 255: 2^bits - 1.
     pub steps: u32,
-    /// The curve's length in seconds, above 0.
+    /// Seconds from a square's time to opaque, above 0.
     pub seconds: f32,
-    /// How late the curve speeds up, at least 1.
-    pub bend: f32,
+    /// The opacity at each sixty-fourth of `seconds`, from 0 to 1 and never going down, so that a square never
+    /// lightens.
+    pub curve: [f32; DISSOLVE_CURVE],
     /// The grey at half opacity, 0 to 255.
     pub passage_grey: f32,
 }

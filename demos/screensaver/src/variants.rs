@@ -1,6 +1,7 @@
 //! Named looks of the scene and of the entry: each changes a few parameters of the reference to answer one question.
-//! A scene variant changes no parameter of the entry, and an entry variant changes only the entry's look, never
-//! when a grain is reached: the same seed gives the same arrival map under every variant.
+//! A scene variant changes no parameter of the entry. An entry variant sets every setting of the entry a person
+//! can move, so that it looks right without touching a slider, plus the spread's style; it never changes where
+//! the seed places the starts.
 
 use crate::params::Params;
 
@@ -42,28 +43,92 @@ pub const VARIANTS: [Variant; 6] = [
     },
 ];
 
-/// The entry's starting points for a person's own settings, on number keys in the preview: each sets the levels
-/// and the passage grey, and only them, so that the curve, the grain and the roughness stay the person's.
-pub const ENTRY_VARIANTS: [Variant; 4] = [
+// Each entry variant sets every setting a person can move (`ENTRY_SETTINGS`) and the spread's style, in that
+// order, then what its own spread needs.
+const ONE_BIT: &[(&str, f32)] = &[
+    ("entry_style", 0.0),
+    ("entry_bits", 1.0),
+    ("entry_grain_px", 2.0),
+    ("entry_seconds", 6.25),
+    ("entry_spread_curve_x1", 0.0),
+    ("entry_spread_curve_y1", 0.0),
+    ("entry_spread_curve_x2", 1.0),
+    ("entry_spread_curve_y2", 1.0),
+    ("entry_starts", 1.0),
+    ("entry_start_gap", 0.3),
+    ("entry_wobble", 0.5),
+    ("entry_roughness", 1.0),
+    ("entry_darken_seconds", 3.0),
+    ("entry_darken_curve_x1", 0.5),
+    ("entry_darken_curve_y1", 0.85),
+    ("entry_darken_curve_x2", 0.85),
+    ("entry_darken_curve_y2", 1.0),
+    ("entry_passage_grey", 0.0),
+];
+const BLOB: &[(&str, f32)] = &[
+    ("entry_style", 0.0),
+    ("entry_bits", 1.0),
+    ("entry_grain_px", 2.0),
+    ("entry_seconds", 4.5),
+    ("entry_spread_curve_x1", 0.3),
+    ("entry_spread_curve_y1", 0.0),
+    ("entry_spread_curve_x2", 0.7),
+    ("entry_spread_curve_y2", 0.7),
+    ("entry_starts", 1.0),
+    ("entry_start_gap", 0.3),
+    ("entry_wobble", 0.8),
+    ("entry_roughness", 0.1),
+    ("entry_darken_seconds", 0.15),
+    ("entry_darken_curve_x1", 0.55),
+    ("entry_darken_curve_y1", 0.05),
+    ("entry_darken_curve_x2", 0.9),
+    ("entry_darken_curve_y2", 0.55),
+    ("entry_passage_grey", 0.0),
+];
+const CIRCUIT: &[(&str, f32)] = &[
+    ("entry_style", 1.0),
+    ("entry_bits", 1.0),
+    ("entry_grain_px", 2.0),
+    ("entry_seconds", 4.25),
+    ("entry_spread_curve_x1", 0.25),
+    ("entry_spread_curve_y1", 0.05),
+    ("entry_spread_curve_x2", 0.65),
+    ("entry_spread_curve_y2", 0.5),
+    ("entry_starts", 1.0),
+    ("entry_start_gap", 0.3),
+    ("entry_wobble", 0.5),
+    ("entry_roughness", 0.2),
+    ("entry_darken_seconds", 0.125),
+    ("entry_darken_curve_x1", 0.5),
+    ("entry_darken_curve_y1", 0.85),
+    ("entry_darken_curve_x2", 0.85),
+    ("entry_darken_curve_y2", 1.0),
+    ("entry_passage_grey", 0.0),
+    ("entry_unevenness", 0.35),
+    ("entry_circuit_px", 8.0),
+    ("entry_circuit_run_min", 8.0),
+    ("entry_circuit_run_max", 48.0),
+    ("entry_circuit_lanes", 0.15),
+    ("entry_circuit_lane_speed", 12.0),
+];
+
+/// The entry's variants, each a starting point a person can then move: every setting of `ENTRY_SETTINGS` and
+/// the style are set, so that the look does not depend on the defaults.
+pub const ENTRY_VARIANTS: [Variant; 3] = [
     Variant {
         name: "one-bit",
-        question: "Each grain is the desktop or black, and only the density of black grains grows along the one curve: the base that works on any display.",
-        sets: &[("entry_bits", 1.0), ("entry_passage_grey", 0.0)],
+        question: "The second round's one-bit, as the maintainer approved it, now from one place: each grain is the desktop or black, the black grows as one wobbling shape with a crumbling edge, and each grain goes to black over 3 s, fast at first, then slower.",
+        sets: ONE_BIT,
     },
     Variant {
-        name: "few-bits",
-        question: "Three bits, seven steps of black between the desktop and black, spread by the dither: a finer texture that still reads as grains.",
-        sets: &[("entry_bits", 3.0), ("entry_passage_grey", 0.0)],
+        name: "blob",
+        question: "One blob from one place, black is black: a thin band of grain at the edge, a sharp line behind it, and solid black that only grows; slow to leave its place, then faster across the screen.",
+        sets: BLOB,
     },
     Variant {
-        name: "smooth",
-        question: "Eight bits, every opacity a byte holds: the same curve with no texture left.",
-        sets: &[("entry_bits", 8.0), ("entry_passage_grey", 0.0)],
-    },
-    Variant {
-        name: "smooth-grey",
-        question: "Smooth, passing through a grey of 48 at half opacity: matter on a light desktop, a little light on a dark one.",
-        sets: &[("entry_bits", 8.0), ("entry_passage_grey", 48.0)],
+        name: "circuit",
+        question: "The circuit spread from one place, in one bit: the black eats the screen in squares of 8 px along horizontal and vertical runs, shoots along a few fast lanes that branch and join, and draws its diagonals as staircases; each grain turns black at once.",
+        sets: CIRCUIT,
     },
 ];
 

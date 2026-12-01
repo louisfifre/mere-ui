@@ -1,14 +1,14 @@
 //! Writes one self-contained HTML file that plays the core in a browser: a tool to look at it, not a product.
-//! The entry is computed in the page by a WebGL2 shader from each seed's spread (`shared::ENTRY_JS`, checked
-//! against the core by this program's test), so every slider position shows exactly what the core gives; the
-//! scene's variants are replayed from the marks the core computed.
+//! The entry is computed in the page by a WebGL2 shader from each seed's spread, one per entry variant
+//! (`shared::ENTRY_JS`, checked against the core by this program's test), so every slider position shows exactly
+//! what the core gives; the scene's variants are replayed from the marks the core computed.
 
 mod shared;
 
 use mere_log::{Level, observe};
-use screensaver::variants::{ENTRY_VARIANTS, VARIANTS};
+use screensaver::variants::{ENTRY_VARIANTS, VARIANTS, Variant};
 use screensaver::{Params, Saver, Spread};
-use shared::{ENTRY_JS, FONT, base64, drawn_text, js_str, presets_js, scene_marks, settings_js, spread_js};
+use shared::{ENTRY_JS, FONT, base64, js_str, presets_js, scene_marks, settings_js, spread_js};
 use std::fmt::Write as _;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -76,13 +76,27 @@ fn run(a: &Args) -> Result<(), String> {
         p.set(n, *v)?;
     }
     let seeds: Vec<u64> = (0..a.seeds).map(|k| a.seed.wrapping_add(k as u64)).collect();
-    let seed_js: Vec<String> = seeds
-        .iter()
-        .map(|&seed| {
-            let s = Spread::new(seed, &p, a.width, a.height);
-            format!("{{seed:\"{seed}\",drawn:{},spread:{}}}", js_str(&drawn_text(&s)), spread_js(&s))
-        })
-        .collect();
+    // Each seed has two spreads: the organic one, from the first preset's params with the organic style (it holds
+    // every starting place the seed drew, whatever count the page then opens), and the circuit one, from the
+    // circuit preset's params, solved with one starting place. The person's `--set` goes over both.
+    let spread_params = |v: &Variant, style: f32, starts: Option<f32>| -> Result<Params, String> {
+        let mut vp = v.params();
+        for (n, x) in &a.sets {
+            vp.set(n, *x)?;
+        }
+        vp.set("entry_style", style)?;
+        if let Some(k) = starts {
+            vp.set("entry_starts", k)?;
+        }
+        Ok(vp)
+    };
+    let circuit_variant = ENTRY_VARIANTS.iter().find(|v| v.name == "circuit").ok_or("no circuit variant")?;
+    let (organic_p, circuit_p) = (spread_params(&ENTRY_VARIANTS[0], 0.0, None)?, spread_params(circuit_variant, 1.0, Some(1.0))?);
+    let mut seed_js = Vec::new();
+    for &seed in &seeds {
+        let (organic, circuit) = (Spread::new(seed, &organic_p, a.width, a.height), Spread::new(seed, &circuit_p, a.width, a.height));
+        seed_js.push(format!("{{seed:\"{seed}\",organic:{},circuit:{}}}", spread_js(&organic, None), spread_js(&circuit, None)));
+    }
     let prep_secs = prep.elapsed().as_secs_f64();
 
     // Each variant's own changes first, then the person's `--set` over them.
@@ -204,7 +218,7 @@ html,body { margin:0; height:100%; background:#0b0b0b; overflow:hidden; font-fam
 #stage.dark #task { background:rgba(12,12,14,.85); }
 #stage.dark #task i { background:rgba(200,202,206,.55); }
 canvas { left:0; top:0; }
-#ui { position:fixed; top:0; right:0; z-index:5; width:340px; background:#101010; color:#8a8a8a; font:11px "Plex",monospace; padding:6px 8px; }
+#ui { position:fixed; top:0; right:0; z-index:5; width:340px; max-height:100vh; overflow:auto; box-sizing:border-box; background:#101010; color:#8a8a8a; font:11px "Plex",monospace; padding:6px 8px; }
 #ui button { font:11px "Plex",monospace; color:#9a9a9a; background:#181818; border:1px solid #2a2a2a; padding:2px 6px; margin:0 2px 3px 0; cursor:pointer; }
 #ui button.on { color:#d0d0d0; border-color:#555; }
 #ui details { margin-top:4px; max-height:50vh; overflow:auto; }
@@ -213,6 +227,16 @@ canvas { left:0; top:0; }
 .row input { width:100%; margin:0; accent-color:#9a9a9a; }
 .row .v { color:#d0d0d0; }
 .head { color:#d0d0d0; margin-top:6px; }
+#prs { color:#d0d0d0; margin:2px 0 4px; }
+.set { margin:0 0 7px; }
+.set .sentence { color:#6a6a6a; font-size:10px; margin:1px 0 0; }
+.set .why { color:#c8a050; font-size:10px; margin:1px 0 0; }
+.set.off .row { opacity:.45; }
+.curve { display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin:2px 0; }
+.curve .lbl { width:100%; }
+.curve input[type=number] { width:46px; font:11px "Plex",monospace; color:#d0d0d0; background:#181818; border:1px solid #2a2a2a; }
+.curve select { font:11px "Plex",monospace; color:#d0d0d0; background:#181818; border:1px solid #2a2a2a; }
+.curve svg { background:#181818; border:1px solid #2a2a2a; }
 #note { color:#c8a050; margin:4px 0; }
 #vq, #pq { margin:2px 0 4px; }
 #lab { position:fixed; left:0; bottom:0; z-index:6; font:12px "Plex",monospace; color:#c8c8c8; background:rgba(10,10,10,.82); padding:4px 8px; pointer-events:none; white-space:pre; }
@@ -227,8 +251,9 @@ canvas { left:0; top:0; }
 </div>
 <div id="ui">
 <div><button id="bReplay">Replay (R)</button><button id="bPause">Pause (Space)</button><button id="bFit">Fit (F)</button> <span id="tm"></span></div>
-<div><button data-sp="0.5">0.5x ([)</button><button data-sp="1" class="on">1x (\)</button><button data-sp="2">2x (])</button></div>
+<div><button data-sp="0.25">0.25x (-)</button><button data-sp="0.5">0.5x ([)</button><button data-sp="1" class="on">1x (\)</button><button data-sp="2">2x (])</button></div>
 <div class="head">Entry</div>
+<div id="prs"></div>
 <div id="pb"></div><div id="pq"></div>
 <div id="sl"></div>
 <div><button id="bSeed">New seed (N)</button><button id="bDesk">Desktop: light (D)</button></div>
@@ -246,30 +271,26 @@ const CMD=__CMD__, PARAMS=__PARAMS__, SETTINGS=__SETTINGS__, PRESETS=__PRESETS__
 const VARS=__VARS__, SEEDS=__SEEDS__;
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 __ENTRY__
-for(const S of SEEDS)decodeSpread(S.spread);
+for(const S of SEEDS){ decodeSpread(S.organic); decodeSpread(S.circuit); }
 for(const v of VARS){
   v.marks=b64(v.marks); const sb=b64(v.starts); v.glyphs=Array.from(v.glyphs);
   v.starts=new Uint32Array(sb.length/4);
   for(let i=0;i<v.starts.length;i++)v.starts[i]=(sb[4*i]|sb[4*i+1]<<8|sb[4*i+2]<<16|sb[4*i+3]<<24)>>>0;
   v.nf=v.starts.length-1;
 }
-const LABELS={entry_bits:"Levels",entry_grain_px:"Grain",entry_curve_seconds:"Curve",entry_bend:"Bend",entry_passage_grey:"Passage grey",entry_roughness:"Roughness"};
-const SHORT={entry_bits:"bits",entry_grain_px:"grain",entry_curve_seconds:"curve",entry_bend:"bend",entry_passage_grey:"grey",entry_roughness:"roughness"};
-function shown(n,x){
-  if(n==="entry_bits") return x===1?"1 bit: desktop or black":x===8?"8 bits: smooth":x+" bits: "+((1<<x)-1)+" steps";
-  if(n==="entry_grain_px") return x+" px";
-  if(n==="entry_curve_seconds") return x.toFixed(2)+" s";
-  if(n==="entry_bend") return x.toFixed(1);
-  if(n==="entry_roughness") return x.toFixed(2);
-  return String(x);
-}
-const set={}; for(const s of SETTINGS)set[s.name]=s.def;
-let sIdx=0, cur=0, pIdx=-1;
+// The settings in play: every parameter by name (the page-only ones too, as the lumps' size), then the first preset's.
+const set={}; for(const q of PARAMS)set[q[0]]=+q[1];
+const fieldsOf=s=>s.kind==="curve"?["x1","y1","x2","y2"].map(k=>s.name+"_"+k):[s.name];
+for(const s of SETTINGS){ if(s.kind==="number")set[s.name]=s.def; else fieldsOf(s).forEach((f,i)=>set[f]=s.def[i]); }
+Object.assign(set,PRESETS[0].sets);
+// act: the preset the page started from, the one named at the top.
+let sIdx=0, cur=0, act=0;
 const stage=document.getElementById("stage"), cv=document.getElementById("cv"), sc=document.getElementById("sc"), sctx=sc.getContext("2d");
 let R=null, glError="";
 try{ R=EntryGL(cv); if(!R) glError="This page needs WebGL2, which this browser does not give: the entry cannot be shown."; }
 catch(e){ glError="The entry's shader did not build: "+e.message; }
-const spreadNow=()=>SEEDS[sIdx].spread;
+// The circuit's spread when the style is the circuit, else the organic one.
+const spreadNow=()=>set.entry_style>=0.5?SEEDS[sIdx].circuit:SEEDS[sIdx].organic;
 const endT=()=>entryEnd(spreadNow(),set);
 let fit=false, scale=1;
 // The stage is placed on whole device pixels, so that one canvas pixel is one device pixel when it is not fitted.
@@ -303,7 +324,7 @@ function draw(pos){
   const e=endT();
   if(pos<e){
     if(inScene!==false){ sctx.clearRect(0,0,WIDTH,HEIGHT); inScene=false; }
-    if(R){ R.setSpread(spreadNow()); R.draw(pos,set,{origin:[0,0],width:WIDTH,height:HEIGHT,scale:1,avg:false,raw:false}); }
+    if(R){ R.setSpread(spreadNow()); R.draw(pos,set,{origin:[0,0],width:WIDTH,height:HEIGHT,scale:1,raw:false}); }
   } else { inScene=true; drawScene(Math.floor((pos-e)*FPS)); }
 }
 let speed=1, paused=false, pos=0, last=null, hold=0;
@@ -334,35 +355,80 @@ function setVariant(i){
   document.querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",+b.dataset.v===i));
   document.getElementById("vq").textContent=VARS[i].name+": "+VARS[i].question;
 }
-// The preset whose every setting matches the sliders, or -1.
-function matching(){ return PRESETS.findIndex(p=>Object.keys(p.sets).every(k=>set[k]===p.sets[k])); }
-function setPreset(i){ Object.assign(set,PRESETS[i].sets); syncSliders(); replay(); }
+const same=(a,b)=>Math.abs(a-b)<1e-6;
+// True when every entry setting equals the active preset's value.
+const onPreset=()=>SETTINGS.every(s=>fieldsOf(s).every(f=>same(set[f],PRESETS[act].sets[f])));
+// A preset sets every setting; its spread is the seed's organic or circuit one by its style.
+function setPreset(i){ Object.assign(set,PRESETS[i].sets); act=i; refresh(); replay(); }
+const NOTES={entry_starts:"The circuit's spread is solved with one starting place when the page is built.",entry_start_gap:"With one starting place, the gap changes nothing.",entry_wobble:"The circuit ignores the wobble."};
+const NAMED=[["linear",[0,0,1,1]],["ease",[0.25,0.1,0.25,1]],["ease-in",[0.42,0,1,1]],["ease-out",[0,0,0.58,1]],["ease-in-out",[0.42,0,0.58,1]]];
+const unitText=(n,x)=>n.endsWith("_seconds")?x+" s":n==="entry_grain_px"?x+" px":String(x);
+const valueText=s=>s.kind==="curve"?fieldsOf(s).map(f=>set[f]).join(" "):unitText(s.name,set[s.name]);
 function showSettings(){
-  pIdx=matching();
-  document.querySelectorAll("[data-p]").forEach(b=>b.classList.toggle("on",+b.dataset.p===pIdx));
-  document.getElementById("pq").textContent=pIdx>=0?PRESETS[pIdx].name+": "+PRESETS[pIdx].question:"Own settings.";
-  const S=SEEDS[sIdx], line=SETTINGS.map(s=>SHORT[s.name]+" "+set[s.name]+(s.name==="entry_grain_px"?" px":s.name==="entry_curve_seconds"?" s":"")).join(" · ");
-  document.getElementById("lab").textContent=line+"\n"+(pIdx>=0?"preset "+PRESETS[pIdx].name:"own settings")+" · seed "+S.seed+" · "+S.drawn+" · desktop "+(stage.classList.contains("dark")?"dark":"light");
-  const sets=SETTINGS.map(s=>"--set "+s.name+"="+set[s.name]).join(" ");
+  const on=onPreset(), P=PRESETS[act], text=on?"Preset: "+P.name:"Your own settings (started from "+P.name+")";
+  document.getElementById("prs").textContent=text;
+  document.querySelectorAll("[data-p]").forEach(b=>b.classList.toggle("on",on&&+b.dataset.p===act));
+  document.getElementById("pq").textContent=on?P.name+": "+P.question:"";
+  const circuit=set.entry_style>=0.5, S=SEEDS[sIdx], sp=spreadNow(), n=circuit?1:Math.min(4,Math.max(1,Math.round(set.entry_starts)));
+  const drawn=(circuit?"circuit":"organic")+" spread from "+sp.places.slice(0,n).join(", then ");
+  document.getElementById("lab").textContent=text+"\n"+SETTINGS.map(s=>s.label+" "+valueText(s)).join(" · ")+"\nseed "+S.seed+" · "+drawn+" · desktop "+(stage.classList.contains("dark")?"dark":"light");
+  const sets=SETTINGS.flatMap(s=>fieldsOf(s)).map(f=>"--set "+f+"="+set[f]).join(" ");
+  const shownNames=new Set(SETTINGS.flatMap(s=>fieldsOf(s)));
   document.getElementById("info").textContent="display = "+WIDTH+" x "+HEIGHT+" device pixels\nseeds = "+SEEDS.map(s=>s.seed).join(", ")+"\n\nsettings: "+sets+"\n\n"+
-    PARAMS.filter(p=>!(p[0] in set)).map(p=>p[0]+" = "+p[1]).join("\n")+"\n\n"+CMD;
-  try{ history.replaceState(null,"","#"+SETTINGS.map(s=>s.name+"="+set[s.name]).join("&")+"&s="+sIdx+(stage.classList.contains("dark")?"&d=dark":"")); }catch(e){}
+    PARAMS.filter(q=>!shownNames.has(q[0])).map(q=>q[0]+" = "+q[1]).join("\n")+"\n\n"+CMD;
+  try{ history.replaceState(null,"","#p="+act+"&"+SETTINGS.flatMap(s=>fieldsOf(s)).map(f=>f+"="+set[f]).join("&")+"&s="+sIdx+(stage.classList.contains("dark")?"&d=dark":"")); }catch(e){}
 }
-function syncSliders(){
-  for(const s of SETTINGS){ document.getElementById("in_"+s.name).value=set[s.name]; document.getElementById("v_"+s.name).textContent=shown(s.name,set[s.name]); }
-  showSettings();
-}
+// Every control shows the settings again, then the text that names them.
+function refresh(){ for(const s of SETTINGS)CTL[s.name](); showSettings(); }
 function setSeed(k){ sIdx=k; replay(); showSettings(); }
 const nextSeed=()=>setSeed((sIdx+1)%SEEDS.length);
+const CTL={}, SVGNS="http://www.w3.org/2000/svg";
 for(const s of SETTINGS){
-  const row=document.createElement("label"); row.className="row";
-  row.innerHTML='<span></span><input type="range"><span class="v"></span>';
-  row.children[0].textContent=LABELS[s.name]||s.name; row.children[2].id="v_"+s.name;
-  const inp=row.children[1]; inp.id="in_"+s.name; inp.min=s.min; inp.max=s.max; inp.step=s.step; inp.value=s.def;
-  // A slider never keeps the keyboard, so that the page's keys always reach the page.
-  inp.oninput=()=>{ set[s.name]=+inp.value; row.children[2].textContent=shown(s.name,set[s.name]); showSettings(); };
-  inp.onchange=()=>inp.blur();
-  document.getElementById("sl").appendChild(row);
+  const box=document.createElement("div"); box.className="set";
+  const why=document.createElement("div"); why.className="why";
+  const sentence=document.createElement("div"); sentence.className="sentence"; sentence.textContent=s.sentence;
+  let update;
+  if(s.kind==="number"){
+    const row=document.createElement("label"); row.className="row";
+    row.innerHTML='<span></span><input type="range"><span class="v"></span>';
+    row.children[0].textContent=s.label;
+    const inp=row.children[1]; inp.min=s.min; inp.max=s.max; inp.step=s.step;
+    // A control never keeps the keyboard, so that the page's keys always reach the page.
+    inp.oninput=()=>{ set[s.name]=+inp.value; refresh(); };
+    inp.onchange=()=>inp.blur();
+    update=()=>{
+      if(+inp.value!==set[s.name])inp.value=set[s.name];
+      row.children[2].textContent=unitText(s.name,set[s.name]);
+      const off=set.entry_style>=0.5&&s.name in NOTES;
+      inp.disabled=off; box.classList.toggle("off",off); why.textContent=off?NOTES[s.name]:"";
+    };
+    box.append(row,why,sentence);
+  } else {
+    const wrap=document.createElement("div"); wrap.className="curve";
+    const lbl=document.createElement("span"); lbl.className="lbl"; lbl.textContent=s.label; wrap.appendChild(lbl);
+    const fl=fieldsOf(s), ins=fl.map(f=>{
+      const inp=document.createElement("input"); inp.type="number"; inp.min=0; inp.max=1; inp.step=0.05; inp.title=f;
+      inp.oninput=()=>{ const v=+inp.value; if(inp.value===""||isNaN(v))return; set[f]=Math.min(1,Math.max(0,v)); refresh(); };
+      inp.onchange=()=>inp.blur(); wrap.appendChild(inp); return inp;
+    });
+    const sel=document.createElement("select");
+    for(const n of [...NAMED.map(c=>c[0]),"own"]){ const o=document.createElement("option"); o.value=o.textContent=n; sel.appendChild(o); }
+    sel.onchange=()=>{ const c=NAMED.find(c=>c[0]===sel.value); if(c)fl.forEach((f,i)=>set[f]=c[1][i]); refresh(); sel.blur(); };
+    wrap.appendChild(sel);
+    const svg=document.createElementNS(SVGNS,"svg"); svg.setAttribute("width",64); svg.setAttribute("height",64); svg.setAttribute("viewBox","0 0 64 64");
+    const diag=document.createElementNS(SVGNS,"line"); for(const [k,v] of [["x1",0],["y1",64],["x2",64],["y2",0],["stroke","#333"]])diag.setAttribute(k,v);
+    const line=document.createElementNS(SVGNS,"polyline"); line.setAttribute("fill","none"); line.setAttribute("stroke","#d0d0d0");
+    svg.append(diag,line); wrap.appendChild(svg);
+    update=()=>{
+      fl.forEach((f,i)=>{ if(+ins[i].value!==set[f]||ins[i].value==="")ins[i].value=set[f]; });
+      const c=NAMED.find(c=>c[1].every((x,i)=>same(x,set[fl[i]])));
+      sel.value=c?c[0]:"own";
+      const t=curveTable(set[fl[0]],set[fl[1]],set[fl[2]],set[fl[3]]);
+      line.setAttribute("points",Array.from(t.subarray(0,65),(v,i)=>i+","+(64-64*v).toFixed(2)).join(" "));
+    };
+    box.append(wrap,sentence);
+  }
+  CTL[s.name]=update; document.getElementById("sl").appendChild(box);
 }
 PRESETS.forEach((p,i)=>{
   const b=document.createElement("button"); b.dataset.p=i; b.textContent=p.name+" ("+(i+1)+")";
@@ -380,6 +446,8 @@ document.getElementById("bFit").onclick=setFit;
 document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>setSpeed(+b.dataset.sp));
 addEventListener("keydown",e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
+  // Typing a number or choosing a curve is not a page key.
+  if(e.target&&(e.target.tagName==="SELECT"||(e.target.tagName==="INPUT"&&e.target.type==="number")))return;
   // Digits and letters by e.code, so that any keyboard layout works.
   const dm=/^(?:Digit|Numpad)([1-9])$/.exec(e.code);
   if(dm){
@@ -394,19 +462,21 @@ addEventListener("keydown",e=>{
   else if(e.code==="KeyH"){
     for(const id of ["ui","lab"]){const u=document.getElementById(id);u.style.display=u.style.display==="none"?"":"none";}
   }
-  else if(e.key==="[")setSpeed(0.5); else if(e.key==="\\")setSpeed(1); else if(e.key==="]")setSpeed(2);
+  else if(e.key==="-")setSpeed(0.25); else if(e.key==="[")setSpeed(0.5); else if(e.key==="\\")setSpeed(1); else if(e.key==="]")setSpeed(2);
 });
-// The address keeps the settings: #entry_bits=3&entry_grain_px=1&... sets those sliders, #s=K the seed index,
+// The address keeps the settings: #p=K the preset the page started from, #entry_bits=3&entry_grain_px=1&... sets
+// those settings (a curve's four numbers as entry_darken_curve_x1 ... _y2), #s=K the seed index,
 // #d=dark the dark stand-in desktop, #v=NAME the scene variant, #t=SECONDS starts the play there.
 const H=location.hash;
-for(const s of SETTINGS){ const m=new RegExp("[#&]"+s.name+"=([\\d.]+)").exec(H); if(m)set[s.name]=Math.min(s.max,Math.max(s.min,+m[1])); }
+const hp=/[#&]p=(\d+)/.exec(H); if(hp){ act=Math.min(+hp[1],PRESETS.length-1); Object.assign(set,PRESETS[act].sets); }
+for(const s of SETTINGS)for(const f of fieldsOf(s)){ const m=new RegExp("[#&]"+f+"=([\\d.]+)").exec(H); if(m)set[f]=s.kind==="curve"?Math.min(1,Math.max(0,+m[1])):Math.min(s.max,Math.max(s.min,+m[1])); }
 const hs=/[#&]s=(\d+)/.exec(H); if(hs)sIdx=Math.min(+hs[1],SEEDS.length-1);
 const hv=/[#&]v=([a-z0-9-]+)/.exec(H);
 setVariant(Math.max(0,VARS.findIndex(v=>hv&&v.name===hv[1])));
 pos=0;
 layout();
 if(/[#&]d=dark/.test(H))setDesk(true);
-syncSliders();
+refresh();
 const at=/[#&]t=([\d.]+)/.exec(H); if(at)pos=Math.min(+at[1],total());
 let started=false;
 function start(){ if(started)return; started=true; requestAnimationFrame(tick); }
@@ -424,35 +494,57 @@ mod tests {
     /// The check page's display: small, so that the expected shades stay a few hundred kilobytes.
     const CHECK: (u32, u32) = (200, 120);
 
-    /// The settings checked, as (bits, grain, curve seconds, bend, passage grey, roughness): every main and
-    /// secondary setting moves at least once, with a grain that does not divide the display.
-    const CASES: [(f32, f32, f32, f32, f32, f32); 4] = [
-        (1.0, 2.0, 4.5, 2.5, 0.0, 0.5),
-        (3.0, 1.0, 3.0, 1.5, 0.0, 1.0),
-        (8.0, 3.0, 6.0, 4.0, 48.0, 2.0),
-        (8.0, 4.0, 2.0, 5.0, 64.0, 0.0),
+    /// The cases checked: an entry variant, then settings moved over it, so that every setting moves at least
+    /// once, both styles included, with a grain that does not divide the display.
+    const CASES: [(&str, &[(&str, f32)]); 5] = [
+        ("one-bit", &[]),
+        ("blob", &[]),
+        ("circuit", &[("entry_roughness", 1.0)]),
+        (
+            "one-bit",
+            &[
+                ("entry_bits", 3.0),
+                ("entry_grain_px", 3.0),
+                ("entry_roughness", 2.0),
+                ("entry_passage_grey", 48.0),
+                ("entry_spread_curve_x1", 1.0),
+                ("entry_spread_curve_y1", 0.0),
+                ("entry_spread_curve_x2", 0.0),
+                ("entry_spread_curve_y2", 1.0),
+            ],
+        ),
+        (
+            "blob",
+            &[
+                ("entry_bits", 8.0),
+                ("entry_grain_px", 1.0),
+                ("entry_darken_seconds", 5.0),
+                ("entry_darken_curve_x1", 0.0),
+                ("entry_darken_curve_y1", 1.0),
+                ("entry_darken_curve_x2", 0.0),
+                ("entry_darken_curve_y2", 1.0),
+                ("entry_starts", 4.0),
+                ("entry_wobble", 1.0),
+                ("entry_start_gap", 0.2),
+                ("entry_seconds", 1.0),
+                ("entry_roughness", 0.0),
+            ],
+        ),
     ];
-    const TIMES: [f32; 4] = [0.0, 2.0, 4.5, 7.5];
+    const TIMES: [f32; 4] = [0.0, 1.0, 2.5, 5.0];
 
     /// A page that draws every case at every time with the page's own shader, reads its pixels back and
     /// compares them with the core's shades, then writes what it found into the page.
     fn check_page(seed: u64) -> String {
         let (w, h) = CHECK;
-        let spread = Spread::new(seed, &Params::default(), w, h);
         let mut cases = Vec::new();
-        for &(bits, grain, curve, bend, grey, rough) in &CASES {
-            let mut p = Params::default();
-            for (n, v) in [
-                ("entry_bits", bits),
-                ("entry_grain_px", grain),
-                ("entry_curve_seconds", curve),
-                ("entry_bend", bend),
-                ("entry_passage_grey", grey),
-                ("entry_roughness", rough),
-            ] {
+        for &(name, sets) in &CASES {
+            let mut p = screensaver::variants::entry_variant(name).unwrap().params();
+            for &(n, v) in sets {
                 p.set(n, v).unwrap();
             }
-            let e = Entry::from_spread(spread.clone(), &p, w, h);
+            let spread = Spread::new(seed, &p, w, h);
+            let e = Entry::from_spread(spread.clone(), &p);
             let mut want = Vec::new();
             let mut out: Vec<Shade> = Vec::new();
             for &t in &TIMES {
@@ -464,27 +556,25 @@ mod tests {
                     }
                 }
             }
-            cases.push(format!(
-                "{{s:{{entry_bits:{bits},entry_grain_px:{grain},entry_curve_seconds:{curve},entry_bend:{bend},entry_passage_grey:{grey},entry_roughness:{rough}}},want:\"{}\"}}",
-                base64(&want)
-            ));
+            let settings: Vec<String> = p.entries().iter().map(|(n, v)| format!("{n}:{v}")).collect();
+            cases.push(format!("{{S:decodeSpread({}),s:{{{}}},want:\"{}\"}}", spread_js(&spread, None), settings.join(","), base64(&want)));
         }
         let times: Vec<String> = TIMES.iter().map(|t| t.to_string()).collect();
         format!(
             r#"<!doctype html><html><body><canvas id="c" width="{w}" height="{h}"></canvas><pre id="out">not run</pre><script>
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 {ENTRY_JS}
-const S=decodeSpread({}), CASES=[{}], TIMES=[{}];
+const CASES=[{}], TIMES=[{}];
 const out=document.getElementById("out");
 try{{
   const c=document.getElementById("c"), R=EntryGL(c);
   if(!R) throw new Error("no WebGL2");
-  R.setSpread(S);
   const px=new Uint8Array({w}*{h}*4); let n=0, bad=0, worst=0, first="";
   for(const C of CASES){{
+    R.setSpread(C.S);
     const want=b64(C.want);
     TIMES.forEach((t,k)=>{{
-      R.draw(t,C.s,{{origin:[0,0],width:{w},height:{h},scale:1,avg:false,raw:true}});
+      R.draw(t,C.s,{{origin:[0,0],width:{w},height:{h},scale:1,raw:true}});
       R.gl.readPixels(0,0,{w},{h},R.gl.RGBA,R.gl.UNSIGNED_BYTE,px);
       for(let y=0;y<{h};y++)for(let x=0;x<{w};x++){{
         const g=4*(({h}-1-y)*{w}+x), e=2*((k*{h}+y)*{w}+x);
@@ -496,7 +586,6 @@ try{{
   out.textContent="RESULT "+JSON.stringify({{n,bad,worst,first}});
 }}catch(e){{ out.textContent="ERROR "+e.message; }}
 </script></body></html>"#,
-            spread_js(&spread),
             cases.join(","),
             times.join(",")
         )
