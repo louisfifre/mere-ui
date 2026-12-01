@@ -89,7 +89,7 @@ fn run(a: &Args) -> Result<(), String> {
         let (mut drawn, mut spreads) = (Vec::new(), Vec::new());
         for v in &ENTRY_VARIANTS {
             let s = Spread::new(seed, &preset_params(v)?, a.width, a.height);
-            drawn.push(js_str(&drawn_text(&s)));
+            drawn.push(js_str(&drawn_text(&s, 1)));
             spreads.push(spread_js(&s, None));
         }
         seed_js.push(format!("{{seed:\"{seed}\",drawn:[{}],spreads:[{}]}}", drawn.join(","), spreads.join(",")));
@@ -462,7 +462,7 @@ mod tests {
                 p.set(n, v).unwrap();
             }
             let spread = Spread::new(seed, &p, w, h);
-            let e = Entry::from_spread(spread.clone(), &p, w, h);
+            let e = Entry::from_spread(spread.clone(), &p);
             let mut want = Vec::new();
             let mut out: Vec<Shade> = Vec::new();
             for &t in &TIMES {

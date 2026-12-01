@@ -11,13 +11,14 @@ const H: u32 = 240;
 type Setting = (&'static str, f32);
 
 /// An entry variant, then settings moved over it: every preset, and the ends of the sliders.
-const CASES: [(&str, &[Setting]); 6] = [
+const CASES: [(&str, &[Setting]); 7] = [
     ("one-bit", &[]),
-    ("wave", &[]),
+    ("blob", &[]),
     ("circuit", &[]),
     ("one-bit", &[("entry_bits", 3.0), ("entry_grain_px", 1.0)]),
-    ("wave", &[("entry_bits", 8.0), ("entry_passage_grey", 40.0), ("entry_grain_px", 4.0), ("entry_reach_seconds", 5.0), ("entry_veil", 0.6)]),
-    ("one-bit", &[("entry_bits", 2.0), ("entry_roughness", 2.0), ("entry_bend_min", 4.0), ("entry_bend_max", 4.0), ("entry_ramp_seconds_min", 0.2), ("entry_spread_power", 0.3)]),
+    ("blob", &[("entry_bits", 8.0), ("entry_passage_grey", 40.0), ("entry_grain_px", 4.0), ("entry_darken_seconds", 5.0), ("entry_starts", 4.0), ("entry_wobble", 1.0)]),
+    ("one-bit", &[("entry_bits", 2.0), ("entry_roughness", 2.0), ("entry_darken_seconds", 0.05), ("entry_darken_curve_x1", 1.0), ("entry_darken_curve_y1", 0.0), ("entry_darken_curve_x2", 0.0), ("entry_darken_curve_y2", 1.0)]),
+    ("blob", &[("entry_bits", 4.0), ("entry_darken_curve_x1", 0.0), ("entry_darken_curve_y1", 1.0), ("entry_darken_curve_x2", 0.0), ("entry_darken_curve_y2", 1.0), ("entry_darken_seconds", 2.0)]),
 ];
 
 fn params((name, settings): (&str, &[Setting])) -> Params {

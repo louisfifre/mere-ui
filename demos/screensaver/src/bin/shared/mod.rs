@@ -3,7 +3,7 @@
 //! Each program uses a part of it, so unused items are not a fault here.
 #![allow(dead_code)]
 
-use screensaver::params::ENTRY_SETTINGS;
+use screensaver::params::{ENTRY_SETTINGS, Kind};
 use screensaver::variants::ENTRY_VARIANTS;
 use screensaver::{Frame, Params, Place, Saver, Spread, Style};
 use std::fmt::Write as _;
@@ -41,10 +41,12 @@ pub fn js_str(s: &str) -> String {
 }
 
 /// One seed's spread as a JS object literal: what a page needs to compute every grain of the entry for any
-/// setting that moves without a new spread. `map` is the coarse map, base64 of little-endian u16, whole or only
-/// the part `part` holds (first column, first row, columns, rows), for a page that shows one crop of the screen;
-/// `oc` and `or` are where that part starts. `su`, `ru` and `bu` are the seed's draws of the spread's time, the
-/// ramp and the bend; `starts` is the count of starting places, shown in the page's corner.
+/// setting but the style. `w` and `h` are the display's size; `starts` the `STARTS_MAX` starting points the seed
+/// drew, in device pixels, and `places` their words; `lobes` the outline's four lobes (a cos phase, a sin
+/// phase); `lseed`, `dseed` and `sseed` the hash seeds of the lumps, the bumps and the grains' own delays. For the
+/// circuit, `map` is the coarse map, base64 of little-endian u16, whole or only the part `part` holds (first
+/// column, first row, columns, rows), for a page that shows one crop of the screen; `oc` and `or` are where that
+/// part starts. The organic spread has no map: a page computes its way.
 pub fn spread_js(s: &Spread, part: Option<(u32, u32, u32, u32)>) -> String {
     let (oc, or, mc, mr) = part.unwrap_or((0, 0, s.cols, s.rows));
     assert!(oc + mc <= s.cols && or + mr <= s.rows, "the part leaves the coarse map");
@@ -54,13 +56,16 @@ pub fn spread_js(s: &Spread, part: Option<(u32, u32, u32, u32)>) -> String {
             map.extend(s.map[(r * s.cols + c) as usize].to_le_bytes());
         }
     }
+    let pairs = |v: Vec<[f32; 2]>| v.iter().map(|[a, b]| format!("[{a:?},{b:?}]")).collect::<Vec<_>>().join(",");
     format!(
-        "{{style:{},starts:{},su:{},ru:{},bu:{},cols:{},rows:{},px:{},oc:{oc},or:{or},mc:{mc},mr:{mr},dpx:{},ds:{},ss:{},dseed:{},sseed:{},map:\"{}\"}}",
+        "{{style:{},w:{},h:{},starts:[{}],places:[{}],lobes:[{}],lseed:{},cols:{},rows:{},px:{},oc:{oc},or:{or},mc:{mc},mr:{mr},dpx:{:?},ds:{:?},ss:{:?},dseed:{},sseed:{},map:\"{}\"}}",
         (s.style == Style::Circuit) as u32,
-        s.drawn.starts,
-        s.seconds_draw,
-        s.ramp_draw,
-        s.bend_draw,
+        s.width,
+        s.height,
+        pairs(s.starts.iter().map(|st| st.point).collect()),
+        s.starts.iter().map(|st| js_str(&place_text(st.place))).collect::<Vec<_>>().join(","),
+        pairs(s.lobes.to_vec()),
+        s.lump_seed,
         s.cols,
         s.rows,
         s.px,
@@ -83,14 +88,23 @@ pub fn map_part(s: &Spread, x: u32, y: u32, w: u32, h: u32) -> (u32, u32, u32, u
     (c0, r0, c1 - c0, r1 - r0)
 }
 
-/// The settings a page shows as sliders, as a JS array: name, range, step, and the value of `p` as default.
+/// The settings a page shows, as a JS array in the order of `ENTRY_SETTINGS`: name, label, kind (`number` with
+/// its range and step, or `curve`), the sentence shown beside the control, and the value of `p` as default (for a
+/// curve, its four numbers x1, y1, x2, y2).
 pub fn settings_js(p: &Params) -> String {
     let values = p.entries();
+    let value = |f: &str| values.iter().find(|(n, _)| *n == f).map(|(_, v)| *v).expect("a setting is a parameter");
     let rows: Vec<String> = ENTRY_SETTINGS
         .iter()
         .map(|s| {
-            let def = values.iter().find(|(n, _)| *n == s.name).map(|(_, v)| *v).expect("a setting is a parameter");
-            format!("{{name:{},min:{},max:{},step:{},def:{def}}}", js_str(s.name), s.min, s.max, s.step)
+            let head = format!("name:{},label:{},sentence:{}", js_str(s.name), js_str(s.label), js_str(s.sentence));
+            match s.kind {
+                Kind::Number { min, max, step } => format!("{{{head},kind:\"number\",min:{min},max:{max},step:{step},def:{}}}", value(s.name)),
+                Kind::Curve => {
+                    let def: Vec<String> = s.fields().iter().map(|f| value(f).to_string()).collect();
+                    format!("{{{head},kind:\"curve\",def:[{}]}}", def.join(","))
+                }
+            }
         })
         .collect();
     format!("[{}]", rows.join(","))
@@ -233,17 +247,18 @@ function EntryGL(canvas){
 }"#;
 
 /// Where a seed's entry starts, in one short English line for a page's corner.
-pub fn drawn_text(s: &Spread) -> String {
-    let words: Vec<String> = s
-        .starts
-        .iter()
-        .map(|st| match st.place {
-            Place::Side { side, .. } => format!("{} side", format!("{side:?}").to_lowercase()),
-            Place::Corner { right, bottom } => format!("{}-{} corner", if bottom { "bottom" } else { "top" }, if right { "right" } else { "left" }),
-            Place::Inside { x, y } => format!("inside at {:.0} %, {:.0} %", x * 100.0, y * 100.0),
-        })
-        .collect();
+pub fn drawn_text(s: &Spread, starts: u32) -> String {
+    let words: Vec<String> = s.starts.iter().take(starts as usize).map(|st| place_text(st.place)).collect();
     format!("{} spread from {}", if s.style == Style::Circuit { "circuit" } else { "organic" }, words.join(", then "))
+}
+
+/// A starting place in a few words.
+pub fn place_text(place: Place) -> String {
+    match place {
+        Place::Side { side, centre } => format!("the {} side at {:.0} %", format!("{side:?}").to_lowercase(), centre * 100.0),
+        Place::Corner { right, bottom } => format!("the {}-{} corner", if bottom { "bottom" } else { "top" }, if right { "right" } else { "left" }),
+        Place::Inside { x, y } => format!("inside at {:.0} %, {:.0} %", x * 100.0, y * 100.0),
+    }
 }
 
 /// How many frames lie between two scene times at `fps`.

@@ -43,7 +43,7 @@ float4 ps_image(VsOut i) : SV_Target { return image.Sample(pick, i.uv); }
 // Premultiplied, as the blend state expects.
 float4 ps_flat(VsOut i) : SV_Target { return float4(tint.rgb * tint.a, tint.a); }
 // The dissolve: a triangle that covers the target, made from the vertex index alone.
-cbuffer Dissolve : register(b1) { float now; float seconds; float bend; float passage_grey; float steps; uint square; float reach; float veil; };
+cbuffer Dissolve : register(b1) { float now; float seconds; float passage_grey; float steps; uint square; float3 pad; float4 curve[17]; };
 Texture2D<float> times : register(t1);
 float4 vs_full(uint id : SV_VertexID) : SV_Position {
     float2 uv = float2((id << 1) & 2, id & 2);
@@ -57,11 +57,14 @@ float4 ps_dissolve(float4 pos : SV_Position) : SV_Target {
     uint2 g = min(uint2(pos.xy) / square, uint2(w - 1, h - 1));
     float since = now - times.Load(int3(g, 0));
     float a = 0;
-    if (since < 0) {
-        if (reach > 0 && -since < reach) { float u = 1 + since / reach; a = veil * u * u; }
-    } else {
+    if (since >= 0) {
         float x = since / seconds;
-        if (x >= 1) { a = 1; } else { a = 1 - (1 - veil) * pow(1 - x, bend); }
+        if (x >= 1) { a = 1; } else {
+            float v = saturate(x) * 64;
+            uint i = min((uint)floor(v), 63u), j = i + 1;
+            float c0 = curve[i >> 2][i & 3], c1 = curve[j >> 2][j & 3];
+            a = c0 + (c1 - c0) * (v - i);
+        }
     }
     float d = (BAYER[(g.y & 3) * 4 + (g.x & 3)] + 0.5) / 16;
     a = min(floor(saturate(a) * steps + d) / steps, 1);
@@ -82,12 +85,12 @@ struct FrameConstants {
 struct DissolveConstants {
     now: f32,
     seconds: f32,
-    bend: f32,
     passage_grey: f32,
     steps: f32,
     square: u32,
-    reach: f32,
-    veil: f32,
+    pad: [f32; 3],
+    // 17 registers of four: HLSL starts each element of a constant array on its own register.
+    curve: [f32; 68],
 }
 
 enum Target {
@@ -784,15 +787,16 @@ impl Renderer {
             c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             c.VSSetShader(&self.vs_full, None);
             c.PSSetShader(&self.ps_dissolve, None);
+            let mut curve = [1.0f32; 68];
+            curve[..d.curve.len()].copy_from_slice(&d.curve);
             let constants = DissolveConstants {
                 now: d.now,
                 seconds: d.seconds,
-                bend: d.bend,
                 passage_grey: d.passage_grey,
                 steps: d.steps as f32,
                 square: d.square_px.max(1),
-                reach: d.reach,
-                veil: d.veil,
+                pad: [0.0; 3],
+                curve,
             };
             c.UpdateSubresource(&self.dissolve_constants, 0, None, &constants as *const _ as *const _, 0, 0);
             c.PSSetConstantBuffers(1, Some(&[Some(self.dissolve_constants.clone())]));

@@ -14,6 +14,7 @@
 //! window, which shades on the GPU instead: either from the arrival map uploaded once, or from the coarse map
 //! alone (65 KB in 16 bits) with the arrival computed in the shader, as the preview's page does.
 
+pub mod curve;
 pub mod entry;
 pub mod frame;
 pub mod params;
@@ -21,7 +22,8 @@ pub mod rand;
 pub mod scene;
 pub mod variants;
 
-pub use entry::{Drawn, Entry, Grain, Look, Pace, Place, Shade, Side, Spread, Start, Style};
+pub use curve::Curve;
+pub use entry::{Entry, Grain, Look, Pace, Place, STARTS_MAX, Shade, Side, Spread, Start, Style};
 pub use frame::{Cell, EMPTY, Frame};
 pub use params::Params;
 

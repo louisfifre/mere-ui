@@ -156,10 +156,8 @@ impl App for SaverApp {
                 square_px: entry.grain,
                 now: t as f32,
                 steps: look.steps() as u32,
-                seconds: look.ramp,
-                bend: look.bend,
-                reach: look.reach,
-                veil: look.veil,
+                seconds: look.darken,
+                curve: look.curve,
                 passage_grey: look.passage_grey,
             });
         } else {
