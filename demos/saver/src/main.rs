@@ -3,6 +3,7 @@
 use mere_log::{Level, observe};
 use saver::{Clock, Desktop, SaverApp};
 use screensaver::Params;
+use screensaver::variants::entry_variant;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -20,7 +21,9 @@ struct Args {
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
-    let mut a = Args { seed: None, params: Params::default(), seconds: None, shot: None, at: 0.0, width: 1920, height: 1080, desktop: Desktop::Light };
+    // The look the maintainer kept; `--set` changes it from there.
+    let look = entry_variant("one-bit-tight").expect("the kept look is in the table").params();
+    let mut a = Args { seed: None, params: look, seconds: None, shot: None, at: 0.0, width: 1920, height: 1080, desktop: Desktop::Light };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let mut value = || it.next().cloned().ok_or_else(|| format!("{flag} needs a value"));

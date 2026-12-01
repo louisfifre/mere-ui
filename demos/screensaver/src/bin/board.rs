@@ -1,5 +1,5 @@
 //! Writes the board: one small self-contained HTML page for a phone, where each variant of the scene plays in a
-//! loop in its own box (the entry has its own board, `entry-board`). Like the preview it replays data the core computed and holds no copy
+//! loop in its own box. It replays data the core computed and holds no copy
 //! of its logic. All its text is French, kept in `TEXT_FR`.
 
 mod shared;
