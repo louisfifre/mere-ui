@@ -1,0 +1,17 @@
+[package]
+name = "saver"
+description = "The maintainer's screensaver as a window of the kit: the core's entry over the live desktop, drawn on the GPU, then its scene; closed at the first input."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+screensaver = { path = "../screensaver" }
+mere-app.workspace = true
+mere-draw.workspace = true
+mere-log.workspace = true
+mere-math.workspace = true
+mere-png.workspace = true
+mere-win32.workspace = true
+

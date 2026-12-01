@@ -92,6 +92,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "saver"
+version = "0.20.0"
+dependencies = [
+ "mere-app",
+ "mere-draw",
+ "mere-log",
+ "mere-math",
+ "mere-png",
+ "mere-win32",
+ "screensaver",
+]
+
+[[package]]
 name = "screensaver"
 version = "0.20.0"
 dependencies = [

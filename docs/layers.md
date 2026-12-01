@@ -52,3 +52,12 @@ Each is a proposal, with its reason, for the maintainer to give a spec or to ref
 3. **`ImageId` lives in drawing and serves 3D.** A textured mesh borrows drawing's image handle, which is why `mere-mesh` depends on `mere-draw`. Proposal: keep it while images are uploaded the same way for both; move it to a shared place if 2D and 3D come to upload images differently.
 4. **The component library's tests need the backend.** `mere-ui` takes `mere-win32` as a test dependency to read pixels, so its behaviour tests cannot run where the `windows` crate does not build. Proposal: split its tests into those that read the draw list (no backend) and those that read pixels.
 5. **`mere-mesh` holds the camera.** The name says meshes, the crate is the whole 3D layer. Proposal: `mere-3d`, or keep `mere-mesh` and let a camera layer come apart when a second camera does.
+
+## What the saver window added (2026-12-01)
+
+Built on the branch `feat/saver-window`, for the program `demos/saver`; not yet seen on a live desktop.
+
+- `mere-draw`: the dissolve (`Dissolve`, `TimesId`), plain data.
+- `mere-app`: `Gfx::upload_times` and `Gfx::draw_dissolve`, so a backend draws the dissolve; the reopening of R13 in `docs/design.md` says why it is a built-in shader.
+- `mere-win32`: the dissolve shader, `Renderer::for_composition` (per-pixel transparency through DirectComposition) and the saver window `run_saver` (over every display, topmost, pointer hidden, closed at the first raw input). The window kind is a function of the backend, as `run` and `run_with` are: the contract did not change for it, and the hidden pointer needed no `Cursor` of its own, since the saver window hides it always.
+- Not done: idle detection and what must keep the saver from starting (calls, video); a glyph atlas (one text command per lit cell holds the frame time while the scene keeps few cells lit: 2.6 ms a frame at 4K with about 60 lit cells, 91 ms for all 14,400, on this machine's card).
