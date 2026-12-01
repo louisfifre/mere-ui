@@ -32,7 +32,6 @@ Each picture is a card: one component in its variants, the same as the Design Sy
 | `crates/mere-draw` | 2D drawing as plain data: draw lists and their commands, the image handle. |
 | `crates/mere-mesh` | 3D: meshes, their materials, the orbit camera. |
 | `crates/mere-app` | The contract between an application and a backend: the `App` and `Gfx` traits, events, the own frame's contracts, the clipboard, the launcher of child processes. No system code. |
-| `crates/mere-base` | Re-exports of the five crates above, kept for one tag while applications move to them. |
 | `crates/mere-layout` | Pure layout: a reduced flexbox and grid, absolute boxes, overflow, measured leaves, a debug dump. |
 | `crates/mere-ui` | The component library: the immediate-mode components and the tokens above. Depends on `mere-math`, `mere-log`, `mere-draw`, `mere-app` and `mere-layout` only. |
 | `crates/mere-win32` | The Windows backend: a Win32 window with its own frame, Direct3D 11 for meshes, Direct2D and DirectWrite for the interface, offscreen pictures, the system's theme and motion settings, the input method, a launcher for child processes. |

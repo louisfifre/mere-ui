@@ -12,17 +12,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "mere-base"
-version = "0.18.0"
-dependencies = [
- "mere-app",
- "mere-draw",
- "mere-log",
- "mere-math",
- "mere-mesh",
-]
-
-[[package]]
 name = "mere-draw"
 version = "0.18.0"
 dependencies = [
