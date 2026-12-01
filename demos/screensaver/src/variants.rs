@@ -26,7 +26,7 @@ pub const VARIANTS: [Variant; 6] = [
     Variant {
         name: "few-long",
         question: "Eight long, slow, curving trails instead of eighteen short ones: calmer, or more present?",
-        sets: &[("flow_count", 8.0), ("trail_seconds", 3.2), ("trail_samples", 40.0), ("flow_speed", 0.9), ("wiggle_amp", 1.6)],
+        sets: &[("flow_count", 8.0), ("trail_seconds", 3.0), ("trail_samples", 40.0), ("flow_speed", 0.9), ("wiggle_amp", 1.6)],
     },
     Variant {
         name: "shoals",
