@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "entry-viewer"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-app",
  "mere-draw",
@@ -20,7 +20,7 @@ dependencies = [
 
 [[package]]
 name = "mere-app"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-draw",
  "mere-math",
@@ -29,14 +29,14 @@ dependencies = [
 
 [[package]]
 name = "mere-draw"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-math",
 ]
 
 [[package]]
 name = "mere-layout"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-log",
  "mere-math",
@@ -44,15 +44,15 @@ dependencies = [
 
 [[package]]
 name = "mere-log"
-version = "0.21.0"
+version = "0.22.0"
 
 [[package]]
 name = "mere-math"
-version = "0.21.0"
+version = "0.22.0"
 
 [[package]]
 name = "mere-mesh"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-draw",
  "mere-math",
@@ -60,11 +60,11 @@ dependencies = [
 
 [[package]]
 name = "mere-png"
-version = "0.21.0"
+version = "0.22.0"
 
 [[package]]
 name = "mere-ui"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-app",
  "mere-draw",
@@ -77,7 +77,7 @@ dependencies = [
 
 [[package]]
 name = "mere-win32"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-app",
  "mere-draw",
@@ -109,7 +109,7 @@ dependencies = [
 
 [[package]]
 name = "saver"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-app",
  "mere-draw",
@@ -122,7 +122,7 @@ dependencies = [
 
 [[package]]
 name = "screensaver"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-log",
  "mere-math",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "shell-boxes"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-app",
  "mere-draw",
@@ -160,7 +160,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "widgets"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "mere-app",
  "mere-draw",
