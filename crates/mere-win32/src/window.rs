@@ -1,4 +1,4 @@
-//! The window: a Win32 class and window, its messages turned into `mere_base::Event`s, and the loop that
+//! The window: a Win32 class and window, its messages turned into `mere_app::Event`s, and the loop that
 //! draws frames only when something asks for one.
 
 use std::collections::VecDeque;
@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::Instant;
 
-use mere_base::{App, Button, Cursor, Edge, Event, Hit, Ime, Key, Mods, Rect, Vec2, WindowRequest, observe};
+use mere_app::{App, Button, Cursor, Edge, Event, Hit, Ime, Key, Mods, WindowRequest};
+use mere_log::observe;
+use mere_math::{Rect, Vec2};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
 use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, InvalidateRect, MONITORINFO, ScreenToClient, ValidateRect};

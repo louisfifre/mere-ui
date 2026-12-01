@@ -9,7 +9,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use mere_base::{Button, Clipboard, Cmd, Color, DrawList, Event, Key, Mods, Rect, Vec2};
+use mere_app::{Button, Clipboard, Event, Key, Mods};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Insets, Position, Style};
 use mere_ui::{FieldLook, FieldOpts, FieldResp, Id, MemoryClipboard, NumberSpec, Theme, Ui};
 

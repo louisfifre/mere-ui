@@ -12,7 +12,7 @@
 //! row has no frame and no fill.
 
 use mere_layout::{Align, Dim, Edges, Position, Style, Track, Tracks};
-use mere_base::Vec2;
+use mere_math::Vec2;
 
 use crate::help::{HELP_MARK_W, HelpResp, HelpText, help_anchor, help_label};
 use crate::id::Id;

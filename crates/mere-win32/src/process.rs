@@ -1,4 +1,4 @@
-//! `mere_base::Launcher` for Windows. Processes with the standard library only: the flags and `taskkill.exe` do what
+//! `mere_app::Launcher` for Windows. Processes with the standard library only: the flags and `taskkill.exe` do what
 //! a binding to the job-object API would, with no new system feature to link. The folder dialog is the shell's own
 //! (`IFileOpenDialog` with `FOS_PICKFOLDERS`), the one every Windows program shows.
 
@@ -7,7 +7,7 @@ use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use mere_base::Launcher;
+use mere_app::Launcher;
 use windows::Win32::Foundation::{ERROR_CANCELLED, RPC_E_CHANGED_MODE};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize};
 use windows::Win32::UI::Shell::{FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, SIGDN_FILESYSPATH};

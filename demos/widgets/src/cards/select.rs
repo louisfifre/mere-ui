@@ -3,7 +3,8 @@
 
 use std::cell::Cell as Memo;
 
-use mere_base::{Button, Event, Rect, Vec2};
+use mere_app::{Button, Event};
+use mere_math::{Rect, Vec2};
 use mere_layout::{Dim, Style};
 use mere_ui::tokens::GAP_TIGHT;
 use mere_ui::{Id, LIST_PAD, LIST_ROW, SelectOpts, Theme, Ui};

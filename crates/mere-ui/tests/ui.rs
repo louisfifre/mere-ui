@@ -4,9 +4,12 @@
 use mere_ui::tokens::*;
 use std::sync::Mutex;
 
-use mere_base::{Button, Cmd, Color, DrawList, Event, Vec2, Weight, log};
+use mere_app::{Button, Event};
+use mere_draw::{Cmd, DrawList, Weight};
+use mere_math::{Color, Vec2};
+use mere_log as log;
 use mere_layout::{Align, Dim, Display, Edges, Style, Track, Tracks};
-use mere_base::Rect;
+use mere_math::Rect;
 use mere_ui::{ActionLook, ActionOpts, Resp, TOGGLE_W, TOGGLE_H, TextLook, Theme, ToggleOpts, Tone, Ui};
 
 const SIZE: Vec2 = Vec2::new(600.0, 300.0);

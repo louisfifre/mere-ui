@@ -5,7 +5,9 @@
 //! The field sits at (20, 20), 214 wide, as in `field.rs`: content box x 29, y 25; the glyph box (15.6 tall)
 //! starts at y 26.2; a cell is 7.2 wide; the underline row is the content top + 15 = 40.
 
-use mere_base::{Button, Cmd, Color, DrawList, Event, Ime, Key, Mods, Rect, Vec2};
+use mere_app::{Button, Event, Ime, Key, Mods};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Insets, Position, Style};
 use mere_ui::{FieldOpts, FieldResp, NumberSpec, Theme, Ui};
 

@@ -5,7 +5,7 @@
 //! two beside it), so that the two sit on one grid whatever a page mixes.
 
 use mere_layout::{Align, Edges, Margin, Side, Style};
-use mere_base::Vec2;
+use mere_math::Vec2;
 
 use crate::fold::{body_style, container_style, head_style};
 use crate::id::Id;

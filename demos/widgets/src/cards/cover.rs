@@ -1,7 +1,8 @@
 //! The Cover card: the repository's 960 x 288 cover (components/Cover/preview.html). It is a picture, not a
 //! component, so it has no states and the card is the picture alone plus the card padding.
 
-use mere_base::{Cmd, Rect, Weight};
+use mere_draw::{Cmd, Weight};
+use mere_math::Rect;
 use mere_layout::{Dim, Position, Style};
 use mere_ui::{TextLook, Theme, Tone, Ui};
 

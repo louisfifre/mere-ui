@@ -1,7 +1,9 @@
 //! The parts of a window drawn by the application: the grips along its edges, the caption area of its bar
 //! and the icon buttons of its tool strip and window buttons (launcher lines 75-129).
 
-use mere_base::{Cmd, Cursor, Edge, Hit, Rect, Vec2};
+use mere_app::{Cursor, Edge, Hit};
+use mere_draw::Cmd;
+use mere_math::{Rect, Vec2};
 use mere_layout::{Align, Dim, Justify, Margin, Position, Side, Style};
 
 use crate::icon::{Icon, icon_shape};
@@ -102,7 +104,7 @@ pub struct IconOpts {
     pub joined: bool,
     /// A 4 x 4 square on the action's top right corner, 4 px in (the launcher's `.marker`, line 129), in this
     /// colour: where a run of the preview stands while it is not on screen.
-    pub marker: Option<mere_base::Color>,
+    pub marker: Option<mere_math::Color>,
 }
 
 impl Ui {

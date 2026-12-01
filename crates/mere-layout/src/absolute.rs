@@ -3,7 +3,7 @@
 //! which is its border box here since there are no borders. They are placed after the parent's own layout,
 //! never take part in measuring, and never move their in-flow siblings.
 
-use mere_base::Rect;
+use mere_math::Rect;
 
 use crate::style::{Display, Position};
 use crate::tree::{NodeId, Req, Tree};
@@ -25,7 +25,7 @@ impl Tree {
         }
         let pad = self.nodes[id.0].style.pad;
         if self.nodes[id.0].style.position == Position::Static && self.nodes[id.0].parent.is_some() {
-            mere_base::observe!(
+            mere_log::observe!(
                 Warn,
                 "{}: absolute box in a static parent, placed against that parent anyway",
                 self.nodes[id.0].name

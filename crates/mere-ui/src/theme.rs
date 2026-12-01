@@ -1,6 +1,6 @@
 //! The two themes: each role of the design system points to a colour of the palette (`tokens::palette`).
 
-use mere_base::Color;
+use mere_math::Color;
 
 use crate::tokens::palette::*;
 use crate::tokens::{FADE_DISABLED, FADE_TINT};

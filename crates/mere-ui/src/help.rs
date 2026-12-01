@@ -21,7 +21,10 @@
 
 use std::sync::OnceLock;
 
-use mere_base::{Cmd, Cursor, Rect, Vec2, Weight, observe};
+use mere_app::Cursor;
+use mere_draw::{Cmd, Weight};
+use mere_log::observe;
+use mere_math::{Rect, Vec2};
 use mere_layout::{Align, Dim, Edges, Insets, Margin, Position, Style};
 
 use crate::icon::Icon;

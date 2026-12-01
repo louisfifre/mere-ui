@@ -2,7 +2,7 @@
 //! Everything is border-box. A node is laid out by `Tree::layout`, which either measures it (nothing is
 //! stored) or places it (its children's rects are written, recursively).
 
-use mere_base::{Rect, Vec2};
+use mere_math::{Rect, Vec2};
 
 use crate::style::{Align, Display, Justify, Overflow, Position, Side};
 use crate::tree::{NodeId, Out, Req, Tree};

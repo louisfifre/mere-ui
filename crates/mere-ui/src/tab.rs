@@ -2,9 +2,10 @@
 //! The app decides which tab is pressed (the page's strip lights one tab in each of two groups); a click is
 //! reported in `Resp.clicked` and the app changes its selection, which the next frame shows.
 
-use mere_base::{Color, Cursor};
+use mere_app::Cursor;
+use mere_math::Color;
 use mere_layout::{Align, Dim, Display, Edges, Margin, NodeId, Position, Side, Style, Track, Tracks};
-use mere_base::Vec2;
+use mere_math::Vec2;
 
 use crate::id::Id;
 use crate::text::{TextLook, Tone};

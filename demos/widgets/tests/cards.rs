@@ -1,7 +1,7 @@
 //! Every card of the Design System drawn offscreen in both themes (`target/tmp/card_<name>_<theme>.png`).
 //! The list is `widgets::cards::CARDS`; a new card adds nothing here.
 
-use mere_base::Gfx;
+use mere_app::Gfx;
 use mere_ui::Theme;
 use mere_win32::Renderer;
 use widgets::cards::CARDS;

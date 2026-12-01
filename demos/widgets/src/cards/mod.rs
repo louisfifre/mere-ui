@@ -23,7 +23,9 @@
 //! builds the cell again. The builder is told its state so that it can focus a field (`State::Focus`) or
 //! disable itself; the pointer is the harness's business.
 
-use mere_base::{Button, DrawList, Event, Vec2};
+use mere_app::{Button, Event};
+use mere_draw::DrawList;
+use mere_math::Vec2;
 use mere_layout::{Dim, Insets, Position, Style};
 use mere_ui::tokens::{SPACE_48, SPACE_64, SPACE_96};
 use mere_ui::{Id, Theme, Ui};

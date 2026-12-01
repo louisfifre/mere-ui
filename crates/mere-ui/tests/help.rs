@@ -1,6 +1,8 @@
 //! The help of a row: the mark after the label, the panel over the row, its cross, and where the panel goes.
 
-use mere_base::{Button, Cmd, Color, DrawList, Event, Rect, Vec2};
+use mere_app::{Button, Event};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Align, Dim, Edges, Position, Style};
 use mere_ui::tokens::{CONTROL, FRAME, INSET};
 use mere_ui::{HELP_MARK_W, HelpResp, HelpText, Id, TextLook, Theme, Tone, Ui, help_anchor, help_label};

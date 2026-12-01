@@ -7,7 +7,8 @@
 //! The name is cut with an ellipsis when the room runs out and the version stays whole. A line with a `detail` has a
 //! second line under the name (a description) and the height of two; a `note` is a last line over the whole width.
 
-use mere_base::{Color, Cursor, Vec2};
+use mere_app::Cursor;
+use mere_math::{Color, Vec2};
 use mere_layout::{Align, Dim, Display, Edges, Justify, Style, Track, Tracks};
 
 use crate::chrome::{IconLook, IconOpts};

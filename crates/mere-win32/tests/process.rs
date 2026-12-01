@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use mere_base::Launcher;
+use mere_app::Launcher;
 use mere_win32::SystemLauncher;
 
 fn listed(pid: u32) -> bool {

@@ -1,7 +1,8 @@
 //! The TrendRow card: the default row, a name too long for its column, and a thicker stroke
 //! (components/TrendRow/preview.html). The trend row has no states.
 
-use mere_base::{Cmd, Vec2};
+use mere_draw::Cmd;
+use mere_math::Vec2;
 use mere_layout::{Dim, Style};
 use mere_ui::{Theme, Ui};
 

@@ -3,7 +3,8 @@
 //! Shows one card of the Design System (default: button), drawn once with its forced states: the window and
 //! `--shot` draw the same list. With --shot, draws one frame offscreen, writes the PNG and exits.
 
-use mere_base::{App, Event, Gfx, log};
+use mere_app::{App, Event, Gfx};
+use mere_log as log;
 use mere_ui::Theme;
 use widgets::cards::{CARDS, Card};
 use widgets::text;
@@ -68,7 +69,7 @@ fn main() {
                 eprintln!("widgets: {path}: {e}");
                 std::process::exit(1);
             }
-            mere_base::observe!(Info, "wrote {path}");
+            mere_log::observe!(Info, "wrote {path}");
         }
         None => {
             if let Err(e) = mere_win32::run(text::WINDOW_TITLE, &mut app) {

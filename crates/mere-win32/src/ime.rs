@@ -5,7 +5,8 @@
 //! text; the candidate window is the system's list of conversions, which the input method draws and we only
 //! place. TSF (the newer text services) is not used: IMM32 still serves every desktop input method.
 
-use mere_base::{Ime, observe};
+use mere_app::Ime;
+use mere_log::observe;
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::UI::Input::Ime::{
     CANDIDATEFORM, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, CPS_CANCEL, GCS_COMPSTR, GCS_CURSORPOS, GCS_RESULTSTR, HIMC, IACE_DEFAULT,

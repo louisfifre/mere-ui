@@ -2,7 +2,9 @@
 //! the plotted trend row (preview.html lines 310-317, 328-335, 341-348). No GPU: each check reads the draw
 //! list or the last frame's rects.
 
-use mere_base::{Button, Cmd, Color, DrawList, Event, Rect, Vec2};
+use mere_app::{Button, Event};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Insets, Position, Style};
 use mere_ui::{ActionLook, ListRow, PLOT_H, PartOpts, Resp, RowOpts, Theme, Ui};
 

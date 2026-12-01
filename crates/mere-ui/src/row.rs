@@ -20,9 +20,10 @@
 //! immediate-selection row) or runs the action. A row takes the focus as a field does (a press, Tab); inside an open
 //! menu, Up and Down move the focus between its rows.
 
-use mere_base::{Color, Cursor};
+use mere_app::Cursor;
+use mere_math::Color;
 use mere_layout::{Align, Dim, Display, Edges, Style, Track, Tracks};
-use mere_base::Vec2;
+use mere_math::Vec2;
 
 use crate::scroll::THUMB_W;
 use crate::selector::{MARK_SIZE, MarkOpts, Selector};

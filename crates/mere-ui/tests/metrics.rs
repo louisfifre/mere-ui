@@ -1,6 +1,7 @@
 //! Checks the ascent constant against a picture: "HHHH" at 100 px, its ink bottom is the baseline.
 
-use mere_base::{Gfx, Vec2};
+use mere_app::Gfx;
+use mere_math::Vec2;
 use mere_layout::{Dim, Insets, Position, Style};
 use mere_ui::{ASCENT_EM, TextLook, Theme, Tone, Ui};
 use mere_win32::Renderer;
@@ -12,7 +13,7 @@ fn plex_mono_ascent_matches_the_constant() {
     ui.begin_frame(Vec2::new(600.0, 200.0));
     let style = Style { position: Position::Absolute, inset: Insets { left: Dim::Px(0.0), top: Dim::Px(0.0), ..Insets::default() }, ..Style::default() };
     ui.node("probe", style, |ui| {
-        ui.text("HHHH", TextLook { size: 100.0, line: 150.0, weight: mere_base::Weight::Regular, tone: Tone::Text, tracking: 0.0 });
+        ui.text("HHHH", TextLook { size: 100.0, line: 150.0, weight: mere_draw::Weight::Regular, tone: Tone::Text, tracking: 0.0 });
     });
     let list = ui.end_frame().clone();
     let mut r = Renderer::offscreen(600, 200, 1.0).expect("offscreen renderer");

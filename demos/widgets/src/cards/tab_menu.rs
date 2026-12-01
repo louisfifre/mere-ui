@@ -1,7 +1,7 @@
 //! The TabMenu card: a strip tab with a chevron that opens a list, at rest, hovered and open; the list's first
 //! row is disabled (components/TabMenu/preview.html).
 
-use mere_base::Event;
+use mere_app::Event;
 use mere_layout::{Dim, Style};
 use mere_ui::tokens::GAP_TIGHT;
 use mere_ui::{LIST_PAD, LIST_ROW, TabMenuRow, Theme, Ui, strip_style};

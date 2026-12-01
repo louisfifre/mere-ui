@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use mere_base::{Rect, Vec2};
+use mere_math::{Rect, Vec2};
 
 use crate::style::{Avail, Display, Measured, Style};
 

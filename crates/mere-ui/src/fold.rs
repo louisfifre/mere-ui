@@ -1,7 +1,9 @@
 //! `.fold`: a titled section that opens and closes (preview.html lines 113-121).
 
 use mere_layout::{Align, Dim, Edges, Margin, Side, Style};
-use mere_base::{Cursor, Vec2, Weight};
+use mere_app::Cursor;
+use mere_draw::Weight;
+use mere_math::Vec2;
 
 use crate::rule::Rule;
 use crate::text::TextLook;
