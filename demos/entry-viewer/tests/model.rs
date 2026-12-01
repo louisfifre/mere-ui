@@ -1,0 +1,117 @@
+use entry_viewer::model::Model;
+use screensaver::params::{ENTRY_SETTINGS, Kind};
+use screensaver::variants::ENTRY_VARIANTS;
+use screensaver::{Entry, Params};
+
+const SCREEN: (u32, u32) = (320, 180);
+
+fn same(m: &mut Model, what: &str) {
+    let fresh = Entry::new(m.seed, &m.params, m.screen.0, m.screen.1);
+    let e = m.entry();
+    assert_eq!(e.arrivals(), fresh.arrivals(), "{what}: arrivals");
+    assert!(e.spread == fresh.spread && e.pace == fresh.pace && e.look == fresh.look, "{what}: spread, pace or look");
+}
+
+#[test]
+fn entry_after_one_move_equals_a_fresh_entry() {
+    for seed in [3u64, 90210] {
+        for (pi, v) in ENTRY_VARIANTS.iter().enumerate() {
+            for s in ENTRY_SETTINGS.iter() {
+                let moves: Vec<Vec<(String, f64)>> = match s.kind {
+                    Kind::Number { min, max, .. } => {
+                        vec![vec![(s.name.to_string(), min as f64)], vec![(s.name.to_string(), max as f64)]]
+                    }
+                    Kind::Curve => vec![s.fields().into_iter().zip([0.42, 0.0, 0.58, 1.0]).collect()],
+                };
+                for mv in moves {
+                    let mut m = Model::new(seed, pi, SCREEN);
+                    m.entry();
+                    for (n, x) in &mv {
+                        m.set(n, *x).unwrap();
+                    }
+                    same(&mut m, &format!("{} / {} / seed {seed} / {mv:?}", v.name, s.name));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn circuit_with_several_starts_follows_the_gap() {
+    // A gap only matters with more than one start, which no single move from a preset reaches.
+    let mut m = Model::new(7, 2, SCREEN);
+    m.set("entry_starts", 4.0).unwrap();
+    m.entry();
+    m.set("entry_start_gap", 0.9).unwrap();
+    same(&mut m, "circuit, 4 starts, gap 0.9");
+    m.set("entry_style", 0.0).unwrap();
+    same(&mut m, "then organic");
+    m.seed = 8;
+    same(&mut m, "then another seed");
+    m.screen = (200, 120);
+    same(&mut m, "then another screen");
+}
+
+#[test]
+fn entry_changed_reports_each_new_entry_once() {
+    let mut m = Model::new(1, 0, SCREEN);
+    assert!(m.entry_changed());
+    assert!(!m.entry_changed());
+    m.set("entry_seconds", 3.0).unwrap();
+    assert!(m.entry_changed());
+    assert!(!m.entry_changed());
+}
+
+#[test]
+fn preset_label_names_the_preset_then_own_settings() {
+    for (i, v) in ENTRY_VARIANTS.iter().enumerate() {
+        let mut m = Model::new(1, 0, SCREEN);
+        m.choose_preset(i);
+        assert_eq!(m.preset, i);
+        assert_eq!(m.preset_label(), format!("Preset: {}", v.name));
+        let before = m.get("entry_seconds").unwrap();
+        m.set("entry_seconds", before + 1.0).unwrap();
+        assert_eq!(m.preset_label(), format!("Your own settings (started from {})", v.name));
+        m.set("entry_seconds", before).unwrap();
+        assert_eq!(m.preset_label(), format!("Preset: {}", v.name));
+    }
+}
+
+#[test]
+fn play_args_parse_back_exactly() {
+    let mut m = Model::new(42, 3, SCREEN);
+    m.set("entry_seconds", 7.35).unwrap();
+    m.set("entry_spread_curve_x1", 0.1).unwrap();
+    let args = m.play_args();
+    assert_eq!(&args[..3], ["--play", "--seed", "42"]);
+    let mut p = Params::default();
+    let mut it = args[3..].iter();
+    while let Some(flag) = it.next() {
+        assert_eq!(flag, "--set");
+        let (n, x) = it.next().unwrap().split_once('=').unwrap();
+        p.set(n, x.parse().unwrap()).unwrap();
+    }
+    for f in ENTRY_SETTINGS.iter().flat_map(|s| s.fields()) {
+        let back = p.entries().into_iter().find(|(n, _)| *n == f).unwrap().1;
+        assert_eq!(m.get(&f), Some(back as f64), "{f}");
+    }
+}
+
+/// Timings for the report: `cargo test -p entry-viewer --release -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn timings() {
+    use screensaver::Spread;
+    use std::time::Instant;
+    for (w, h) in [(1920, 1080), (3840, 2160)] {
+        for i in [0usize, 2] {
+            let p = ENTRY_VARIANTS[i].params();
+            let t = Instant::now();
+            let s = Spread::new(1, &p, w, h);
+            let solve = t.elapsed();
+            let t = Instant::now();
+            let _ = Entry::from_spread(s, &p);
+            println!("{w}x{h} {}: Spread::new {solve:?}, Entry::from_spread {:?}", ENTRY_VARIANTS[i].name, t.elapsed());
+        }
+    }
+}
