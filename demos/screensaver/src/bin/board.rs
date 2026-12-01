@@ -1,24 +1,19 @@
-//! Writes the board: one small self-contained HTML page for a phone, where the entry and each variant of the
-//! scene play in a loop in their own box. Like the preview it replays data the core computed and holds no copy
+//! Writes the board: one small self-contained HTML page for a phone, where each variant of the scene plays in a
+//! loop in its own box (the entry has its own board, `entry-board`). Like the preview it replays data the core computed and holds no copy
 //! of its logic. All its text is French, kept in `TEXT_FR`.
 
 mod shared;
 
 use mere_log::{Level, observe};
 use screensaver::variants::VARIANTS;
-use screensaver::{Entry, Frame, Params, Saver, Side};
-use shared::{FONT, UNPACK_JS, base64, entry_frames, js_str, pack_rows, scene_frame_count, scene_marks};
+use screensaver::{Frame, Saver};
+use shared::{FONT, base64, js_str, scene_frame_count, scene_marks};
 use std::time::Instant;
 
-/// French text by English key: `title`, `intro`, `entry_caption` (with `{grain}`), and one key per variant name
-/// for its question. The page shows nothing that is not here.
+/// French text by English key: `title`, `intro`, and one key per variant name for its question. The page shows nothing that is not here.
 const TEXT_FR: &[(&str, &str)] = &[
     ("title", "Écran de veille : planche"),
-    ("intro", "Chaque boîte joue en boucle. Les caractères sont à leur taille réelle ; l'entrée est au grain réel de l'écran. Une boîte ne montre qu'un morceau de l'écran, pris là où il se passe le plus : l'écran entier reste surtout noir."),
-    (
-        "entry_caption",
-        "L'entrée, au grain de {grain} pixels de l'écran, sur un faux bureau : elle part d'un côté, s'étend à vitesses inégales jusqu'au noir.",
-    ),
+    ("intro", "Chaque boîte joue en boucle. Les caractères sont à leur taille réelle. Une boîte ne montre qu'un morceau de l'écran, pris là où il se passe le plus : l'écran entier reste surtout noir. L'entrée a sa propre planche, entry-board.html."),
     ("reference", "La première scène, gardée telle quelle pour y comparer les autres."),
     ("brighter", "Des gris plus clairs, de 40 à 170 sur 255 : les flux se lisent-ils sans attirer l'œil ?"),
     ("fine-cells", "Des cellules plus petites, de 16 px avec des glyphes de 10 px : des lignes plus fines, ou une poussière de marques ?"),
@@ -29,8 +24,6 @@ const TEXT_FR: &[(&str, &str)] = &[
 
 /// A page this big or bigger is refused: the conversation that shows it has a limit.
 const MAX_BYTES: usize = 450 * 1024;
-/// The entry's map: 1456 = 728 x 2 (the widest frame at 2 device pixels per CSS pixel), 540 = 180 x 3 (its height at 3).
-const ENTRY_MAP: (u32, u32) = (1456, 540);
 /// The widest frame, and the variant canvas's height, in CSS pixels.
 const FRAME_W: f32 = 728.0;
 /// The narrowest frame, a phone's, in CSS pixels.
@@ -38,8 +31,7 @@ const PHONE_W: f32 = 360.0;
 const VARIANT_H: f32 = 264.0;
 const CLIP_SECONDS: f64 = 12.0;
 const CLIP_FPS: u32 = 15;
-const ENTRY_FPS: u32 = 30;
-const USAGE: &str = "usage: board [--out PATH] [--seed N]\n  --seed N starts the search for a seed whose entry starts on the left at N (default 1)";
+const USAGE: &str = "usage: board [--out PATH] [--seed N]\n  --seed N is the scene's seed (default 1)";
 
 struct Args {
     out: String,
@@ -108,18 +100,7 @@ fn run(a: &Args) -> Result<(), String> {
         fr(v.name)?;
     }
     let (title, intro) = (fr("title")?, fr("intro")?);
-    let p = Params::default();
-    let mut seed = a.seed;
-    let entry = loop {
-        let e = Entry::new(seed, &p, ENTRY_MAP.0, ENTRY_MAP.1);
-        if e.side == Side::Left {
-            break e;
-        }
-        seed += 1;
-    };
-    let caption = fr("entry_caption")?.replace("{grain}", &entry.grain.to_string());
-    let packed = pack_rows(&entry_frames(&entry, ENTRY_FPS), entry.cols as usize);
-    let end_frame = (entry.end() * ENTRY_FPS as f64).ceil() as u32;
+    let seed = a.seed;
 
     let (mut boxes, mut vars) = (String::new(), Vec::new());
     for (i, v) in VARIANTS.iter().enumerate() {
@@ -151,23 +132,13 @@ fn run(a: &Args) -> Result<(), String> {
     let cmd = format!("cargo run -p screensaver --release --bin board -- --seed {seed}");
     let page = TEMPLATE
         .replace("__FONT__", &base64(FONT))
-        .replace("__UNPACK__", UNPACK_JS)
         .replace("__TITLE__", &html(title))
         .replace("__INTRO__", &html(intro))
-        .replace("__CAPTION__", &html(&caption))
         .replace("__BOXES__", &boxes)
         .replace("__CMD__", &html(&cmd))
-        .replace("__ENDFRAME__", &end_frame.to_string())
-        .replace("__FRONTF__", &((entry.look.ramp_seconds * ENTRY_FPS as f32).ceil() as u32).to_string())
-        .replace("__FGREY__", &(entry.look.peak_grey.round().clamp(0.0, 255.0) as u32).to_string())
-        .replace("__GRAIN__", &entry.grain.to_string())
-        .replace("__ECOLS__", &entry.cols.to_string())
-        .replace("__EROWS__", &entry.rows.to_string())
-        .replace("__EFPS__", &ENTRY_FPS.to_string())
         .replace("__CLIPFPS__", &CLIP_FPS.to_string())
         .replace("__CLIPSECONDS__", &CLIP_SECONDS.to_string())
         .replace("__VARH__", &VARIANT_H.to_string())
-        .replace("__ENTRY__", &base64(&packed))
         .replace("__VARS__", &format!("[{}]", vars.join(",")));
     observe!(Info, "seed {seed}, page of {} bytes (limit {MAX_BYTES})", page.len());
     if page.len() >= MAX_BYTES {
@@ -221,22 +192,17 @@ p { margin: 0; }
 .name { margin-bottom: 4px; font-size: 13px; color: #fff; overflow-wrap: anywhere; }
 .small { font-size: 11px; color: #888; word-break: break-all; }
 canvas { display: block; width: 100%; background: #000; }
-canvas.e { height: 180px; }
 canvas.v { height: __VARH__px; }
 </style></head><body>
 <main>
 <section class="box"><div class="t"><h1>__TITLE__</h1><p>__INTRO__</p></div></section>
-<section class="box"><div class="t"><p>__CAPTION__</p></div><canvas class="e" id="ce"></canvas></section>
 __BOXES__<section class="box"><div class="t small">__CMD__</div></section>
 </main>
 <script>
 "use strict";
-const EFPS=__EFPS__, ENDF=__ENDFRAME__, FRONTF=__FRONTF__, FGREY=__FGREY__, GRAIN=__GRAIN__, ECOLS=__ECOLS__, EROWS=__EROWS__;
-const CLIPFPS=__CLIPFPS__, CLIP=__CLIPSECONDS__, VARH=__VARH__, EH=180, HOLD=1.5;
+const CLIPFPS=__CLIPFPS__, CLIP=__CLIPSECONDS__, VARH=__VARH__;
 const VARS=__VARS__;
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-__UNPACK__
-const ARR=unpack(b64("__ENTRY__"),ECOLS,ECOLS*EROWS);
 for(const v of VARS){
   v.marks=b64(v.marks); const sb=b64(v.starts); v.glyphs=Array.from(v.glyphs);
   v.starts=new Uint32Array(sb.length/4);
@@ -249,41 +215,6 @@ function fitCanvas(cv,h){
   const w=Math.round(cv.clientWidth*dpr), hh=Math.round(h*dpr);
   if(cv.width===w&&cv.height===hh)return false;
   cv.width=w; cv.height=hh; return true;
-}
-function desktop(c,W,H){
-  const g=c.createLinearGradient(0,0,W,H); g.addColorStop(0,"#6f86a3"); g.addColorStop(1,"#c9b896");
-  c.fillStyle=g; c.fillRect(0,0,W,H);
-  const win=(x,y,w,h,n)=>{
-    c.fillStyle="#e4e5e7"; c.fillRect(x*W,y*H,w*W,h*H);
-    c.fillStyle="#cdd0d4"; c.fillRect(x*W,y*H,w*W,9*dpr);
-    c.fillStyle="#b3b7bc";
-    for(let k=0;k<n;k++)c.fillRect(x*W+8*dpr,y*H+(18+9*k)*dpr,w*W*(0.8-0.15*k)-16*dpr,3*dpr);
-  };
-  win(0.10,0.10,0.38,0.52,4); win(0.30,0.24,0.42,0.52,3);
-  c.fillStyle="rgba(20,22,26,.72)"; c.fillRect(0,H-20*dpr,W,20*dpr);
-  c.fillStyle="rgba(220,222,226,.75)";
-  for(let k=0;k<5;k++)c.fillRect(W/2-(5*16*dpr)/2+k*16*dpr+3*dpr,H-15*dpr,10*dpr,10*dpr);
-}
-const ce=document.getElementById("ce"), ectx=ce.getContext("2d");
-const off=document.createElement("canvas"); off.width=ECOLS; off.height=EROWS;
-const octx=off.getContext("2d"), img=octx.createImageData(ECOLS,EROWS), px=new Uint32Array(img.data.buffer);
-const FRONT_PX=(0xFF000000|FGREY<<16|FGREY<<8|FGREY)>>>0;
-let ekey=null, offF=-1;
-function drawEntry(T){
-  const f=Math.min(ENDF,Math.floor(T*EFPS));
-  const changed=fitCanvas(ce,EH);
-  if(!changed&&ekey===f)return;
-  ekey=f;
-  const W=ce.width, H=ce.height;
-  ectx.setTransform(1,0,0,1,0,0);
-  if(f>=ENDF){ ectx.fillStyle="#000"; ectx.fillRect(0,0,W,H); return; }
-  desktop(ectx,W,H);
-  if(f!==offF){
-    for(let i=0;i<ARR.length;i++){ const a=ARR[i]; px[i]=f<a?0:(f<a+FRONTF?FRONT_PX:0xFF000000); }
-    octx.putImageData(img,0,0); offF=f;
-  }
-  ectx.imageSmoothingEnabled=false;
-  ectx.drawImage(off,0,Math.round((H-EROWS*GRAIN)/2),ECOLS*GRAIN,EROWS*GRAIN);
 }
 const cvs=Array.from(document.querySelectorAll("canvas.v"));
 function drawVariant(cv,T){
@@ -309,7 +240,6 @@ let t0=null;
 function loop(now){
   if(t0===null)t0=now;
   const s=(now-t0)/1000;
-  drawEntry(s%(ENDF/EFPS+HOLD));
   for(const cv of cvs)drawVariant(cv,s%CLIP);
   requestAnimationFrame(loop);
 }
