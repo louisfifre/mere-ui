@@ -47,7 +47,8 @@ impl Scene {
         let u = ts + offset as f64;
         let g = (u / period as f64).floor();
         let s = (u - g * period as f64) as f32;
-        let hg = hash(hs, 1000 + g as i64 as u64);
+        // ts and offset are never negative, so the generation g is a plain count.
+        let hg = hash(hs, 1000 + g as u64);
         let life = period * range(hash(hg, 1), p.flow_life_share_min, p.flow_life_share_max);
         if s > life {
             return;
