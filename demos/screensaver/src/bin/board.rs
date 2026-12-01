@@ -14,7 +14,7 @@ use std::time::Instant;
 /// for its question. The page shows nothing that is not here.
 const TEXT_FR: &[(&str, &str)] = &[
     ("title", "Écran de veille : planche"),
-    ("intro", "Chaque boîte joue en boucle. Les caractères sont à leur taille réelle ; l'entrée est au grain réel de l'écran."),
+    ("intro", "Chaque boîte joue en boucle. Les caractères sont à leur taille réelle ; l'entrée est au grain réel de l'écran. Une boîte ne montre qu'un morceau de l'écran, pris là où il se passe le plus : l'écran entier reste surtout noir."),
     (
         "entry_caption",
         "L'entrée, au grain de {grain} pixels de l'écran, sur un faux bureau : elle part d'un côté, s'étend à vitesses inégales jusqu'au noir.",
@@ -33,6 +33,8 @@ const MAX_BYTES: usize = 450 * 1024;
 const ENTRY_MAP: (u32, u32) = (1456, 540);
 /// The widest frame, and the variant canvas's height, in CSS pixels.
 const FRAME_W: f32 = 728.0;
+/// The narrowest frame, a phone's, in CSS pixels.
+const PHONE_W: f32 = 360.0;
 const VARIANT_H: f32 = 264.0;
 const CLIP_SECONDS: f64 = 12.0;
 const CLIP_FPS: u32 = 15;
@@ -66,29 +68,39 @@ fn html(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-/// The crop whose window holds the most marks summed over the clip, among positions stepped by 4 cells; ties go to the first.
-fn busiest_crop(saver: &Saver, from: f64, to: f64, fps: u32, cols: u16, rows: u16) -> (u16, u16, u16, u16) {
+/// The clip and crop that show the most: among clip starts stepped by 4 s over the scene's first minute and
+/// positions stepped by 4 cells, the one whose middle `seen` columns (what a phone shows of the crop, centred)
+/// hold the most marks over the clip; ties go to the first. A real-size window of a mostly black screen is
+/// often empty, and an empty box answers nothing.
+fn busiest_clip(saver: &Saver, first: f64, fps: u32, cols: u16, rows: u16, seen: u16) -> (f64, (u16, u16, u16, u16)) {
     let (gc, gr) = saver.grid();
     let (cols, rows) = (cols.min(gc), rows.min(gr));
-    let mut heat = vec![0u32; gc as usize * gr as usize];
+    let seen = seen.min(cols);
+    let skip = (cols - seen) / 2;
     let mut frame = Frame::new(gc, gr);
-    for k in 0..scene_frame_count(from, to, fps) {
-        saver.frame_into(saver.entry_end() + from + k as f64 / fps as f64, &mut frame);
-        for (h, c) in heat.iter_mut().zip(&frame.cells) {
-            *h += (c.glyph != ' ') as u32;
+    let (mut best, mut at) = (0u64, (first, 0u16, 0u16));
+    let mut found = false;
+    for step in 0..12 {
+        let from = first + 4.0 * step as f64;
+        let mut heat = vec![0u32; gc as usize * gr as usize];
+        for k in 0..scene_frame_count(from, from + CLIP_SECONDS, fps) {
+            saver.frame_into(saver.entry_end() + from + k as f64 / fps as f64, &mut frame);
+            for (h, c) in heat.iter_mut().zip(&frame.cells) {
+                *h += (c.glyph != ' ') as u32;
+            }
         }
-    }
-    let (mut best, mut at) = (0u64, (0u16, 0u16));
-    let mut first = true;
-    for r in (0..=gr - rows).step_by(4) {
-        for c in (0..=gc - cols).step_by(4) {
-            let sum: u64 = (r..r + rows).map(|y| (c..c + cols).map(|x| heat[y as usize * gc as usize + x as usize] as u64).sum::<u64>()).sum();
-            if first || sum > best {
-                (best, at, first) = (sum, (c, r), false);
+        for r in (0..=gr - rows).step_by(4) {
+            for c in (0..=gc - cols).step_by(4) {
+                let sum: u64 = (r..r + rows)
+                    .map(|y| (c + skip..c + skip + seen).map(|x| heat[y as usize * gc as usize + x as usize] as u64).sum::<u64>())
+                    .sum();
+                if !found || sum > best {
+                    (best, at, found) = (sum, (from, c, r), true);
+                }
             }
         }
     }
-    (at.0, at.1, cols, rows)
+    (at.0, (at.1, at.2, cols, rows))
 }
 
 fn run(a: &Args) -> Result<(), String> {
@@ -114,10 +126,11 @@ fn run(a: &Args) -> Result<(), String> {
         let vp = v.params();
         let saver = Saver::new(seed, &vp, 3840, 2160);
         let (cols, rows) = ((FRAME_W / vp.cell_px).floor() as u16, (VARIANT_H / vp.cell_px).floor() as u16);
-        let (from, to) = (vp.handover_seconds as f64, vp.handover_seconds as f64 + CLIP_SECONDS);
-        let crop = busiest_crop(&saver, from, to, CLIP_FPS, cols, rows);
+        let seen = (PHONE_W / vp.cell_px).floor() as u16;
+        let (from, crop) = busiest_clip(&saver, vp.handover_seconds as f64, CLIP_FPS, cols, rows, seen);
+        let to = from + CLIP_SECONDS;
         let (marks, starts, glyphs) = scene_marks(&saver, from, to, CLIP_FPS, crop);
-        observe!(Info, "{}: crop col {} row {}, {}x{} cells, {} marks", v.name, crop.0, crop.1, crop.2, crop.3, marks.len() / 4);
+        observe!(Info, "{}: clip from {from} s, crop col {} row {}, {}x{} cells, {} marks", v.name, crop.0, crop.1, crop.2, crop.3, marks.len() / 4);
         boxes.push_str(&format!(
             "<section class=\"box\"><div class=\"t\"><div class=\"name\">{}</div><p>{}</p></div><canvas class=\"v\" data-i=\"{i}\"></canvas></section>\n",
             html(v.name),
