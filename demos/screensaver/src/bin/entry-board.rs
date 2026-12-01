@@ -9,9 +9,9 @@ mod shared;
 
 use mere_log::{Level, observe};
 use screensaver::params::ENTRY_SETTINGS;
-use screensaver::variants::ENTRY_VARIANTS;
+use screensaver::variants::{ENTRY_VARIANTS, Variant};
 use screensaver::{Entry, Params, Place, Side, Spread};
-use shared::{ENTRY_JS, FONT, base64, map_part, spread_js};
+use shared::{ENTRY_JS, FONT, base64, blue_js, js_str, map_part, spread_js_with, Pools};
 use std::time::Instant;
 
 /// French text by English key. The page shows nothing that is not here, apart from numbers.
@@ -39,6 +39,11 @@ const TEXT_FR: &[(&str, &str)] = &[
     ("inside", "dans l'écran"),
     ("organic_style", "étalement organique"),
     ("circuit_style", "étalement en circuit"),
+    ("pressure_style", "étalement par proximité"),
+    (
+        "spaced",
+        "Même réglage avec le motif espacé (Grain pattern 1) : les grains sont des points espacés comme semés à la main, et chacun passe au noir d'un coup.",
+    ),
     (
         "one-bit",
         "Le one-bit du deuxième tour, tel qu'approuvé, depuis un seul endroit : chaque grain est le bureau ou noir, le noir grandit en une seule forme dont le bord ondule et s'émiette, et chaque grain passe au noir en 3 s, vite d'abord, puis plus lentement.",
@@ -51,14 +56,48 @@ const TEXT_FR: &[(&str, &str)] = &[
         "circuit",
         "L'étalement en circuit, en un bit : depuis un seul endroit, le noir mange l'écran par carrés de 8 px le long de lignes horizontales et verticales, file le long de quelques voies rapides qui se ramifient et se rejoignent, et trace ses diagonales en escaliers ; chaque grain passe au noir d'un coup.",
     ),
+    (
+        "pressure",
+        "Le noir s'étale par proximité depuis un seul endroit : chaque grain passe au noir quand il y a assez de noir autour de lui, si bien que des points apparaissent seuls devant le bord, se serrent près de lui, et que tout est noir derrière.",
+    ),
+    (
+        "circuit-solid",
+        "Le circuit avec ses voies, ses croix et ses escaliers, mais le noir en un seul plan : un coin de bureau qu'il enferme est mangé par son bord aussitôt, quatre fois plus vite que le front.",
+    ),
 ];
+
+/// The rows of the board: every entry variant, then the approved looks again with the spaced pattern (`entry_pattern`
+/// 1), so that the pattern is seen on a look that exists without a preset of its own. A row is a variant, the
+/// settings put over it, and whether the pattern is its extra.
+fn rows() -> Vec<(&'static Variant, &'static [(&'static str, f32)])> {
+    let spaced: &'static [(&'static str, f32)] = &[("entry_pattern", 1.0)];
+    let mut rows: Vec<(&'static Variant, &'static [(&'static str, f32)])> = ENTRY_VARIANTS.iter().map(|v| (v, &[][..])).collect();
+    for name in ["one-bit", "blob", "circuit-solid"] {
+        rows.push((ENTRY_VARIANTS.iter().find(|v| v.name == name).expect("a variant of the board"), spaced));
+    }
+    rows
+}
+
+/// A row's parameters: the variant's, then the row's own settings.
+fn row_params(v: &Variant, extra: &[(&str, f32)]) -> Params {
+    let mut p = v.params();
+    for &(n, x) in extra {
+        p.set(n, x).expect("a setting of the entry");
+    }
+    p
+}
+
+/// A row's name as the board shows it: the variant's, then what is put over it.
+fn row_name(v: &Variant, extra: &[(&str, f32)]) -> String {
+    extra.iter().fold(v.name.to_string(), |name, (n, x)| format!("{name}, {n} {x}"))
+}
 
 /// A page this big or bigger is refused: the conversation that shows it has a limit.
 const MAX_BYTES: usize = 450 * 1024;
 const SCREEN: (u32, u32) = (3840, 2160);
 /// The largest crop a page draws, in device pixels: a phone 360 px wide at a ratio of 3 is 1080 across, and a
 /// crop is at most 160 px high. Each crop carries the part of the coarse map under this much screen.
-const CROP: (u32, u32) = (1200, 480);
+const CROP: (u32, u32) = (1200, 432);
 /// The moments shown, as shares of the entry's time.
 const MOMENTS: [f64; 3] = [0.3, 0.5, 0.7];
 const USAGE: &str = "usage: entry-board [--out PATH] [--seed N]\n  --seed N is the first of two seeds, N and N+1 (default 1)";
@@ -114,7 +153,11 @@ fn drawn_fr(s: &Spread, starts: u32) -> Result<String, String> {
             Place::Inside { x, y } => format!("{} ({} %, {} %)", fr("inside")?, (x * 100.0).round(), (y * 100.0).round()),
         });
     }
-    let style = fr(if s.style == screensaver::Style::Circuit { "circuit_style" } else { "organic_style" })?;
+    let style = fr(match s.style {
+        screensaver::Style::Organic => "organic_style",
+        screensaver::Style::Circuit => "circuit_style",
+        screensaver::Style::Pressure => "pressure_style",
+    })?;
     Ok(format!("{style}, {} {}", fr("from")?, words.join(&format!(", {} ", fr("then")?))))
 }
 
@@ -154,24 +197,33 @@ fn run(a: &Args) -> Result<(), String> {
         fr(v.name)?;
     }
     let seeds = [a.seed, a.seed + 1];
+    let rows = rows();
+    // The coarse maps' base64 and the spreads' own fields, held once for every crop that reads the same.
+    let mut pools = Pools::default();
     // Per seed, per preset, per moment: the time, the crop's corner and the part of the coarse map it reads.
     let mut seed_js = Vec::new();
     let mut drawn = Vec::new();
     for &seed in &seeds {
         let mut presets = Vec::new();
         let mut words = Vec::new();
-        for v in &ENTRY_VARIANTS {
-            let p = v.params();
+        let mut places = std::collections::HashMap::new();
+        for &(v, extra) in &rows {
+            let p = row_params(v, extra);
             let e = Entry::new(seed, &p, SCREEN.0, SCREEN.1);
+            // The circuit with its pockets filled: the crops carry the filled map, solved by the core.
+            let filled = (!e.pace.fill_map.is_empty()).then_some(&e.pace.fill_map[..]);
             words.push(format!("\"{}\"", html(&drawn_fr(&e.spread, e.pace.starts)?)));
             let mut moments = Vec::new();
-            for share in MOMENTS {
+            for (m, share) in MOMENTS.into_iter().enumerate() {
                 let t = share * e.end();
-                let (fx, fy) = front_at(&e, t);
-                let x = fx.saturating_sub(CROP.0 / 2).min(SCREEN.0 - CROP.0);
-                let y = fy.saturating_sub(CROP.1 / 2).min(SCREEN.1 - CROP.1);
+                // A row with settings put over a variant's is cropped where that variant's own row is, so that the
+                // two compare at one place, and the page holds their map once.
+                let (x, y) = *places.entry((v.name, m)).or_insert_with(|| {
+                    let (fx, fy) = front_at(&e, t);
+                    (fx.saturating_sub(CROP.0 / 2).min(SCREEN.0 - CROP.0), fy.saturating_sub(CROP.1 / 2).min(SCREEN.1 - CROP.1))
+                });
                 let part = map_part(&e.spread, x, y, CROP.0, CROP.1);
-                moments.push(format!("{{t:{t},share:{share},x:{x},y:{y},S:{}}}", spread_js(&e.spread, Some(part))));
+                moments.push(format!("{{t:{t},x:{x},y:{y},S:{}}}", spread_js_with(&e.spread, Some(part), filled, Some(&mut pools))));
             }
             presets.push(format!("[{}]", moments.join(",")));
         }
@@ -179,28 +231,30 @@ fn run(a: &Args) -> Result<(), String> {
         drawn.push(format!("[{}]", words.join(",")));
     }
 
-    let (light, dark, moment) = (html(fr("light")?), html(fr("dark")?), html(fr("moment")?));
+    // The views are made by the page from these words, not written out for each row.
+    let words = format!("[{},{}]", js_str(fr("light")?), js_str(fr("dark")?));
+    let (moment, shares) = (js_str(fr("moment")?), format!("[{}]", MOMENTS.map(|m| m.to_string()).join(",")));
     let (inexact, no_webgl, settings_label) = (html(fr("inexact")?), html(fr("no_webgl")?), html(fr("settings")?));
     let mut boxes = String::new();
     let mut presets = Vec::new();
-    for (i, v) in ENTRY_VARIANTS.iter().enumerate() {
-        // Every parameter, by name: the page's shader reads the lumps' size and the like besides the settings.
-        let sets: Vec<String> = v.params().entries().iter().map(|(n, x)| format!("{n}:{x}")).collect();
+    let defaults = Params::default().entries();
+    let base: Vec<String> = defaults.iter().map(|(n, x)| format!("{n}:{x}")).collect();
+    for (i, &(v, extra)) in rows.iter().enumerate() {
+        let params = row_params(v, extra);
+        // Every parameter, by name (the page's shader reads the lumps' size and the like besides the settings), but
+        // only where it departs from the defaults, which the page holds once as `BASE`.
+        let sets: Vec<String> = params
+            .entries()
+            .iter()
+            .filter(|(n, x)| defaults.iter().find(|(k, _)| k == n).map(|(_, d)| d) != Some(x))
+            .map(|(n, x)| format!("{n}:{x}"))
+            .collect();
         presets.push(format!("{{{}}}", sets.join(",")));
-        let mut views = String::new();
-        for (desk, word) in [("light", &light), ("dark", &dark)] {
-            for (m, share) in MOMENTS.iter().enumerate() {
-                views.push_str(&format!(
-                    "<div class=\"cell\"><canvas data-p=\"{i}\" data-m=\"{m}\" data-d=\"{desk}\"></canvas></div><div class=\"cap small\">{word}, {} % {moment}<span class=\"at\"></span></div>\n",
-                    (share * 100.0).round()
-                ));
-            }
-        }
         boxes.push_str(&format!(
-            "<section class=\"box\" data-p=\"{i}\"><div class=\"t\"><div class=\"name\">{name}</div><p>{q}</p><p class=\"small\">{settings_label} {line}</p><p class=\"small drawn\"></p></div>\n<p class=\"nogl\" hidden>{no_webgl}</p>\n<div class=\"views\">\n{views}</div></section>\n",
-            name = html(v.name),
-            q = html(fr(v.name)?),
-            line = html(&settings_line(&v.params())),
+            "<section class=\"box\" data-p=\"{i}\"><div class=\"t\"><div class=\"name\">{name}</div><p>{q}</p><p class=\"small\">{settings_label} {line}</p><p class=\"small drawn\"></p></div>\n<p class=\"nogl\" hidden>{no_webgl}</p>\n<div class=\"views\"></div></section>\n",
+            name = html(&row_name(v, extra)),
+            q = html(&if extra.is_empty() { fr(v.name)?.to_string() } else { format!("{} {}", fr(v.name)?, fr("spaced")?) }),
+            line = html(&settings_line(&params)),
         ));
     }
 
@@ -214,6 +268,10 @@ fn run(a: &Args) -> Result<(), String> {
         .replace("__INEXACT__", &inexact)
         .replace("__BOXES__", &boxes)
         .replace("__CMD__", &html(&cmd))
+        .replace("__WORDS__", &words)
+        .replace("__MOMENTWORD__", &moment)
+        .replace("__SHARES__", &shares)
+        .replace("__BASE__", &format!("{{{}}}", base.join(",")))
         .replace("__PRESETS__", &format!("[{}]", presets.join(",")))
         .replace("__SEEDLIST__", &format!("[{}]", seeds.map(|s| s.to_string()).join(",")))
         .replace("__CROPS__", &format!("[{}]", seed_js.join(",")))
@@ -222,8 +280,11 @@ fn run(a: &Args) -> Result<(), String> {
         .replace("__HEIGHT__", &SCREEN.1.to_string())
         .replace("__CROPW__", &CROP.0.to_string())
         .replace("__CROPH__", &CROP.1.to_string())
+        .replace("__MAPS__", &format!("[{}]", pools.maps.iter().map(|m| format!("\"{m}\"")).collect::<Vec<_>>().join(",")))
+        .replace("__HEADS__", &format!("[{}]", pools.heads.join(",")))
+        .replace("__BLUE__", &blue_js())
         .replace("__ENTRY__", ENTRY_JS);
-    observe!(Info, "seeds {}, {}, page of {} bytes (limit {MAX_BYTES})", seeds[0], seeds[1], page.len());
+    observe!(Info, "seeds {}, {}, page of {} bytes (limit {MAX_BYTES}), {} maps of {} bytes, {} spreads", seeds[0], seeds[1], page.len(), pools.maps.len(), pools.maps.iter().map(|m| m.len()).sum::<usize>(), pools.heads.len());
     if page.len() >= MAX_BYTES {
         return Err(format!("the page is {} bytes, the limit is {MAX_BYTES}: nothing written", page.len()));
     }
@@ -267,7 +328,7 @@ mod tests {
         for v in &ENTRY_VARIANTS {
             assert!(fr(v.name).is_ok(), "{}", v.name);
         }
-        for k in ["title", "intro", "seed", "next_seed", "light", "dark", "moment", "inexact", "no_webgl", "settings", "from", "then", "corner", "inside", "organic_style", "circuit_style"] {
+        for k in ["title", "intro", "seed", "next_seed", "light", "dark", "moment", "inexact", "no_webgl", "settings", "from", "then", "corner", "inside", "organic_style", "circuit_style", "pressure_style", "spaced"] {
             assert!(fr(k).is_ok(), "{k}");
         }
     }
@@ -284,7 +345,7 @@ mod tests {
     fn the_settings_line_shows_every_setting() {
         assert_eq!(
             settings_line(&ENTRY_VARIANTS[0].params()),
-            "Bits 1 · Grain 2 · Spread time 6,25 · Spread curve 0 0 1 1 · Starting places 1 · Start gap 0,3 · Wobble 0,5 · Roughness 1 · Darken time 3 · Darken curve 0,5 0,85 0,85 1 · Passage grey 0 · Style 0"
+            "Bits 1 · Grain 2 · Spread time 6,25 · Spread curve 0 0 1 1 · Starting places 1 · Start gap 0,3 · Wobble 0,5 · Roughness 1 · Darken time 3 · Darken curve 0,5 0,85 0,85 1 · Passage grey 0 · Style 0 · Grain pattern 0 · Hole filling 0"
         );
         // Every setting of the entry is in the line, a curve as its four numbers.
         let line = settings_line(&ENTRY_VARIANTS[2].params());
@@ -371,7 +432,9 @@ __BOXES__<section class="box"><div class="t small">__CMD__</div></section>
 "use strict";
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 __ENTRY__
-const PRESETS=__PRESETS__, SEEDS=__SEEDLIST__, CROPS=__CROPS__, DRAWN=__DRAWN__;
+__BLUE__
+const M=__MAPS__, H=__HEADS__;
+const BASE=__BASE__, PRESETS=__PRESETS__.map(d=>Object.assign({},BASE,d)), SEEDS=__SEEDLIST__, CROPS=__CROPS__, DRAWN=__DRAWN__;
 const WIDTH=__WIDTH__, HEIGHT=__HEIGHT__, CROPW=__CROPW__, CROPH=__CROPH__;
 for(const s of CROPS)for(const p of s)for(const m of p)decodeSpread(m.S);
 // The stand-in desktop of the saver (demos/saver, stand_in), drawn in display pixels from (ox, oy).
@@ -396,6 +459,16 @@ const seedEl=document.getElementById("seed");
 const gl=document.createElement("canvas");
 let R=null;
 try{ R=EntryGL(gl); }catch(e){ R=null; }
+// Each box's six views: a light then a dark stand-in desktop, at each moment.
+const WORDS=__WORDS__, MOMENTWORD=__MOMENTWORD__, SHARES=__SHARES__;
+for(const box of document.querySelectorAll("section[data-p]")){
+  ["light","dark"].forEach((desk,d)=>SHARES.forEach((share,m)=>{
+    const cell=document.createElement("div"), cv=document.createElement("canvas"), cap=document.createElement("div"), at=document.createElement("span");
+    cell.className="cell"; cv.dataset.p=box.dataset.p; cv.dataset.m=m; cv.dataset.d=desk; cell.appendChild(cv);
+    cap.className="cap small"; at.className="at"; cap.append(WORDS[d]+", "+Math.round(share*100)+" % "+MOMENTWORD,at);
+    box.querySelector(".views").append(cell,cap);
+  }));
+}
 const views=Array.from(document.querySelectorAll("canvas[data-p]")).map(cv=>({cv,p:+cv.dataset.p,m:+cv.dataset.m,dark:cv.dataset.d==="dark"}));
 function draw(){
   seedEl.textContent="__SEEDWORD__ "+SEEDS[cur];

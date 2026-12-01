@@ -1,3 +1,4 @@
+use screensaver::variants::ENTRY_VARIANTS;
 use screensaver::{Entry, Frame, Params, Saver};
 use std::time::Instant;
 
@@ -62,5 +63,21 @@ fn entry_cost_for_a_4k_display() {
         println!("grain {grain} px ({} grains): Entry::new {prepare:.1} ms, paint mean {:.2} ms, max {max:.2} ms", out.len(), sum / samples as f64);
         assert!(prepare < 5000.0 * slow, "preparation {prepare} ms");
         assert!(sum / (samples as f64) < 500.0 * slow, "paint mean {} ms", sum / samples as f64);
+    }
+}
+
+#[test]
+fn every_entry_preset_is_prepared_in_time_for_a_4k_display() {
+    // The time of Entry::new at 3840 x 2160 for each preset: the spread on its coarse squares, then every grain's
+    // arrival. Printed, and bounded loosely (a debug build is ten times slower or more).
+    let slow = if cfg!(debug_assertions) { 10.0 } else { 1.0 };
+    for v in &ENTRY_VARIANTS {
+        let p = v.params();
+        drop(Entry::new(1, &p, 3840, 2160));
+        let t0 = Instant::now();
+        let e = Entry::new(1, &p, 3840, 2160);
+        let ms = t0.elapsed().as_secs_f64() * 1e3;
+        println!("{}: Entry::new {ms:.0} ms at 3840 x 2160 ({} grains)", v.name, e.arrivals().len());
+        assert!(ms < 3000.0 * slow, "{}: preparation {ms} ms", v.name);
     }
 }

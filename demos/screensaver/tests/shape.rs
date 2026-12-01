@@ -132,6 +132,8 @@ fn the_black_is_one_piece_from_one_place() {
         ("one-bit", 64.0, 256.0),       // 48 and 240
         ("blob", 0.0, 64.0),            // 0 and 56: one black piece, the pockets inside its band
         ("circuit", 0.0, f32::INFINITY), // 0 and 1144
+        ("pressure", 64.0, 768.0),     // 40 and 680: one-bit's crumbs rule; its pockets: desktop the edge leaves behind it near the end (seed 2 at 90 %), then eaten from every side
+        ("circuit-solid", 16.0, f32::INFINITY), // 16 and 1080: one block of crumb, see the filled circuit's test; pockets only measured
     ] {
         let p = entry_variant(name).unwrap().params();
         let mut worst = [0.0f32; 2];
@@ -189,5 +191,56 @@ fn behind_the_blobs_band_black_is_black() {
         if name == "blob" {
             assert!(worst <= bound, "blob: a light grain {worst} px behind the edge (allowed {bound})");
         }
+    }
+}
+
+/// The closed pockets of desktop of `min_px2` device pixels squared or more at `t`: the blocks of each.
+fn closed_pockets(e: &Entry, t: f64, min_px2: f32) -> Vec<Vec<usize>> {
+    let (bw, bh, px) = blocks(e);
+    let inside: Vec<bool> = means(e, t).iter().map(|&a| a < 0.5).collect();
+    let (label, sizes) = parts(&inside, bw, bh, false);
+    let mut open = vec![false; sizes.len()];
+    for i in 0..inside.len() {
+        let (x, y) = (i % bw, i / bw);
+        if label[i] != 0 && (x == 0 || y == 0 || x + 1 == bw || y + 1 == bh) {
+            open[label[i]] = true;
+        }
+    }
+    (1..sizes.len())
+        .filter(|&l| !open[l] && sizes[l] as f32 * px * px >= min_px2)
+        .map(|l| (0..inside.len()).filter(|&i| label[i] == l).collect())
+        .collect()
+}
+
+/// How long after a pocket closes its blocks must all be black.
+const LAST: f64 = 0.2;
+
+#[test]
+fn a_closed_pocket_of_the_solid_circuit_is_gone_within_a_fifth_of_a_second() {
+    // A pocket the black has closed in is eaten from its rim within milliseconds, but its grains then darken over
+    // the preset's darkening time, so for an instant it still reads as desktop. The guarantee: at forty evenly
+    // spaced moments, for two seeds, every pocket of 64 x 64 px or more is black, block by block, LAST later.
+    let p = entry_variant("circuit-solid").unwrap().params();
+    for seed in [1, 2] {
+        let e = Entry::new(seed, &p, W, H);
+        for k in 1..=40 {
+            let t = k as f64 / 41.0 * e.end();
+            let later = means(&e, t + LAST);
+            for pocket in closed_pockets(&e, t, 64.0 * 64.0) {
+                let light = pocket.iter().filter(|&&b| later[b] < 0.5).count();
+                assert!(light == 0, "circuit-solid seed {seed} at {t:.3} s: a pocket of {} blocks still has {light} light ones {LAST} s later", pocket.len());
+            }
+        }
+    }
+}
+
+#[test]
+fn a_circuit_with_no_fill_is_the_circuit() {
+    let preset = entry_variant("circuit").unwrap().params();
+    let mut p = preset.clone();
+    p.set("entry_circuit_fill", 0.0).unwrap();
+    for seed in [1, 2] {
+        let (a, b) = (Entry::new(seed, &preset, W, H), Entry::new(seed, &p, W, H));
+        assert!(a.arrivals() == b.arrivals(), "seed {seed}: the arrivals differ");
     }
 }

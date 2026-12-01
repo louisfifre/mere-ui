@@ -96,11 +96,13 @@ params! {
     entry_coarse_px: u32 = 16;
     /// How the front moves: 0 organic, one connected shape growing from its starting place with a wobbling
     /// outline; 1 circuit, along horizontal and vertical runs only, square by square, with fast lanes that branch
-    /// and join and staircases for diagonals.
+    /// and join and staircases for diagonals; 2 pressure, by proximity: a grain turns black when there is enough
+    /// black around it.
     entry_style: f32 = 0.0;
-    /// Circuit: variation of the spreading speed by place: 0 spreads evenly, higher leaves slow pockets.
+    /// Circuit and pressure: variation of the spreading speed by place: 0 spreads evenly, higher makes some regions
+    /// spread slower and others faster.
     entry_unevenness: f32 = 0.35;
-    /// Circuit: size in device pixels of the regions that spread fast or slow.
+    /// Circuit and pressure: size in device pixels of the regions that spread fast or slow.
     entry_patch_px: f32 = 280.0;
     /// Circuit: side in device pixels of the squares the front eats one by one.
     entry_circuit_px: u32 = 8;
@@ -112,6 +114,13 @@ params! {
     entry_circuit_run_max: u32 = 24;
     /// Circuit: how many times faster the front runs along a lane.
     entry_circuit_lane_speed: f32 = 6.0;
+    /// Circuit: how many times faster than the front's own pace of one square a pocket (a part of the desktop the
+    /// black has closed in) is eaten from its rim; 0 leaves it until the front gets there.
+    entry_circuit_fill: f32 = 0.0;
+    /// Pressure: width in device pixels of the zone whose black pushes a grain: wider gives a wider band of grain.
+    entry_pressure_zone_px: f32 = 96.0;
+    /// Pressure: how much more a grain is pushed near the black than far from it: higher gives a sharper edge.
+    entry_pressure_sharpness: f32 = 2.0;
     /// Size in device pixels of the small bumps that make the front crumble.
     entry_detail_px: f32 = 12.0;
     /// How far those bumps delay the front, at a roughness of 1.
@@ -136,6 +145,10 @@ params! {
     /// The grey (0..255) a grain passes through at half opacity, 0 at both ends; 0 is black only. Above 0 it can
     /// lighten a desktop darker than it, which the window cannot see.
     entry_passage_grey: f32 = 0.0;
+    /// How the black grains are placed in the band at the edge: 0 in the 4 x 4 ordered dither's regular grid, 1
+    /// as spaced points from a blue-noise table (read as spaced from 0.5). Spaced, each grain turns black at once
+    /// at its own moment, so the bits and the passage grey change nothing (the darkening time and curve still set the band's width and how the density of dots rises across it).
+    entry_pattern: f32 = 0.0;
     /// Fade-in time of the scene once everything is black.
     handover_seconds: f32 = 4.0;
     /// Vertical field of view of the fixed camera; wider marks depth more.
@@ -234,7 +247,7 @@ const fn curve(name: &'static str, label: &'static str, sentence: &'static str) 
 /// Everything a viewer can move without solving the spread again, the two main settings first (levels, then
 /// grain), then the spread, then the darkening of a grain. The style, the starting places' count and the outline
 /// change the spread itself: a viewer solves it again for them.
-pub const ENTRY_SETTINGS: [Setting; 12] = [
+pub const ENTRY_SETTINGS: [Setting; 14] = [
     number("entry_bits", "Bits", 1.0, 8.0, 1.0,
         "How many shades a grain can show between the desktop and black: 1 is the desktop or black and nothing between, each bit more doubles the shades."),
     number("entry_grain_px", "Grain", 1.0, 4.0, 1.0,
@@ -248,7 +261,7 @@ pub const ENTRY_SETTINGS: [Setting; 12] = [
     number("entry_start_gap", "Start gap", 0.0, 1.0, 0.05,
         "How long each further starting place waits after the one before, as a share of the spread time; it changes nothing with one place."),
     number("entry_wobble", "Wobble", 0.0, 1.0, 0.05,
-        "How far the outline of the black departs from a circle: 0 is round, 1 has broad lobes and bulges (not the circuit)."),
+        "How far the outline of the black departs from a circle: 0 is round, 1 has broad lobes and bulges (the organic style only)."),
     number("entry_roughness", "Roughness", 0.0, 2.0, 0.05,
         "How ragged the edge is up close: 0 is a clean line, 1 a crumbling edge with loose grains, 2 twice as ragged."),
     number("entry_darken_seconds", "Darken time", 0.05, 5.0, 0.05,
@@ -257,6 +270,10 @@ pub const ENTRY_SETTINGS: [Setting; 12] = [
         "How that darkening is spread over its time: linear darkens evenly, a curve that starts flat keeps the band light and ends it in a sharp line of solid black."),
     number("entry_passage_grey", "Passage grey", 0.0, 64.0, 1.0,
         "A grey the grains pass through on their way to black, 0 for black only: it shows on a light desktop and can lighten a dark one."),
-    number("entry_style", "Style", 0.0, 1.0, 1.0,
-        "How the black moves: 0 grows as one organic shape, 1 eats the screen square by square along rows and columns, like a circuit."),
+    number("entry_style", "Style", 0.0, 2.0, 1.0,
+        "How the black moves: 0 grows as one organic shape, 1 eats the screen square by square along rows and columns like a circuit, 2 spreads by proximity: grains turn black where there is already black around them."),
+    number("entry_pattern", "Grain pattern", 0.0, 1.0, 1.0,
+        "How the black grains are placed in the band at the edge: 0 in a regular grid of dots, 1 as dots spaced apart like seeds sown by hand, few and far apart away from the black and closer near it; with 1 each grain turns black at once, so Bits and Passage grey change nothing."),
+    number("entry_circuit_fill", "Hole filling", 0.0, 8.0, 0.5,
+        "Circuit only: how fast a patch of desktop the black has closed in is eaten from its rim, as a multiple of the edge's own speed; 0 leaves it until the edge gets there, so the black keeps small holes for a while."),
 ];
