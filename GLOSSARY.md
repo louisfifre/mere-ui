@@ -59,3 +59,20 @@ Words the split of `mere-base` rests on (2026-12-01). They come from the maintai
 - **contract**: what an application and a backend agree on, the layer `mere-app`: the `App` trait the application implements, the `Gfx` trait the backend implements, the events the backend sends and the requests the application makes (window, cursor, clipboard, child processes). Named the platform contract in the code. Proposed. Rejected: API, platform layer.
 - **backend**: the one layer that speaks to a system and implements the contract there: `mere-win32` for Windows; a Linux backend would be one sibling crate. It is the only crate that names a system. Proposed. Rejected: platform, driver, port.
 - **framework**: a library, not built yet, that will sit on several layers to mix 3D, drawing and components for one kind of program (a screensaver's scenes, a system's shell). Proposed, from the maintainer's word. Rejected: engine.
+
+## Words of the screensaver
+
+Words the pure core of the screensaver introduces (`demos/screensaver`, 2026-12-01). They come from the maintainer's words of that night ("pixel, caractère, code", thin fluids that pass and fade, small pixels that spread from one side until all is black). Proposed by the building session and not yet confirmed.
+
+- **screensaver**: the maintainer's own idle picture, a window of ours over the desktop: an entry, then a scene, until the first move. Not the system's `.scr`. Proposed.
+- **cell**: one place of the screensaver's grid, a square of the display that holds one glyph or nothing, one grey level, and whether the entry has covered it. A cell is sharp by nature: fineness comes from the choice of glyph and grey, never from blur. Proposed. Rejected: pixel (a cell is many pixels), tile.
+- **grid**: every cell of one display, columns by rows, at one cell size. Proposed.
+- **frame**: what the grid holds at one time, computed from a seed, the parameters and that time alone, so that the same inputs give the same frame. Not the window's own frame (its border, `mere-win32`'s `Frame`). Proposed. Rejected: image, picture.
+- **seed**: the number every random choice of the screensaver is drawn from, so that a frame can be computed again. Proposed.
+- **entry**: how the screensaver arrives over the desktop: cells turn black one after another, from a line on one side, at speeds that change from place to place, until the whole grid is black. Proposed. Rejected: transition, intro.
+- **front**: the cells the entry has just reached, which show a faint mark for a moment before they turn black. Proposed. Rejected: edge.
+- **covered**: said of a cell the entry has reached; an uncovered cell lets the desktop show through. Proposed.
+- **hand-over**: the moments after the entry, while the scene fades in over the black. Proposed. Rejected: transition.
+- **scene**: what the screensaver shows once the entry is over: things in a light 3D space, seen by a camera that never moves, written into the grid as glyphs. Proposed. Rejected: effect, animation.
+- **flow**: one thin line that passes through a scene's space and fades: a head that moves along a wavy way and a trail behind it, born, seen for some seconds, then gone. Proposed. Rejected: particle (a point, and the blur of the reference screensaver), fluid (the maintainer's image, not the thing).
+- **trail**: the part of a flow behind its head, dimmer towards its end, drawn with glyphs that follow its direction. Proposed. Rejected: tail.
