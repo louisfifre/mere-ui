@@ -3,7 +3,7 @@
 
 use mere_app::{App, Event};
 use mere_win32::Renderer;
-use saver::{Clock, Desktop, SaverApp};
+use saver::{Clock, SaverApp};
 use screensaver::Params;
 use std::time::Instant;
 
@@ -15,7 +15,8 @@ const FRAMES: usize = 30;
 fn the_frame_time_of_the_entry_and_the_scene_at_4k() {
     mere_log::add_sink(mere_log::stderr_sink(mere_log::Level::Info));
     let mut r = Renderer::offscreen(W, H, 1.0).expect("renderer");
-    let mut app = SaverApp::new(1, Params::default(), Clock::Fixed(0.0), Some(Desktop::Light));
+    // No stand-in desktop: the window draws none, the live desktop shows through.
+    let mut app = SaverApp::new(1, Params::default(), Clock::Fixed(0.0), None);
 
     let started = Instant::now();
     app.start(&mut r);
@@ -46,4 +47,40 @@ fn the_frame_time_of_the_entry_and_the_scene_at_4k() {
             println!("scene: {:.1} lit cells a frame", lit as f64 / FRAMES as f64);
         }
     }
+}
+
+/// The scene keeps few cells lit (the core's tests bound it at 5 %), but a person can raise that with
+/// `--set`: this draws every cell of the 4K grid lit, one text command each, the most a frame can hold.
+#[test]
+fn the_frame_time_of_a_full_grid_of_glyphs_at_4k() {
+    use mere_app::Gfx;
+    use mere_draw::{Cmd, DrawList, Weight};
+    use mere_math::{Color, Vec2};
+    let p = Params::default();
+    let mut r = Renderer::offscreen(W, H, 1.0).expect("renderer");
+    let (cols, rows) = screensaver::Saver::grid_for(&p, W, H);
+    let glyphs = ['-', '/', '|', '\\', '.', '·'];
+    let mut list = DrawList::default();
+    for row in 0..rows {
+        for col in 0..cols {
+            let g = 0.1 + 0.25 * ((row as usize * 7 + col as usize * 3) % 4) as f32 / 4.0;
+            list.cmds.push(Cmd::Text {
+                at: Vec2::new(col as f32 * p.cell_px + 8.0, row as f32 * p.cell_px + 4.0),
+                text: glyphs[(row as usize + col as usize) % glyphs.len()].to_string(),
+                size: p.glyph_px,
+                color: Color { r: g, g, b: g, a: 1.0 },
+                weight: Weight::default(),
+            });
+        }
+    }
+    let began = Instant::now();
+    for _ in 0..FRAMES {
+        r.begin(Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 });
+        r.draw_list(&list);
+        r.end();
+    }
+    r.read_rgba().expect("read back");
+    let ms = began.elapsed().as_secs_f64() * 1e3 / FRAMES as f64;
+    println!("full grid: {ms:.2} ms a frame for {} glyphs at {W} x {H}, mean of {FRAMES}", list.cmds.len());
+    assert!(cfg!(debug_assertions) || ms < 2000.0, "a full grid takes {ms} ms");
 }
