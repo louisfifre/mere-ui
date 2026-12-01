@@ -43,23 +43,53 @@ pub fn js_str(s: &str) -> String {
 /// One seed's spread as a JS object literal: what a page needs to compute every grain of the entry for any
 /// setting but the style. `w` and `h` are the display's size; `starts` the `STARTS_MAX` starting points the seed
 /// drew, in device pixels, and `places` their words; `lobes` the outline's four lobes (a cos phase, a sin
-/// phase); `lseed`, `dseed` and `sseed` the hash seeds of the lumps, the bumps and the grains' own delays. For the
-/// circuit, `map` is the coarse map, base64 of little-endian u16, whole or only the part `part` holds (first
-/// column, first row, columns, rows), for a page that shows one crop of the screen; `oc` and `or` are where that
-/// part starts. The organic spread has no map: a page computes its way.
+/// phase); `lseed`, `dseed` and `sseed` the hash seeds of the lumps, the bumps and the grains' own delays. `style`
+/// is 0 organic, 1 circuit, 2 pressure. For the circuit and the pressure style, `map` is the coarse map, base64
+/// of little-endian u16, whole or only the part `part` holds (first column, first row, columns, rows), for a page
+/// that shows one crop of the screen; `oc` and `or` are where that part starts. The pressure style adds `band`
+/// (the same squares, where the band of grain ends) and `profile` (65 floats: how far across the band the mean
+/// square has gone at each sixty-fourth of the thresholds). The organic spread has no map: a page computes its way.
 pub fn spread_js(s: &Spread, part: Option<(u32, u32, u32, u32)>) -> String {
+    spread_js_with(s, part, None, None)
+}
+
+/// `spread_js`, with the map given (`map`, a whole coarse map of the spread's size, for the circuit with its
+/// pockets filled: the object then says `filled:1` and a page does not fill it again), and the maps' base64 kept
+/// in `pool` when there is one, so that crops that share a part hold it once: the object then names `M[k]`, a
+/// global the page defines as the pool.
+pub fn spread_js_with(s: &Spread, part: Option<(u32, u32, u32, u32)>, map: Option<&[u16]>, mut pool: Option<&mut Vec<String>>) -> String {
     let (oc, or, mc, mr) = part.unwrap_or((0, 0, s.cols, s.rows));
     assert!(oc + mc <= s.cols && or + mr <= s.rows, "the part leaves the coarse map");
-    let mut map = Vec::with_capacity(mc as usize * mr as usize * 2);
-    for r in or..or + mr {
-        for c in oc..oc + mc {
-            map.extend(s.map[(r * s.cols + c) as usize].to_le_bytes());
+    let mut cut = |from: &[u16]| {
+        let mut out = Vec::with_capacity(mc as usize * mr as usize * 2);
+        for r in or..or + mr {
+            for c in oc..oc + mc {
+                out.extend(from[(r * s.cols + c) as usize].to_le_bytes());
+            }
         }
-    }
+        let text = base64(&out);
+        match pool.as_deref_mut() {
+            Some(pool) => {
+                let k = pool.iter().position(|t| *t == text).unwrap_or_else(|| {
+                    pool.push(text);
+                    pool.len() - 1
+                });
+                format!("M[{k}]")
+            }
+            None => format!("\"{text}\""),
+        }
+    };
     let pairs = |v: Vec<[f32; 2]>| v.iter().map(|[a, b]| format!("[{a:?},{b:?}]")).collect::<Vec<_>>().join(",");
+    let style = match s.style {
+        Style::Organic => 0,
+        Style::Circuit => 1,
+        Style::Pressure => 2,
+    };
+    let (map_text, band_text) = (cut(map.unwrap_or(&s.map)), if s.band.is_empty() { "\"\"".to_string() } else { cut(&s.band) });
+    let profile = if s.style == Style::Pressure { s.profile.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>().join(",") } else { String::new() };
     format!(
-        "{{style:{},w:{},h:{},starts:[{}],places:[{}],lobes:[{}],lseed:{},cols:{},rows:{},px:{},oc:{oc},or:{or},mc:{mc},mr:{mr},dpx:{:?},ds:{:?},ss:{:?},dseed:{},sseed:{},map:\"{}\"}}",
-        (s.style == Style::Circuit) as u32,
+        "{{style:{style},filled:{},w:{},h:{},starts:[{}],places:[{}],lobes:[{}],lseed:{},cols:{},rows:{},px:{},oc:{oc},or:{or},mc:{mc},mr:{mr},dpx:{:?},ds:{:?},ss:{:?},dseed:{},sseed:{},map:{map_text},band:{band_text},profile:[{profile}]}}",
+        map.is_some() as u32,
         s.width,
         s.height,
         pairs(s.starts.iter().map(|st| st.point).collect()),
@@ -74,13 +104,20 @@ pub fn spread_js(s: &Spread, part: Option<(u32, u32, u32, u32)>) -> String {
         s.speckle_seconds,
         s.detail_seed,
         s.speckle_seed,
-        base64(&map)
     )
 }
 
+/// The blue-noise table for a page, as the JS declaration `ENTRY_JS` reads: `BLUE`, a `Uint16Array` of 4096 ranks,
+/// 64 columns wide, row-major. A page puts it after `ENTRY_JS`, where `b64` is defined.
+pub fn blue_js() -> String {
+    let bytes: Vec<u8> = screensaver::blue::ranks().iter().flat_map(|r| r.to_le_bytes()).collect();
+    format!("const BLUE=new Uint16Array(b64(\"{}\").buffer);", base64(&bytes))
+}
+
 /// The part of a spread's coarse map that the crop of the display from (`x`, `y`), `w` x `h` device pixels,
-/// reads: the squares under it and one more on each side, for a grain that straddles a square's edge. The organic
-/// spread has no map: no part.
+/// reads: the squares under it and one more on each side, for a grain that straddles a square's edge (and for the
+/// pressure style's bilinear read). `spread_js` cuts the band map the same way. The organic spread has no map: no
+/// part.
 pub fn map_part(s: &Spread, x: u32, y: u32, w: u32, h: u32) -> (u32, u32, u32, u32) {
     if s.px == 0 {
         return (0, 0, 0, 0);
@@ -134,9 +171,16 @@ pub fn presets_js() -> String {
 /// `s` (an object by `Params` field name, all of them: the lumps' size is not a setting a person moves) for the
 /// spread `S`: grain, roughness, seconds, the spread curve's inverse table, the open starts and their openings,
 /// the outline's wobble and lumps, the longest way, the darkening's time and table, the bits and the passage grey.
+/// The pattern: `BLUE` (a page's own `blue_js()`, defined after this code) is the 64 x 64 blue-noise ranks; with
+/// `entry_pattern` at 0.5 or more the threshold of a grain is its rank's, the moment the dither would have made it
+/// black (`darken` times the inverse darkening curve read at one minus the threshold) is added to its arrival, and
+/// the shade is a step from clear to black. `fillPockets(map, cols, rows, fill)` is `fill_pockets` of `entry.rs`
+/// in integers; the renderer uses it on a circuit spread's whole map when `entry_circuit_fill` is above 0 (a
+/// spread that says `filled` holds its map already filled, as the entry board's crops do). The pressure style
+/// (`S.style` 2) reads two maps, `S.map` and `S.band`, and the 65 values of `S.profile`.
 /// `entryEnd(S, s)` is when the page's clock has every grain black: the spread's time, the darkening's, and a
 /// millisecond. `EntryGL(canvas)` gives a renderer, or null without WebGL2: `setSpread(S)` takes a spread (the
-/// organic one or the circuit one; the page chooses by the style setting), and `draw(t, s, v)` paints the entry
+/// organic, the circuit or the pressure one; the page chooses by the style setting), and `draw(t, s, v)` paints the entry
 /// at `t` seconds into the whole canvas; `v.origin` is the display pixel at the canvas's top-left, `v.width` and
 /// `v.height` the display's size, `v.scale` the display pixels per canvas pixel (1 shows the grains exactly;
 /// above 1 a canvas pixel shows one grain, not a mean), and `v.raw` writes the opacity and the grey as the red and
@@ -152,6 +196,8 @@ pub fn presets_js() -> String {
 pub const ENTRY_JS: &str = r#"const F=Math.fround;
 function decodeSpread(S){
   const b=b64(S.map); S.map=new Uint16Array(b.buffer,0,S.mc*S.mr);
+  const bb=b64(S.band); S.band=new Uint16Array(bb.buffer,0,bb.length>>1);
+  const pr=new Float32Array(68).fill(1); S.profile.forEach((v,i)=>pr[i]=v); S.profile=pr;
   S.starts=S.starts.map(p=>[F(p[0]),F(p[1])]); S.lobes=S.lobes.map(p=>[F(p[0]),F(p[1])]);
   S.dpx=F(S.dpx); S.ds=F(S.ds); S.ss=F(S.ss); return S;
 }
@@ -212,7 +258,9 @@ function entryPace(S,s){
     lumpZero:noise32(S.lseed,F(first[0]/lumpPx),F(first[1]/lumpPx)), longest:1,
     darken:Math.max(F(s.entry_darken_seconds),F(0.05)),
     darkenTable:curveTable(s.entry_darken_curve_x1,s.entry_darken_curve_y1,s.entry_darken_curve_x2,s.entry_darken_curve_y2),
-    bits:Math.min(8,count(s.entry_bits)), grey:cl(s.entry_passage_grey,0,255)
+    bits:Math.min(8,count(s.entry_bits)), grey:cl(s.entry_passage_grey,0,255),
+    spaced:F(s.entry_pattern)>=0.5, fill:F(s.entry_circuit_fill),
+    inverseDarken:curveInverse(s.entry_darken_curve_x1,s.entry_darken_curve_y1,s.entry_darken_curve_x2,s.entry_darken_curve_y2)
   };
   if(S.style===0){
     if(k.starts>1){
@@ -224,16 +272,48 @@ function entryPace(S,s){
   }
   return k;
 }
+// fillPockets is `fill_pockets` of entry.rs in integers: the circuit's map with its pockets eaten from their rim.
+function heapPush(h,k){ let i=h.length; h.push(k); while(i>0){ const p=(i-1)>>1; if(h[p]<=k) break; h[i]=h[p]; i=p; } h[i]=k; }
+function heapPop(h){
+  const top=h[0], last=h.pop(), n=h.length;
+  if(n>0){ let i=0; for(;;){ let c=2*i+1; if(c>=n) break; if(c+1<n&&h[c+1]<h[c]) c++; if(h[c]>=last) break; h[i]=h[c]; i=c; } h[i]=last; }
+  return top;
+}
+function fillPockets(map,cols,rows,fill){
+  const n=cols*rows, M=4194304, close=new Uint16Array(n), near=(i,f)=>{
+    const c=i%cols, r=(i-c)/cols;
+    if(c>0) f(i-1); if(c+1<cols) f(i+1); if(r>0) f(i-cols); if(r+1<rows) f(i+cols);
+  };
+  // The widest way to a side: a max-heap (negated keys) seeded by the outer ring at its own map value.
+  let heap=[];
+  for(let i=0;i<n;i++){ const c=i%cols, r=(i-c)/cols; if(c===0||r===0||c+1===cols||r+1===rows){ close[i]=map[i]; heapPush(heap,-(map[i]*M+i)); } }
+  while(heap.length){
+    const k=-heapPop(heap), i=k%M, v=(k-i)/M;
+    if(v<close[i]) continue;
+    near(i,j=>{ const nv=Math.min(v,map[j]); if(nv>close[j]){ close[j]=nv; heapPush(heap,-(nv*M+j)); } });
+  }
+  const pocket=new Uint8Array(n); for(let i=0;i<n;i++) pocket[i]=close[i]<map[i]?1:0;
+  const step=Math.max(1,Math.round(F(F(65535/(cols+rows))/F(fill))));
+  const out=Float64Array.from(map); heap=[];
+  for(let i=0;i<n;i++) heap.push(out[i]*M+i);
+  heap.sort((a,b)=>a-b);
+  while(heap.length){
+    const k=heapPop(heap), i=k%M, ti=(k-i)/M;
+    if(ti>out[i]) continue;
+    near(i,j=>{ if(!pocket[j]) return; const nt=Math.max(ti+step,close[j]); if(nt<out[j]){ out[j]=nt; heapPush(heap,nt*M+j); } });
+  }
+  return Uint16Array.from(out,v=>Math.min(v,65535));
+}
 function entryEnd(S,s){ return Math.max(F(s.entry_seconds),F(0.1))+Math.max(F(s.entry_darken_seconds),F(0.05))+0.001; }
 const ENTRY_VS=`#version 300 es
 void main(){ vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2)); gl_Position=vec4(p*2.0-1.0,0.0,1.0); }`;
 const ENTRY_FS=`#version 300 es
 precision highp float; precision highp int; precision highp usampler2D;
-uniform usampler2D uMap; uniform uvec2 uCoarse, uOrig; uniform float uPx, uDpx, uDs, uSs;
+uniform usampler2D uMap, uBand, uBlue; uniform uvec2 uCoarse, uOrig; uniform float uPx, uDpx, uDs, uSs;
 uniform uint uDseed, uSseed, uLseed, uStyle, uGrain, uNStarts;
 uniform vec2 uStarts[4]; uniform vec2 uLobes[4]; uniform float uOpen[4];
 uniform float uWobble, uLumpPx, uLump, uLumpZero, uLongest, uDarkenSeconds;
-uniform vec4 uSpread[17]; uniform vec4 uDarken[17];
+uniform vec4 uSpread[17]; uniform vec4 uDarken[17]; uniform vec4 uInvDarken[17]; uniform vec4 uProfile[17]; uniform bool uSpaced;
 uniform float uRough, uT, uSeconds, uSteps, uGrey;
 uniform vec2 uOrigin; uniform vec2 uDisplay; uniform float uScale, uCanvasH; uniform bool uRaw;
 out vec4 o;
@@ -259,7 +339,23 @@ float readDarken(float u){
   float a=uDarken[i>>2][i&3], b=uDarken[(i+1)>>2][(i+1)&3];
   return a+(b-a)*f;
 }
+float readInvDarken(float u){
+  float v=clamp(u,0.0,1.0)*64.0; int i=min(int(floor(v)),63); float f=v-float(i);
+  float a=uInvDarken[i>>2][i&3], b=uInvDarken[(i+1)>>2][(i+1)&3];
+  return a+(b-a)*f;
+}
+float readProfile(float u){
+  float v=clamp(u,0.0,1.0)*64.0; int i=min(int(floor(v)),63); float f=v-float(i);
+  float a=uProfile[i>>2][i&3], b=uProfile[(i+1)>>2][(i+1)&3];
+  return a+(b-a)*f;
+}
 float m(uint c,uint r){ return float(texelFetch(uMap,ivec2(int(c-uOrig.x),int(r-uOrig.y)),0).r)/65535.0; }
+float mb(uint c,uint r){ return float(texelFetch(uBand,ivec2(int(c-uOrig.x),int(r-uOrig.y)),0).r)/65535.0; }
+// The grain's threshold: the blue-noise rank's when the pattern is spaced, else the 4 x 4 dither's.
+float thr(uint gx,uint gy){
+  if(uSpaced) return (float(texelFetch(uBlue,ivec2(int(gx&63u),int(gy&63u)),0).r)+0.5)/4096.0;
+  return (BAYER[(gy&3u)*4u+(gx&3u)]+0.5)/16.0;
+}
 float organicWay(float x,float y){
   float best=3.0e38;
   for(uint k=0u;k<uNStarts;k++){
@@ -283,6 +379,14 @@ float arrival(uint gx,uint gy){
   float c, detail=0.0;
   if(uStyle==0u){
     c=organicWay(x,y)/uLongest;
+  } else if(uStyle==2u){
+    float bt=thr(gx,gy);
+    float fx=clamp(x/uPx-0.5,0.0,float(uCoarse.x)-1.0), fy=clamp(y/uPx-0.5,0.0,float(uCoarse.y)-1.0);
+    uint x0=uint(fx), y0=uint(fy), x1=min(x0+1u,uCoarse.x-1u), y1=min(y0+1u,uCoarse.y-1u);
+    float tx=fx-float(x0), ty=fy-float(y0);
+    float ms=(m(x0,y0)*(1.0-tx)+m(x1,y0)*tx)*(1.0-ty)+(m(x0,y1)*(1.0-tx)+m(x1,y1)*tx)*ty;
+    float me=(mb(x0,y0)*(1.0-tx)+mb(x1,y0)*tx)*(1.0-ty)+(mb(x0,y1)*(1.0-tx)+mb(x1,y1)*tx)*ty;
+    c=ms+(me-ms)*readProfile(bt);
   } else {
     c=m(min(uint(x/uPx),uCoarse.x-1u),min(uint(y/uPx),uCoarse.y-1u));
   }
@@ -295,6 +399,7 @@ float arrival(uint gx,uint gy){
 }
 float opacity(float since){
   if(since<0.0) return 0.0;
+  if(uSpaced) return 1.0;
   float x=since/uDarkenSeconds; if(x>=1.0) return 1.0;
   return readDarken(x);
 }
@@ -308,7 +413,10 @@ void main(){
   vec2 dp=floor(uOrigin+(vec2(cx,cy)+0.5)*uScale);
   if(dp.x<0.0||dp.y<0.0||dp.x>=uDisplay.x||dp.y>=uDisplay.y){ o=vec4(0.0); return; }
   uint gx=uint(dp.x)/uGrain, gy=uint(dp.y)/uGrain;
-  vec2 s=shade(opacity(uT-arrival(gx,gy)),(BAYER[(gy&3u)*4u+(gx&3u)]+0.5)/16.0);
+  float d=thr(gx,gy), at=arrival(gx,gy);
+  // Spaced: the moment the dither would have made the grain black is folded into its arrival, and it is a step.
+  if(uSpaced) at=at+uDarkenSeconds*readInvDarken(1.0-d);
+  vec2 s=shade(opacity(uT-at),d);
   if(uRaw){ o=vec4(s.x/255.0,s.y/255.0,0.0,1.0); return; }
   float al=s.x/255.0; o=vec4(vec3(s.y/255.0*al),al);
 }`;
@@ -320,20 +428,27 @@ function EntryGL(canvas){
   const prog=gl.createProgram(); gl.attachShader(prog,sh(gl.VERTEX_SHADER,ENTRY_VS)); gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,ENTRY_FS));
   gl.linkProgram(prog); if(!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
-  const U={}; for(const n of ["uMap","uCoarse","uOrig","uPx","uDpx","uDs","uSs","uDseed","uSseed","uLseed","uStyle","uGrain","uNStarts","uStarts","uLobes","uOpen","uWobble","uLumpPx","uLump","uLumpZero","uLongest","uDarkenSeconds","uSpread","uDarken","uRough","uT","uSeconds","uSteps","uGrey","uOrigin","uDisplay","uScale","uCanvasH","uRaw"]) U[n]=gl.getUniformLocation(prog,n);
-  const tex=gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,tex);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-  gl.uniform1i(U.uMap,0);
-  let cur=null, paceKey="", pace=null;
-  const KEYS=["entry_grain_px","entry_roughness","entry_seconds","entry_spread_curve_x1","entry_spread_curve_y1","entry_spread_curve_x2","entry_spread_curve_y2","entry_starts","entry_start_gap","entry_wobble","entry_lump_px","entry_darken_seconds","entry_darken_curve_x1","entry_darken_curve_y1","entry_darken_curve_x2","entry_darken_curve_y2","entry_bits","entry_passage_grey"];
+  const U={}; for(const n of ["uMap","uBand","uBlue","uInvDarken","uProfile","uSpaced","uCoarse","uOrig","uPx","uDpx","uDs","uSs","uDseed","uSseed","uLseed","uStyle","uGrain","uNStarts","uStarts","uLobes","uOpen","uWobble","uLumpPx","uLump","uLumpZero","uLongest","uDarkenSeconds","uSpread","uDarken","uRough","uT","uSeconds","uSteps","uGrey","uOrigin","uDisplay","uScale","uCanvasH","uRaw"]) U[n]=gl.getUniformLocation(prog,n);
+  // Three integer textures, read as they are: the coarse map (unit 0), the pressure band's end (unit 1) and the
+  // blue-noise ranks (unit 2, 64 x 64, uploaded once from the page's BLUE).
+  const mk=unit=>{ const t=gl.createTexture(); gl.activeTexture(gl.TEXTURE0+unit); gl.bindTexture(gl.TEXTURE_2D,t);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST); return t; };
+  const put=(unit,w,h,data)=>{ gl.activeTexture(gl.TEXTURE0+unit); gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,w,h,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,data); };
+  mk(0); mk(1); mk(2);
+  gl.uniform1i(U.uMap,0); gl.uniform1i(U.uBand,1); gl.uniform1i(U.uBlue,2);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
+  put(2,64,64,BLUE);
+  let cur=null, paceKey="", pace=null, mapKey="";
+  const KEYS=["entry_grain_px","entry_roughness","entry_seconds","entry_spread_curve_x1","entry_spread_curve_y1","entry_spread_curve_x2","entry_spread_curve_y2","entry_starts","entry_start_gap","entry_wobble","entry_lump_px","entry_darken_seconds","entry_darken_curve_x1","entry_darken_curve_y1","entry_darken_curve_x2","entry_darken_curve_y2","entry_bits","entry_passage_grey","entry_pattern","entry_circuit_fill"];
   return {
     gl,
     setSpread(S){
       if(cur===S) return; cur=S; paceKey="";
-      gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-      // The organic spread has no map: a 1 x 1 texture the shader never reads.
-      if(S.mc>0&&S.mr>0) gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,S.mc,S.mr,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,S.map);
-      else gl.texImage2D(gl.TEXTURE_2D,0,gl.R16UI,1,1,0,gl.RED_INTEGER,gl.UNSIGNED_SHORT,new Uint16Array(1));
+      // The organic spread has no map, and only the pressure spread a band: a 1 x 1 texture the shader never reads.
+      const some=S.mc>0&&S.mr>0;
+      put(0,some?S.mc:1,some?S.mr:1,some?S.map:new Uint16Array(1)); mapKey="";
+      put(1,some&&S.band.length?S.mc:1,some&&S.band.length?S.mr:1,some&&S.band.length?S.band:new Uint16Array(1));
+      gl.uniform4fv(U.uProfile,S.profile);
       gl.uniform2ui(U.uCoarse,Math.max(1,S.cols),Math.max(1,S.rows)); gl.uniform2ui(U.uOrig,S.oc,S.or); gl.uniform1f(U.uPx,Math.max(1,S.px)); gl.uniform1f(U.uDpx,S.dpx);
       gl.uniform1f(U.uDs,S.ds); gl.uniform1f(U.uSs,S.ss); gl.uniform1ui(U.uStyle,S.style);
       gl.uniform1ui(U.uDseed,S.dseed>>>0); gl.uniform1ui(U.uSseed,S.sseed>>>0); gl.uniform1ui(U.uLseed,S.lseed>>>0);
@@ -343,12 +458,22 @@ function EntryGL(canvas){
       const key=KEYS.map(n=>s[n]).join();
       if(key!==paceKey){ pace=entryPace(cur,s); paceKey=key; }
       const k=pace;
+      // The circuit with its pockets filled: the map computed here from the seed's whole map, again when the fill
+      // changes (a spread whose map is already filled, or only a part, is drawn as it is).
+      const fillNow=cur.style===1&&k.fill>0&&!cur.filled&&cur.mc===cur.cols&&cur.mr===cur.rows;
+      const want=fillNow?"f"+k.fill:"plain";
+      if(want!==mapKey){
+        let map=cur.map;
+        if(fillNow){ if(!cur.fills||cur.fills.key!==k.fill) cur.fills={key:k.fill,map:fillPockets(cur.map,cur.cols,cur.rows,k.fill)}; map=cur.fills.map; }
+        put(0,cur.mc>0?cur.mc:1,cur.mr>0?cur.mr:1,cur.mc>0?map:new Uint16Array(1)); mapKey=want;
+      }
+      gl.uniform1i(U.uSpaced,k.spaced?1:0); gl.uniform4fv(U.uInvDarken,k.inverseDarken);
       gl.uniform1ui(U.uGrain,k.grain); gl.uniform1f(U.uRough,k.roughness); gl.uniform1f(U.uT,t); gl.uniform1f(U.uSeconds,k.seconds);
       gl.uniform4fv(U.uSpread,k.spread); gl.uniform4fv(U.uDarken,k.darkenTable); gl.uniform1f(U.uDarkenSeconds,k.darken);
       gl.uniform1ui(U.uNStarts,k.starts); gl.uniform1fv(U.uOpen,new Float32Array(k.open));
       gl.uniform1f(U.uWobble,k.wobble); gl.uniform1f(U.uLumpPx,k.lumpPx); gl.uniform1f(U.uLump,k.lump);
       gl.uniform1f(U.uLumpZero,k.lumpZero); gl.uniform1f(U.uLongest,k.longest);
-      gl.uniform1f(U.uSteps,(1<<k.bits)-1); gl.uniform1f(U.uGrey,k.grey);
+      gl.uniform1f(U.uSteps,k.spaced?1:(1<<k.bits)-1); gl.uniform1f(U.uGrey,k.grey);
       gl.uniform2f(U.uOrigin,v.origin[0],v.origin[1]); gl.uniform2f(U.uDisplay,v.width,v.height);
       gl.uniform1f(U.uScale,v.scale); gl.uniform1f(U.uCanvasH,canvas.height);
       gl.uniform1i(U.uRaw,v.raw?1:0);
@@ -361,7 +486,12 @@ function EntryGL(canvas){
 /// Where a seed's entry starts, in one short English line for a page's corner.
 pub fn drawn_text(s: &Spread, starts: u32) -> String {
     let words: Vec<String> = s.starts.iter().take(starts as usize).map(|st| place_text(st.place)).collect();
-    format!("{} spread from {}", if s.style == Style::Circuit { "circuit" } else { "organic" }, words.join(", then "))
+    let style = match s.style {
+        Style::Organic => "organic",
+        Style::Circuit => "circuit",
+        Style::Pressure => "pressure",
+    };
+    format!("{style} spread from {}", words.join(", then "))
 }
 
 /// A starting place in a few words.
