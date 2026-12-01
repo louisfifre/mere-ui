@@ -6,6 +6,9 @@ use crate::rand::{hash, range, smoothstep};
 use mere_math::{Mat4, Vec3};
 use std::f32::consts::TAU;
 
+/// The characters a trail's head is written with when `code_share` is above 0.
+pub const CODE_GLYPHS: &str = "0123456789abcdef{}<>=;";
+
 pub struct Scene {
     seed: u64,
     p: Params,
@@ -104,14 +107,16 @@ impl Scene {
             let intensity = fade * env * tail * depth_f;
             let cur = self.project(q).map(|(x, y)| (x, y, intensity));
             if let (Some(a), Some(b)) = (prev, cur) {
-                self.segment(a, (b.0, b.1), out);
+                self.segment(a, (b.0, b.1), (j, n, hg), out);
             }
             prev = cur;
         }
     }
 
-    /// One segment from `a` (with its intensity) to `b`, in cells.
-    fn segment(&self, a: (f32, f32, f32), b: (f32, f32), out: &mut Frame) {
+    /// One segment from `a` (with its intensity) to `b`, in cells. `trail` is the segment's sample index,
+    /// the trail's sample count and the flow's generation hash.
+    fn segment(&self, a: (f32, f32, f32), b: (f32, f32), trail: (usize, usize, u64), out: &mut Frame) {
+        let (j, n, hg) = trail;
         let p = &self.p;
         let intensity = a.2;
         let grey = (intensity * p.grey_max).round();
@@ -120,6 +125,7 @@ impl Scene {
         }
         let (dx, dy) = (b.0 - a.0, b.1 - a.1);
         let len = (dx * dx + dy * dy).sqrt();
+        let code = (j as f32) < p.code_share * n as f32;
         let glyph = if len < p.depth_glyph_cells {
             '·'
         } else if intensity < p.faint_share {
@@ -147,10 +153,17 @@ impl Scene {
             if x < 0.0 || y < 0.0 || x >= self.cols as f32 || y >= self.rows as f32 {
                 continue;
             }
-            let cell = &mut out.cells[y as usize * self.cols as usize + x as usize];
+            let index = y as usize * self.cols as usize + x as usize;
+            let cell = &mut out.cells[index];
             // The brightest mark wins where flows cross.
             if cell.grey < grey {
-                cell.glyph = glyph;
+                cell.glyph = if code && glyph != '·' && glyph != '.' {
+                    // Hashed on the cell, so a character stays still while a trail passes over it instead of flickering.
+                    let at = hash(hg, index as u64) as usize % CODE_GLYPHS.len();
+                    CODE_GLYPHS.as_bytes()[at] as char
+                } else {
+                    glyph
+                };
                 cell.grey = grey;
             }
         }

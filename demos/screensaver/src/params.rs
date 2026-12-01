@@ -130,4 +130,6 @@ params! {
     group_spread: f32 = 1.2;
     /// Longest delay of a member behind its shoal's leader.
     group_lag_seconds: f32 = 0.5;
+    /// Share of a trail, from its head, written as characters of code instead of direction marks.
+    code_share: f32 = 0.0;
 }
