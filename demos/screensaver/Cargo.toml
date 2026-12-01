@@ -1,0 +1,11 @@
+[package]
+name = "screensaver"
+description = "The pure core of a character screensaver: a frame of character cells from a seed, parameters and a time; the entry that spreads to black, and thin flows in 3D."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+mere-math.workspace = true
+mere-log.workspace = true
