@@ -17,6 +17,7 @@ pub mod frame;
 pub mod params;
 pub mod rand;
 pub mod scene;
+pub mod variants;
 
 pub use entry::{Entry, Grain, Side};
 pub use frame::{Cell, EMPTY, Frame};
