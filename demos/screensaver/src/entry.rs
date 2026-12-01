@@ -3,7 +3,7 @@
 //! has nothing to do with the character cells.
 //!
 //! A grain's shade is a pure function of its arrival time, its place value, its spot in a 4 x 4 dither and
-//! the clock, through a `Look` that is the same for every grain: a window uploads the arrival map and the place
+//! the clock less the look's lead, through a `Look` that is the same for every grain: a window uploads the arrival map and the place
 //! values once, as two textures, and a shader computes every shade from them and the time.
 
 use crate::params::Params;
@@ -24,7 +24,7 @@ pub enum Side {
 pub enum Grain {
     /// Not reached yet: the desktop shows, dimmed by the veil if there is one.
     Desktop,
-    /// Reached and still on its ramp, in a grey above black.
+    /// Reached and still on its ramp, not black yet.
     Front,
     Black,
 }
@@ -52,16 +52,23 @@ pub fn dither(gx: u32, gy: u32) -> f32 {
 }
 
 /// The uniforms of the shade: one value each for the whole display, fixed for one seed and one look.
+///
+/// Two kinds of look. The grey look (the first round's): the veil dims the desktop, then the front turns a grain
+/// to an opaque grey that falls to black. The black look: one opacity of black per grain, rising without a step
+/// from 0 (the desktop itself) to 1, the veil being the early part of that same curve; only black at a rising
+/// opacity is sure never to lighten a desktop the window cannot read, so a passage grey is an option, nothing more.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
+    /// The black look rather than the grey one.
+    pub black: bool,
+    /// Black look: the grey a grain passes through at half opacity, 0 at both ends.
+    pub passage_grey: f32,
     pub peak_grey: f32,
     /// This seed's ramp, before the place changes it.
     pub ramp_seconds: f32,
     pub ramp_by_place: f32,
     /// This seed's bend.
     pub bend: f32,
-    pub waves: f32,
-    pub wave_depth: f32,
     pub dither_steps: f32,
     pub veil_seconds: f32,
     pub veil_alpha: f32,
@@ -74,26 +81,66 @@ impl Look {
         (self.ramp_seconds * (1.0 + self.ramp_by_place * (2.0 * place - 1.0))).max(0.05)
     }
 
-    /// The veil, `ahead` seconds before the front (`ahead` > 0): black at a rising opacity, nothing beyond the veil's reach.
-    pub fn veil(&self, ahead: f32) -> Shade {
-        if self.veil_seconds <= 0.0 || ahead >= self.veil_seconds {
-            return Shade::CLEAR;
-        }
-        let a = self.veil_alpha.clamp(0.0, 1.0) * smoothstep(self.veil_seconds, 0.0, ahead);
-        Shade { alpha: (a * 255.0).round() as u8, grey: 0 }
+    /// Seconds between the start of the entry and the front of a grain whose arrival is 0: the veil's reach,
+    /// so that at the start every grain shows the desktop, the veil included.
+    pub fn lead(&self) -> f32 {
+        self.veil_seconds.max(0.0)
     }
 
-    /// The ramp, at share `x` of it gone (0 at the front, 1 at black), for a grain of dither threshold `d`:
-    /// opaque, its grey falling from the peak to 0.
+    /// The veil's opacity `ahead` seconds before the front (`ahead` > 0), 0 beyond its reach.
+    pub fn veil_opacity(&self, ahead: f32) -> f32 {
+        if self.veil_seconds <= 0.0 || ahead >= self.veil_seconds {
+            return 0.0;
+        }
+        self.veil_alpha.clamp(0.0, 1.0) * smoothstep(self.veil_seconds, 0.0, ahead)
+    }
+
+    /// The black look's opacity before the dither, `since` seconds from the front at place `place`: the veil's
+    /// curve, then the ramp's. Continuous everywhere, the front included.
+    pub fn opacity(&self, since: f32, place: f32) -> f32 {
+        if since < 0.0 { self.veil_opacity(-since) } else { self.ramp_opacity(since / self.ramp(place)) }
+    }
+
+    /// The black look's opacity at share `x` of the ramp gone: from where the veil stops to 1, as
+    /// 1 - (1 - from) x (1 - x)^bend. A bend over 1 comes fast and then eats slowly.
+    pub fn ramp_opacity(&self, x: f32) -> f32 {
+        if x >= 1.0 {
+            return 1.0;
+        }
+        let from = self.veil_opacity(0.0);
+        1.0 - (1.0 - from) * (1.0 - x.max(0.0)).powf(self.bend.max(0.0))
+    }
+
+    /// The black look's shade at opacity `a` for a grain of dither threshold `d`: the opacity in
+    /// `dither_steps` levels spread by the dither (1 step: each grain is the desktop or black), and the
+    /// passage grey, 4 a (1 - a) of it.
+    pub fn black_shade(&self, a: f32, d: f32) -> Shade {
+        let mut a = a.clamp(0.0, 1.0);
+        if self.dither_steps >= 1.0 {
+            let n = self.dither_steps.round();
+            a = ((a * n + d).floor() / n).min(1.0);
+        }
+        let grey = self.passage_grey.clamp(0.0, 255.0) * 4.0 * a * (1.0 - a);
+        Shade { alpha: (a * 255.0).round() as u8, grey: grey.round() as u8 }
+    }
+
+    /// The shade `ahead` seconds before the front (`ahead` > 0), for a grain of dither threshold `d`. The grey
+    /// look's veil is black at a rising opacity, never dithered.
+    pub fn before(&self, ahead: f32, d: f32) -> Shade {
+        let a = self.veil_opacity(ahead);
+        if self.black { self.black_shade(a, d) } else { Shade { alpha: (a * 255.0).round() as u8, grey: 0 } }
+    }
+
+    /// The ramp, at share `x` of it gone (0 at the front, 1 at black), for a grain of dither threshold `d`.
+    /// The grey look: opaque, its grey falling from the peak to 0. The black look: its opacity rising to 1.
     pub fn on_ramp(&self, x: f32, d: f32) -> Shade {
         if x >= 1.0 {
             return Shade::BLACK;
         }
-        let x = x.max(0.0);
-        let mut g = (1.0 - x).powf(self.bend.max(0.0));
-        if self.waves > 0.0 {
-            g *= 1.0 - self.wave_depth.clamp(0.0, 1.0) * 0.5 * (1.0 - (std::f32::consts::TAU * self.waves * x).cos());
+        if self.black {
+            return self.black_shade(self.ramp_opacity(x), d);
         }
+        let mut g = (1.0 - x.max(0.0)).powf(self.bend.max(0.0));
         if self.dither_steps >= 1.0 {
             let n = self.dither_steps.round();
             g = ((g * n + d).floor() / n).min(1.0);
@@ -105,7 +152,7 @@ impl Look {
     /// (`since` < 0 is before): the whole formula a shader would hold.
     pub fn shade(&self, since: f32, place: f32, d: f32) -> Shade {
         if since < 0.0 {
-            return self.veil(-since);
+            return self.before(-since, d);
         }
         let r = self.ramp(place);
         if since >= r { Shade::BLACK } else { self.on_ramp(since / r, d) }
@@ -215,12 +262,12 @@ impl Entry {
             patch_px: pick(0xE9, p.entry_patch_px_min, p.entry_patch_px_max),
         };
         let look = Look {
+            black: p.entry_black >= 0.5,
+            passage_grey: p.entry_passage_grey,
             peak_grey: p.entry_peak_grey,
             ramp_seconds: pick(0xEA, p.entry_ramp_seconds_min, p.entry_ramp_seconds_max),
             ramp_by_place: p.entry_ramp_by_place,
             bend: pick(0xEB, p.entry_bend_min, p.entry_bend_max),
-            waves: p.entry_waves,
-            wave_depth: p.entry_wave_depth,
             dither_steps: p.entry_dither_steps,
             veil_seconds: p.entry_veil_seconds,
             veil_alpha: p.entry_veil_alpha,
@@ -304,7 +351,8 @@ impl Entry {
             }
         }
         // A millisecond more, so that rounding never leaves a grain short of black at the end.
-        Entry { side, grain, cols: gcols, rows: grows, look, drawn, arrival, place, end: end + 1e-3 }
+        let end = end + look.lead() + 1e-3;
+        Entry { side, grain, cols: gcols, rows: grows, look, drawn, arrival, place, end }
     }
 
     /// Seconds after the start at which each grain square is reached, row-major: what a window receives.
@@ -317,6 +365,12 @@ impl Entry {
         &self.place
     }
 
+    /// Seconds from the start to the time 0 of the arrival map (the look's lead): a grain's front passes at
+    /// `lead() + arrivals()[i]`, which a window adds, as the map does not hold it.
+    pub fn lead(&self) -> f64 {
+        self.look.lead() as f64
+    }
+
     /// When every grain is black: the scene starts here.
     pub fn end(&self) -> f64 {
         self.end as f64
@@ -324,7 +378,7 @@ impl Entry {
 
     /// Where grain square `i` stands at time `t`: Desktop before its arrival, Front on its ramp, then Black.
     pub fn state(&self, t: f64, i: usize) -> Grain {
-        let since = t - self.arrival[i] as f64;
+        let since = t - self.lead() - self.arrival[i] as f64;
         if since < 0.0 {
             Grain::Desktop
         } else if since < self.look.ramp(self.place[i]) as f64 {
@@ -337,7 +391,7 @@ impl Entry {
     /// What grain square `i` shows at time `t`.
     pub fn shade(&self, t: f64, i: usize) -> Shade {
         let (gx, gy) = ((i % self.cols as usize) as u32, (i / self.cols as usize) as u32);
-        self.look.shade((t - self.arrival[i] as f64) as f32, self.place[i], dither(gx, gy))
+        self.look.shade((t - self.lead() - self.arrival[i] as f64) as f32, self.place[i], dither(gx, gy))
     }
 
     /// `shade` for every square into `out` (resized to cols*rows): the cost a CPU window would pay per frame.

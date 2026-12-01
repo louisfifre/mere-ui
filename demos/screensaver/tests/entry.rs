@@ -1,5 +1,6 @@
 use screensaver::variants::{ENTRY_VARIANTS, VARIANTS, entry_variant};
-use screensaver::{Entry, Grain, Params, Saver, Shade, Side};
+use screensaver::entry::dither;
+use screensaver::{Entry, Grain, Look, Params, Saver, Shade, Side};
 
 const W: u32 = 960;
 const H: u32 = 540;
@@ -100,10 +101,12 @@ fn the_entry_only_grows_and_only_darkens() {
                 let on = *g != Grain::Desktop;
                 assert!(on || !was[i], "{}: square {i} back to the desktop at t = {t}", v.name);
                 assert!(sh.alpha >= alpha[i], "{}: square {i} lets more desktop through at t = {t}", v.name);
-                assert!(!on || sh.alpha == 255, "{}: square {i} reached but not opaque at t = {t}", v.name);
+                // The grey look turns a grain opaque at its front; the black look only goes on rising there.
+                assert!(!on || e.look.black || sh.alpha == 255, "{}: square {i} reached but not opaque at t = {t}", v.name);
                 was[i] = on;
                 alpha[i] = sh.alpha;
-                n += on as usize;
+                // Touched: reached, or dimmed by a veil that comes before the front.
+                n += (on || sh.alpha > 0) as usize;
             }
             counts.push(n);
         }
@@ -133,6 +136,93 @@ fn the_entry_ends_all_black() {
 }
 
 #[test]
+fn every_variant_starts_on_the_desktop() {
+    // The entry starts the look's lead before the first front, so a veil too rises from nothing.
+    for v in &ENTRY_VARIANTS {
+        for seed in 0..5 {
+            let e = Entry::new(seed, &v.params(), W, H);
+            assert!(painted(&e, 0.0).iter().all(|s| s.alpha == 0), "{} seed {seed}: some desktop is hidden at the start", v.name);
+        }
+    }
+}
+
+/// The colour over a desktop of grey `under`, averaged over the 16 spots of the dither: what the eye sees of a
+/// 4 x 4 block of grains.
+fn block(look: &Look, since: f32, under: f32) -> f32 {
+    (0..16u32)
+        .map(|b| {
+            let s = look.shade(since, 0.5, dither(b & 3, b >> 2));
+            let a = s.alpha as f32 / 255.0;
+            under * (1.0 - a) + s.grey as f32 * a
+        })
+        .sum::<f32>()
+        / 16.0
+}
+
+/// The most a 4 x 4 block changes, over a black and a white desktop, between two instants `dt` apart, from the
+/// veil's reach to black.
+fn largest_change(look: &Look, dt: f32) -> f32 {
+    let mut worst = 0.0f32;
+    let mut since = -look.lead() - 0.5;
+    while since < look.ramp(0.5) + 0.5 {
+        for under in [0.0, 255.0] {
+            worst = worst.max((block(look, since + dt, under) - block(look, since, under)).abs());
+        }
+        since += dt / 4.0;
+    }
+    worst
+}
+
+/// Above this, a change from one frame to the next at 60 Hz reads as a step: a tenth of the range.
+const STEP: f32 = 25.5;
+
+#[test]
+fn the_black_look_has_no_step() {
+    // The opacity of one grain before its dither changes by at most 0.03 in 1/60 s anywhere, the front
+    // included, and a 4 x 4 block (the dither's levels averaged, the density for one-bit) by less than a tenth
+    // of the range over a black or a white desktop. Measured on 2026-12-01: 4.0 to 15.9 levels for the black
+    // look (one-bit the most), 90 and 147 for the grey look.
+    let dt = 1.0 / 60.0;
+    let mut black = 0;
+    for v in &ENTRY_VARIANTS {
+        let look = Entry::new(1, &v.params(), 320, 180).look;
+        let worst = largest_change(&look, dt);
+        println!("{}: a 4 x 4 block changes by {worst:.1} levels at most in 1/60 s", v.name);
+        if !look.black {
+            // The grey look's step, the one the black look removes, so that the bound is known to see it.
+            assert!(worst > STEP, "{}: the grey look shows no step ({worst:.1})", v.name);
+            continue;
+        }
+        black += 1;
+        assert!(worst < STEP, "{}: a block changes by {worst:.1} levels in 1/60 s", v.name);
+        for place in [0.0, 0.5, 1.0] {
+            let mut since = -look.lead() - 0.5;
+            while since < look.ramp(place) + 0.5 {
+                let d = (look.opacity(since + dt, place) - look.opacity(since, place)).abs();
+                assert!(d <= 0.03, "{}: the opacity moves by {d:.3} at {since:.3} s from the front", v.name);
+                since += dt / 4.0;
+            }
+        }
+    }
+    assert!(black >= 3, "only {black} variants have the black look");
+}
+
+#[test]
+fn one_bit_grows_by_density() {
+    let look = Entry::new(1, &entry_variant("one-bit").unwrap().params(), 320, 180).look;
+    assert_eq!(look.dither_steps, 1.0);
+    let mut since = -0.5;
+    while since < look.ramp(0.5) + 0.5 {
+        let shades: Vec<Shade> = (0..16u32).map(|b| look.shade(since, 0.5, dither(b & 3, b >> 2))).collect();
+        assert!(shades.iter().all(|s| *s == Shade::CLEAR || *s == Shade::BLACK), "a grain neither desktop nor black at {since}");
+        let density = shades.iter().filter(|s| **s == Shade::BLACK).count() as f32 / 16.0;
+        let want = look.opacity(since, 0.5);
+        assert!((density - want).abs() <= 1.0 / 32.0 + 1e-4, "density {density} for an opacity of {want} at {since}");
+        since += 0.01;
+    }
+}
+
+#[test]
 fn the_reference_keeps_the_first_entry_s_two_states() {
     let p = Params::default();
     let e = Entry::new(6, &p, W, H);
@@ -150,11 +240,11 @@ fn the_reference_keeps_the_first_entry_s_two_states() {
     }
 }
 
-/// The distinct shades one grain passes through, sampled at 60 a second from 3 s before its arrival to black.
+/// The distinct shades one grain passes through, sampled at 60 a second from 1 s before the veil reaches it to black.
 fn levels(e: &Entry, i: usize) -> usize {
-    let a = e.arrivals()[i] as f64;
+    let a = e.lead() + e.arrivals()[i] as f64;
     let mut seen: Vec<Shade> = Vec::new();
-    let mut t = a - 3.0;
+    let mut t = a - e.lead() - 1.0;
     while t <= e.end() {
         let s = e.shade(t, i);
         if !seen.contains(&s) {
@@ -167,21 +257,25 @@ fn levels(e: &Entry, i: usize) -> usize {
 
 #[test]
 fn a_grain_passes_through_many_levels() {
-    // Measured on 2026-12-01: 3 for the reference (desktop, grey, black); 80 to 170 for the smooth
-    // variants, 6 for one grain of the dithered one.
-    for v in &ENTRY_VARIANTS[1..] {
+    // Measured on 2026-12-01: 3 for the defaults (desktop, grey, black); 80 to 170 for a smooth look, 6 for one
+    // grain of a dithered one. One-bit has 2 by nature: its density is tested apart.
+    for v in &ENTRY_VARIANTS {
+        let p = v.params();
+        if p.entry_dither_steps.round() == 1.0 {
+            continue;
+        }
         let e = Entry::new(2, &v.params(), W, H);
         let i = e.arrivals().len() / 2 + e.cols as usize / 2;
         let n = levels(&e, i);
         println!("{}: {n} levels for the middle grain", v.name);
-        if v.name == "dithered" {
-            // One grain steps through few greys; the depth is in the texture of the band, so it is counted across
-            // the grains on their ramp at one moment.
-            let t = 0.5 * e.drawn.seconds as f64;
-            let mut greys: Vec<u8> = painted(&e, t).iter().filter(|s| s.alpha == 255).map(|s| s.grey).collect();
-            greys.sort();
-            greys.dedup();
-            assert!(n >= 5 && greys.len() >= 5, "{}: {n} levels, {} greys in the band", v.name, greys.len());
+        if p.entry_dither_steps >= 1.0 {
+            // One grain steps through few levels; the depth is in the texture of the band, so it is counted across
+            // the grains between the desktop and black at one moment.
+            let t = e.lead() + 0.5 * e.drawn.seconds as f64;
+            let mut band: Vec<Shade> = painted(&e, t).into_iter().filter(|s| *s != Shade::CLEAR && *s != Shade::BLACK).collect();
+            band.sort_by_key(|s| (s.alpha, s.grey));
+            band.dedup();
+            assert!(n >= 5 && band.len() >= 3, "{}: {n} levels, {} shades in the band", v.name, band.len());
         } else {
             assert!(n >= 40, "{}: only {n} levels", v.name);
         }
@@ -199,7 +293,7 @@ fn entry_variants_change_the_look_only() {
             assert_eq!(a.places(), b.places(), "{} seed {seed}: the place values changed", v.name);
         }
     }
-    assert!(entry_variant("long-ramp").is_some() && entry_variant("no-such-entry").is_none());
+    assert!(entry_variant("one-bit").is_some() && entry_variant("no-such-entry").is_none());
 }
 
 #[test]

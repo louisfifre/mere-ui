@@ -3,7 +3,7 @@
 #![allow(dead_code)]
 
 use screensaver::entry::dither;
-use screensaver::{Entry, Frame, Saver};
+use screensaver::{Entry, Frame, Saver, Shade};
 use std::fmt::Write as _;
 
 /// IBM Plex Mono, Latin-1 subset; its licence comment stays in each page that embeds it.
@@ -86,43 +86,81 @@ pub fn place_bytes(entry: &Entry) -> Vec<u8> {
     entry.places().iter().map(|&p| (p * 255.0).round().clamp(0.0, 255.0) as u8).collect()
 }
 
-/// Steps of the baked ramp: a grain's grey is read at its share of the ramp gone, to 1/RAMP_STEPS.
+/// Steps of the baked ramp: a grain's shade is read at its share of the ramp gone, to 1/RAMP_STEPS.
 pub const RAMP_STEPS: usize = 128;
 
-/// The entry's look baked for a page, as a JS object literal, so the page reads tables and holds no formula:
-/// `endf`, the frame at which every grain is black; `veil`, base64 bytes, the veil's opacity `k` frames before
-/// the front at index k-1 (empty without a veil); `inv`, base64 little-endian f32, for each place byte the
-/// share of the ramp one frame covers; `ramp`, base64 bytes, the grey at step s of the ramp for dither spot b
-/// (row y & 3, column x & 3, b = (y & 3) * 4 + (x & 3)) at index s * 16 + b.
+/// The entry's look baked for a page, as a JS object literal, so the page reads tables and holds no formula.
+/// Every table holds indices into `pal`, base64 pairs of bytes (opacity, grey), as a look passes through at most
+/// 256 shades. `endf`, the frame at which every grain is black; `lead`, the frames from the start to the front
+/// of a grain whose arrival is frame 0; `pre`, base64 bytes, the shade `k` frames before the front for dither
+/// spot b (row y & 3, column x & 3, b = (y & 3) * 4 + (x & 3)) at index (k - 1) * 16 + b, empty without a veil;
+/// `inv`, base64 little-endian f32, for each place byte the share of the ramp one frame covers; `ramp`, base64
+/// bytes, the shade at step s of the ramp for dither spot b at index s * 16 + b.
 pub fn look_js(entry: &Entry, fps: u32) -> String {
     let look = &entry.look;
     let fps_f = fps as f32;
-    let mut veil = Vec::new();
-    let mut k = 1;
-    loop {
-        let s = look.veil(k as f32 / fps_f);
-        if s.alpha == 0 {
+    let mut pal: Vec<Shade> = vec![Shade::CLEAR];
+    let mut index = |s: Shade| -> u8 {
+        let k = pal.iter().position(|&p| p == s).unwrap_or_else(|| {
+            pal.push(s);
+            pal.len() - 1
+        });
+        assert!(k < 256, "the look passes through more than 256 shades");
+        k as u8
+    };
+    let mut pre = Vec::new();
+    for k in 1.. {
+        let row: Vec<Shade> = (0..16u32).map(|b| look.before(k as f32 / fps_f, dither(b & 3, b >> 2))).collect();
+        if row.iter().all(|&s| s == Shade::CLEAR) {
             break;
         }
-        veil.push(s.alpha);
-        k += 1;
+        pre.extend(row.into_iter().map(&mut index));
     }
     let inv: Vec<u8> = (0..256).flat_map(|u| (1.0 / (look.ramp(u as f32 / 255.0) * fps_f)).to_le_bytes()).collect();
     let mut ramp = Vec::with_capacity(RAMP_STEPS * 16);
     for s in 0..RAMP_STEPS {
         let x = (s as f32 + 0.5) / RAMP_STEPS as f32;
         for b in 0..16u32 {
-            ramp.push(look.on_ramp(x, dither(b & 3, b >> 2)).grey);
+            ramp.push(index(look.on_ramp(x, dither(b & 3, b >> 2))));
         }
     }
+    let pal: Vec<u8> = pal.iter().flat_map(|s| [s.alpha, s.grey]).collect();
     format!(
-        "{{endf:{},veil:\"{}\",inv:\"{}\",ramp:\"{}\"}}",
+        "{{endf:{},lead:{},pal:\"{}\",pre:\"{}\",inv:\"{}\",ramp:\"{}\"}}",
         (entry.end() * fps as f64).ceil() as u32,
-        base64(&veil),
+        lead_frames(entry, fps),
+        base64(&pal),
+        base64(&pre),
         base64(&inv),
         base64(&ramp)
     )
 }
+
+/// The look's lead in whole frames: the variants choose leads that fall on a frame at 30 fps.
+pub fn lead_frames(entry: &Entry, fps: u32) -> i64 {
+    (entry.lead() * fps as f64).round() as i64
+}
+
+/// The page's side of `look_js`: `decodeLook` turns the tables into arrays and the palette into pixels, and
+/// `shadeInto` writes one frame's pixels (canvas ImageData, little-endian RGBA) for a map of arrival frames.
+pub const SHADE_JS: &str = r#"function decodeLook(L){
+  const p=b64(L.pal); L.pal=new Uint32Array(p.length/2);
+  for(let k=0;k<L.pal.length;k++){ const a=p[2*k], g=p[2*k+1]; L.pal[k]=(a<<24|g<<16|g<<8|g)>>>0; }
+  L.pre=b64(L.pre); L.inv=new Float32Array(b64(L.inv).buffer); L.ramp=b64(L.ramp); return L;
+}
+function shadeInto(px,arr,place,cols,f,L){
+  const V=L.pre.length/16, K=L.ramp.length/16, rows=arr.length/cols, P=L.pal;
+  for(let y=0,i=0;y<rows;y++){
+    const by=(y&3)<<2;
+    for(let x=0;x<cols;x++,i++){
+      const d=f-L.lead-arr[i];
+      if(d<0){ px[i]=-d<=V?P[L.pre[(-d-1)*16+(by|(x&3))]]:0; continue; }
+      const s=d*L.inv[place[i]];
+      if(s>=1){ px[i]=0xFF000000; continue; }
+      px[i]=P[L.ramp[Math.min(K-1,(s*K)|0)*16+(by|(x&3))]];
+    }
+  }
+}"#;
 
 /// What the seed drew, in one short English line for a page's corner.
 pub fn drawn_text(entry: &Entry) -> String {
@@ -137,27 +175,6 @@ pub fn drawn_text(entry: &Entry) -> String {
         entry.look.bend
     )
 }
-
-/// The page side of `look_js`: `decodeLook(L)` turns its strings into arrays once, and `shadeInto(px, arr, place,
-/// cols, f, L)` writes every grain's pixel (0xAABBGGRR, as an ImageData's Uint32Array holds it) at frame `f`, from
-/// the arrival frames `arr` and the place bytes `place`. Needs the page's `b64`.
-pub const SHADE_JS: &str = r#"function decodeLook(L){
-  L.veil=b64(L.veil); L.inv=new Float32Array(b64(L.inv).buffer); L.ramp=b64(L.ramp); return L;
-}
-function shadeInto(px,arr,place,cols,f,L){
-  const V=L.veil.length, K=L.ramp.length/16, rows=arr.length/cols;
-  for(let y=0,i=0;y<rows;y++){
-    const by=(y&3)<<2;
-    for(let x=0;x<cols;x++,i++){
-      const d=f-arr[i];
-      if(d<0){ px[i]=-d<=V?(L.veil[-d-1]<<24)>>>0:0; continue; }
-      const s=d*L.inv[place[i]];
-      if(s>=1){ px[i]=0xFF000000; continue; }
-      const g=L.ramp[Math.min(K-1,(s*K)|0)*16+(by|(x&3))];
-      px[i]=(0xFF000000|g<<16|g<<8|g)>>>0;
-    }
-  }
-}"#;
 
 /// How many frames lie between two scene times at `fps`.
 pub fn scene_frame_count(from: f64, to: f64, fps: u32) -> usize {
@@ -231,17 +248,19 @@ mod tests {
         let look = &entry.look;
         let a = entry_frames(entry, fps)[i] as i64;
         let p = place_bytes(entry)[i];
-        let d = f - a;
+        let (gx, gy) = ((i % entry.cols as usize) as u32, (i / entry.cols as usize) as u32);
+        let d = f - lead_frames(entry, fps) - a;
         if d < 0 {
-            return (look.veil(-d as f32 / fps as f32).alpha, 0);
+            let s = look.before(-d as f32 / fps as f32, screensaver::entry::dither(gx, gy));
+            return (s.alpha, s.grey);
         }
         let s = d as f32 / (look.ramp(p as f32 / 255.0) * fps as f32);
         if s >= 1.0 {
             return (255, 0);
         }
-        let (gx, gy) = ((i % entry.cols as usize) as u32, (i / entry.cols as usize) as u32);
         let step = ((s * RAMP_STEPS as f32) as usize).min(RAMP_STEPS - 1);
-        (255, look.on_ramp((step as f32 + 0.5) / RAMP_STEPS as f32, screensaver::entry::dither(gx, gy)).grey)
+        let s = look.on_ramp((step as f32 + 0.5) / RAMP_STEPS as f32, screensaver::entry::dither(gx, gy));
+        (s.alpha, s.grey)
     }
 
     #[test]
@@ -253,26 +272,39 @@ mod tests {
             assert!(look_js(&e, fps).starts_with("{endf:"));
             // The page works in whole frames and on a byte of place, so it is compared with the core at the
             // frame's own time, for a grain whose arrival falls on a frame: there, only the ramp's step differs.
-            let (mut worst, mut n) = (0i32, 0);
+            let (mut worst, mut far, mut n) = (0i32, 0, 0);
+            let lead = lead_frames(&e, fps);
+            assert!((e.lead() * fps as f64 - lead as f64).abs() < 1e-3, "{}: a lead off the frames", v.name);
             for i in (0..e.arrivals().len()).step_by(97) {
                 let a = e.arrivals()[i] as f64 * fps as f64;
                 if (a - a.floor()).abs() > 0.02 {
                     continue;
                 }
-                for f in a.floor() as i64 - 60..a.floor() as i64 + 120 {
-                    let want = e.look.shade(((f as f64 - a.floor()) / fps as f64) as f32, (e.places()[i] * 255.0).round() / 255.0, {
+                let front = a.floor() as i64 + lead;
+                for f in front - 120..front + 120 {
+                    let want = e.look.shade(((f - front) as f64 / fps as f64) as f32, (e.places()[i] * 255.0).round() / 255.0, {
                         let (gx, gy) = ((i % e.cols as usize) as u32, (i / e.cols as usize) as u32);
                         screensaver::entry::dither(gx, gy)
                     });
                     let got = baked(&e, fps, f, i);
-                    worst = worst.max((want.grey as i32 - got.1 as i32).abs()).max((want.alpha as i32 - got.0 as i32).abs());
+                    let off = (want.grey as i32 - got.1 as i32).abs().max((want.alpha as i32 - got.0 as i32).abs());
+                    worst = worst.max(off);
+                    far += (off > 8) as usize;
                     n += 1;
                 }
             }
             assert!(n > 0, "{}: no grain arrives on a frame", v.name);
-            // One step of the ramp is 1/128 of it: a few greys on the steepest bend, a whole dither step at most.
-            let most = if v.name == "dithered" { 40 } else { 8 };
-            assert!(worst <= most, "{}: the baked look is {worst} levels away from the core", v.name);
+            // One step of the ramp is 1/128 of it: a few levels on the steepest bend, or, rarely, a whole dither
+            // level where the step's middle falls on the other side of a grain's threshold.
+            let p = v.params();
+            let level = if p.entry_dither_steps >= 1.0 {
+                let top = if p.entry_black >= 0.5 { 255.0 } else { p.entry_peak_grey };
+                (top / p.entry_dither_steps.round()).ceil() as i32 + 1
+            } else {
+                8
+            };
+            assert!(worst <= level, "{}: the baked look is {worst} levels away from the core", v.name);
+            assert!(far * 20 <= n, "{}: {far} of {n} baked shades are more than 8 levels away", v.name);
         }
     }
 

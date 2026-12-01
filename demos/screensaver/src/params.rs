@@ -111,13 +111,17 @@ params! {
     entry_bend_min: f32 = 0.0;
     /// Most bend.
     entry_bend_max: f32 = 0.0;
-    /// Waves of grey along the ramp: 0 none, 3 lets the black come in three passes.
-    entry_waves: f32 = 0.0;
-    /// How deep each wave dips towards black (0 none, 1 to black).
-    entry_wave_depth: f32 = 0.6;
-    /// 0 descends in smooth greys; n > 0 descends in n greys spread by an ordered 4 x 4 dither.
+    /// 0 the grey look: the front turns a grain to an opaque grey. 1 the black look: one opacity of black per
+    /// grain rising from 0 to 1 with no step, the veil its early part, the ramp's bend shaping the rest.
+    entry_black: f32 = 0.0;
+    /// Black look only: the grey (0..255) a grain passes through at half opacity, 0 at both ends. Above 0 it
+    /// can lighten a desktop darker than it, which the window cannot see.
+    entry_passage_grey: f32 = 0.0;
+    /// 0 descends smoothly; n > 0 descends in n levels spread by an ordered 4 x 4 dither: levels of grey in the
+    /// grey look, of opacity in the black look (1: each grain is the desktop or black).
     entry_dither_steps: f32 = 0.0;
-    /// How long before the front a veil of black starts to dim the desktop; 0 is no veil.
+    /// How long before the front a veil of black starts to dim the desktop; 0 is no veil. The entry starts this
+    /// long before the first front, so the veil too starts from the desktop.
     entry_veil_seconds: f32 = 0.0;
     /// Opacity the veil reaches just before the front (0..1).
     entry_veil_alpha: f32 = 0.5;

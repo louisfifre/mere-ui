@@ -17,12 +17,12 @@ const TEXT_FR: &[(&str, &str)] = &[
     ("intro", "Chaque variante d'entrée joue en boucle avec trois graines : l'écran entier, réduit, sur un faux bureau. La bande du dessous en montre un morceau au grain réel de l'écran, avec la première graine. Une graine change le côté, le nombre de départs, la durée et l'inégalité de l'étalement."),
     ("seed", "graine"),
     ("strip", "Au grain réel de l'écran (2 pixels), graine {seed}."),
-    ("reference", "La première entrée, gardée pour y comparer les autres : un gris de 60 pendant 0,3 s, puis le noir."),
-    ("long-ramp", "Une longue rampe douce, du gris 110 au noir en 2 à 3 s, qui tombe vite puis laisse une longue traîne sombre : la bande derrière le front se lit-elle comme une matière qui a de la profondeur ?"),
-    ("ramp-by-place", "La même rampe, mais sa longueur change selon l'endroit, d'un quart à presque le double : une profondeur inégale fait-elle plus matière qu'une bande régulière ?"),
-    ("waves", "Trois vagues de gris le long de la rampe : le noir semble-t-il venir en passes successives ?"),
     ("dithered", "La descente en quatre gris répartis par une trame ordonnée : une fine texture de grains se lit-elle mieux qu'un gris lisse ?"),
     ("veil-ahead", "Un voile noir court 1,5 s devant le front, jusqu'à moitié sombre : le bureau semble-t-il s'assombrir avant de partir ?"),
+    ("black-fade", "La trame de dithered, mais en noir dont l'opacité monte depuis le bureau lui-même, en quatre niveaux, vite puis lentement sur 2 à 3 s : est-ce le même style, sans le saut vers le gris au front ?"),
+    ("one-bit", "Chaque grain est soit le bureau, soit noir ; seule la part de grains noirs grandit, sur 2,5 à 3,5 s : l'aspect pixel porte-t-il le style ?"),
+    ("long-veil", "Le voile comme début de la même descente : il part 3,5 s avant le front, atteint 60 % au front, et le front ne fait que le finir : un seul mouvement qui couvre la plus grande part de l'écran ?"),
+    ("grey-passage", "La descente de black-fade, qui passe par un gris bas, jusqu'à 48 à mi-opacité : ajoute-t-il de la matière sur un bureau clair, et voit-on qu'il éclaircit un bureau sombre ?"),
 ];
 
 /// A page this big or bigger is refused: the conversation that shows it has a limit.

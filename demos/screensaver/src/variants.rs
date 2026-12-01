@@ -44,47 +44,6 @@ pub const VARIANTS: [Variant; 6] = [
 
 pub const ENTRY_VARIANTS: [Variant; 6] = [
     Variant {
-        name: "reference",
-        question: "The first entry, kept to compare the others against: one grey of 60 for 0.3 s, then black.",
-        sets: &[],
-    },
-    Variant {
-        name: "long-ramp",
-        question: "A long soft ramp, from grey 110 to black over 2 to 3 s, falling fast then a long dark tail: does the band behind the front read as matter with depth?",
-        sets: &[
-            ("entry_peak_grey", 110.0),
-            ("entry_ramp_seconds_min", 2.0),
-            ("entry_ramp_seconds_max", 3.0),
-            ("entry_bend_min", 1.4),
-            ("entry_bend_max", 2.2),
-        ],
-    },
-    Variant {
-        name: "ramp-by-place",
-        question: "The same ramp, but its length changes by place, from a quarter to nearly twice: does an uneven depth look more like matter than an even band?",
-        sets: &[
-            ("entry_peak_grey", 110.0),
-            ("entry_ramp_seconds_min", 1.6),
-            ("entry_ramp_seconds_max", 2.4),
-            ("entry_ramp_by_place", 0.75),
-            ("entry_bend_min", 1.2),
-            ("entry_bend_max", 2.0),
-        ],
-    },
-    Variant {
-        name: "waves",
-        question: "Three waves of grey along the ramp: does the black seem to come in successive passes?",
-        sets: &[
-            ("entry_peak_grey", 110.0),
-            ("entry_ramp_seconds_min", 2.5),
-            ("entry_ramp_seconds_max", 3.5),
-            ("entry_bend_min", 1.0),
-            ("entry_bend_max", 1.4),
-            ("entry_waves", 3.0),
-            ("entry_wave_depth", 0.7),
-        ],
-    },
-    Variant {
         name: "dithered",
         question: "The descent in four greys spread by an ordered dither: does a fine texture of grains read better than a smooth grey?",
         sets: &[
@@ -107,6 +66,57 @@ pub const ENTRY_VARIANTS: [Variant; 6] = [
             ("entry_bend_max", 2.0),
             ("entry_veil_seconds", 1.5),
             ("entry_veil_alpha", 0.5),
+        ],
+    },
+    Variant {
+        name: "black-fade",
+        question: "The dither of dithered, but in black at a rising opacity from the desktop itself, in four levels, fast then slow over 2 to 3 s: is it the same style without the jump to grey at the front?",
+        sets: &[
+            ("entry_black", 1.0),
+            ("entry_ramp_seconds_min", 2.0),
+            ("entry_ramp_seconds_max", 3.0),
+            ("entry_bend_min", 1.4),
+            ("entry_bend_max", 2.2),
+            ("entry_dither_steps", 4.0),
+        ],
+    },
+    Variant {
+        name: "one-bit",
+        question: "Each grain is either the desktop or black, and only the share of black grains grows, over 2.5 to 3.5 s: does the pixel look carry the style?",
+        sets: &[
+            ("entry_black", 1.0),
+            ("entry_ramp_seconds_min", 2.5),
+            ("entry_ramp_seconds_max", 3.5),
+            ("entry_bend_min", 1.4),
+            ("entry_bend_max", 2.0),
+            ("entry_dither_steps", 1.0),
+        ],
+    },
+    Variant {
+        name: "long-veil",
+        question: "The veil as the start of the same descent: it reaches 3.5 s ahead, comes to 60 % at the front, and the front only finishes it: one movement that covers most of the screen?",
+        sets: &[
+            ("entry_black", 1.0),
+            ("entry_ramp_seconds_min", 2.0),
+            ("entry_ramp_seconds_max", 3.0),
+            ("entry_bend_min", 1.4),
+            ("entry_bend_max", 2.0),
+            ("entry_dither_steps", 4.0),
+            ("entry_veil_seconds", 3.5),
+            ("entry_veil_alpha", 0.6),
+        ],
+    },
+    Variant {
+        name: "grey-passage",
+        question: "The descent of black-fade passing through a low grey, up to 48 at half opacity: does it add matter on a light desktop, and is the lightening of a dark one seen?",
+        sets: &[
+            ("entry_black", 1.0),
+            ("entry_passage_grey", 48.0),
+            ("entry_ramp_seconds_min", 2.0),
+            ("entry_ramp_seconds_max", 3.0),
+            ("entry_bend_min", 1.4),
+            ("entry_bend_max", 2.2),
+            ("entry_dither_steps", 4.0),
         ],
     },
 ];
