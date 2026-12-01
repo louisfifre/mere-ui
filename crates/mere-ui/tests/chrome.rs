@@ -264,3 +264,33 @@ fn t1_a_tip_shows_after_its_delay_and_a_press_hides_it() {
     let (_, _, l) = tipped(&mut ui, 8.0);
     assert_eq!(tip_text(&l), None);
 }
+
+// ---- the window buttons ----
+
+#[test]
+fn the_window_buttons_ask_the_window_and_maximise_turns_into_restore() {
+    use mere_app::WindowRequest;
+    use mere_ui::{WindowWords, chrome_icons};
+    let words = WindowWords { minimize: "Minimise", maximize: "Maximise", restore: "Restore", close: "Close" };
+    let mut ui = Ui::new(Theme::dark());
+    let mut ids = [mere_ui::Id::ROOT; 3];
+    frame(&mut ui, |ui| ids = ui.window_buttons("ends", false, words).ids);
+    let wanted = [WindowRequest::Minimize, WindowRequest::ToggleMaximize, WindowRequest::Close];
+    for (id, want) in ids.into_iter().zip(wanted) {
+        let r = ui.rect(id).expect("laid out");
+        let c = Vec2::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+        ui.event(&Event::PointerMoved { pos: c });
+        frame(&mut ui, |ui| drop(ui.window_buttons("ends", false, words)));
+        ui.event(&Event::PointerDown { pos: c, button: Button::Left, clicks: 1 });
+        frame(&mut ui, |ui| drop(ui.window_buttons("ends", false, words)));
+        ui.event(&Event::PointerUp { pos: c, button: Button::Left });
+        let mut got = None;
+        frame(&mut ui, |ui| got = ui.window_buttons("ends", false, words).request);
+        assert_eq!(got, Some(want));
+    }
+    // Maximised, the middle button draws the restore icon.
+    let shape = |list: &DrawList| list.cmds.iter().filter_map(|c| match c { Cmd::Shape { figures, .. } => Some(figures.clone()), _ => None }).collect::<Vec<_>>();
+    let restored = shape(&frame(&mut ui, |ui| drop(ui.window_buttons("ends", true, words))));
+    assert!(restored.contains(&chrome_icons().restore.figures));
+    assert!(!restored.contains(&chrome_icons().maximize.figures));
+}
