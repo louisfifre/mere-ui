@@ -5,6 +5,7 @@
 //! of window, a screensaver's: over every display, transparent where the frame is, closed at the first input.
 
 mod clipboard;
+mod cursor;
 mod fonts;
 mod icon;
 mod ime;
@@ -20,7 +21,7 @@ pub use icon::Icon;
 pub use place::Placement;
 pub use process::SystemLauncher;
 pub use renderer::Renderer;
-pub use saver::run_saver;
+pub use saver::{run_saver, screen_px};
 pub use scheme::{reduced_motion, system_dark};
 pub use window::{Frame, run, run_with};
 

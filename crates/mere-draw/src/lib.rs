@@ -17,7 +17,8 @@ pub const DISSOLVE_CURVE: usize = 65;
 /// the map: clear before it, then over `seconds` the opacity `curve` gives, read at the share of `seconds` gone
 /// with a straight line between its two nearest values, then opaque. It is shown in `steps` steps spread by a
 /// 4 x 4 ordered dither; the grey is `passage_grey x 4 a (1 - a)` at opacity a. Drawn over what the target holds:
-/// `under x (1 - a) + grey x a`, or the live desktop under a transparent window.
+/// `under x (1 - a) + grey x a`, or the live desktop under a transparent window. `view` says where it is drawn
+/// and which part of the map it shows; `DissolveView::WHOLE` is the whole target at one pixel per map pixel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dissolve {
     pub times: TimesId,
@@ -35,6 +36,24 @@ pub struct Dissolve {
     pub curve: [f32; DISSOLVE_CURVE],
     /// The grey at half opacity, 0 to 255.
     pub passage_grey: f32,
+    pub view: DissolveView,
+}
+
+/// Where a dissolve is drawn and which part of its map it shows. `WHOLE` covers the target from pixel (0, 0)
+/// at one target pixel per map pixel, as before views existed.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct DissolveView {
+    /// The target rectangle in device pixels: x, y, width, height; a width or height of 0 means the whole target.
+    pub target: [u32; 4],
+    /// The pixel of the map's picture (map square times square_px) shown at the rectangle's top-left.
+    pub origin: [u32; 2],
+    /// Map pixels per target pixel, at least 1: 1 shows the real grain, N keeps one pixel in N each way
+    /// (plain subsampling, never a mean).
+    pub stride: u32,
+}
+
+impl DissolveView {
+    pub const WHOLE: DissolveView = DissolveView { target: [0, 0, 0, 0], origin: [0, 0], stride: 1 };
 }
 
 /// How heavy text is drawn: the page uses regular and the 600 weight of its main button.

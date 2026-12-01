@@ -1,5 +1,8 @@
 //! The entry drawn by the GPU over a stand-in desktop equals the core's CPU reference, pixel by pixel.
 
+use mere_app::{App, Event, Gfx};
+use mere_draw::{Dissolve, DissolveView, TimesId};
+use mere_math::Color;
 use saver::{Clock, Desktop, SaverApp, stand_in};
 use screensaver::entry::dither;
 use screensaver::{Params, Saver, Shade};
@@ -11,7 +14,7 @@ const H: u32 = 240;
 type Setting = (&'static str, f32);
 
 /// An entry variant, then settings moved over it: every preset, and the ends of the sliders.
-const CASES: [(&str, &[Setting]); 12] = [
+const CASES: [(&str, &[Setting]); 13] = [
     ("one-bit", &[]),
     ("blob", &[]),
     ("circuit", &[]),
@@ -24,6 +27,7 @@ const CASES: [(&str, &[Setting]); 12] = [
     ("one-bit", &[("entry_pattern", 1.0)]),
     ("blob", &[("entry_pattern", 1.0)]),
     ("circuit", &[("entry_circuit_fill", 2.0)]),
+    ("one-bit-tight", &[]),
 ];
 
 fn params((name, settings): (&str, &[Setting])) -> Params {
@@ -158,4 +162,92 @@ fn the_entry_starts_on_the_desktop_and_ends_black() {
             }
         }
     }
+}
+
+const GROUND: [u8; 3] = [204, 102, 51];
+
+/// The smallest app that draws the entry's dissolve into a view of a picture of another size than the entry.
+struct ViewApp<'a> {
+    saver: &'a Saver,
+    t: f64,
+    view: DissolveView,
+}
+
+impl App for ViewApp<'_> {
+    fn start(&mut self, gfx: &mut dyn Gfx) {
+        let e = self.saver.entry();
+        gfx.upload_times(TimesId(0), e.cols, e.rows, e.arrivals());
+    }
+    fn event(&mut self, _: Event) -> bool {
+        true
+    }
+    fn frame(&mut self, gfx: &mut dyn Gfx, _: f32) -> bool {
+        let e = self.saver.entry();
+        let [r, g, b] = GROUND.map(|c| c as f32 / 255.0);
+        gfx.begin(Color { r, g, b, a: 1.0 });
+        gfx.draw_dissolve(&Dissolve {
+            times: TimesId(0),
+            square_px: e.grain,
+            now: self.t as f32,
+            steps: e.look.steps() as u32,
+            seconds: e.look.darken,
+            curve: e.look.curve,
+            passage_grey: e.look.passage_grey,
+            view: self.view,
+        });
+        true
+    }
+}
+
+fn check_view(stride: u32, origin: [u32; 2]) {
+    const PW: u32 = 800;
+    const PH: u32 = 600;
+    let rect = [37u32, 21, 640, 360];
+    let p = Params::default();
+    let saver = Saver::new(1, &p, 1920, 1080);
+    let entry = saver.entry();
+    let t = saver.entry_end() * 0.5;
+    let mut app = ViewApp { saver: &saver, t, view: DissolveView { target: rect, origin, stride } };
+    let got = mere_win32::shot(&mut app, PW, PH, 1.0).expect("offscreen frame");
+    let n = entry.look.steps();
+    let mut flips = 0usize;
+    for y in 0..PH {
+        for x in 0..PW {
+            let i = ((y * PW + x) * 4) as usize;
+            let have = [got[i], got[i + 1], got[i + 2]];
+            let inside = x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3];
+            if !inside {
+                assert_eq!(have, GROUND, "outside the rectangle, pixel ({x}, {y})");
+                continue;
+            }
+            let sx = origin[0] + (x - rect[0]) * stride;
+            let sy = origin[1] + (y - rect[1]) * stride;
+            // The origin plus the stride reaches past the map's edge; the shader keeps the last square there.
+            let (gx, gy) = ((sx / entry.grain).min(entry.cols - 1), (sy / entry.grain).min(entry.rows - 1));
+            let s = entry.shade(t, (gy * entry.cols + gx) as usize);
+            let want = over(GROUND, s);
+            if near(have, want) {
+                continue;
+            }
+            let level = (s.alpha as f32 / 255.0 * n).round() as i32;
+            let d = dither(gx, gy);
+            let flip = [level - 1, level + 1]
+                .into_iter()
+                .filter(|&j| j >= 0 && j <= n as i32)
+                .any(|j| near(have, over(GROUND, level_shade(&entry.look, j, n, d))));
+            assert!(flip, "stride {stride}, pixel ({x}, {y}) of the picture: expected {want:?}, actual {have:?}");
+            flips += 1;
+        }
+    }
+    assert!(flips * 1000 <= (rect[2] * rect[3]) as usize, "stride {stride}: {flips} level flips");
+}
+
+#[test]
+fn a_dissolve_view_subsamples_the_entry_with_a_stride_of_three() {
+    check_view(3, [96, 54]);
+}
+
+#[test]
+fn a_dissolve_view_at_stride_one_shows_the_real_grain() {
+    check_view(1, [96, 54]);
 }

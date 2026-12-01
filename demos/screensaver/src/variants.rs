@@ -176,9 +176,36 @@ const PRESSURE: &[(&str, f32)] = &[
     ("entry_coarse_px", 16.0),
 ];
 
+// The maintainer's own look, tuned in the entry viewer on 2026-12-01 and kept ("my preset was good, we keep that
+// one"): one-bit with a short spread that leaves slowly and a short darkening that holds the grain light, then ends
+// it at once. The numbers were read from the maintainer's screenshot of the viewer; both curves were measured on
+// that picture from the places of their handles, to about 0.02.
+const ONE_BIT_TIGHT: &[(&str, f32)] = &[
+    ("entry_style", 0.0),
+    ("entry_bits", 1.0),
+    ("entry_grain_px", 2.0),
+    ("entry_seconds", 1.25),
+    ("entry_spread_curve_x1", 0.63),
+    ("entry_spread_curve_y1", 0.0),
+    ("entry_spread_curve_x2", 0.39),
+    ("entry_spread_curve_y2", 0.39),
+    ("entry_starts", 1.0),
+    ("entry_start_gap", 0.0),
+    ("entry_wobble", 0.75),
+    ("entry_roughness", 0.25),
+    ("entry_darken_seconds", 1.05),
+    ("entry_darken_curve_x1", 0.59),
+    ("entry_darken_curve_y1", 0.0),
+    ("entry_darken_curve_x2", 0.0),
+    ("entry_darken_curve_y2", 0.0),
+    ("entry_passage_grey", 0.0),
+    ("entry_pattern", 0.0),
+    ("entry_circuit_fill", 0.0),
+];
+
 /// The entry's variants, each a starting point a person can then move: every setting of `ENTRY_SETTINGS` and
 /// the style are set, so that the look does not depend on the defaults.
-pub const ENTRY_VARIANTS: [Variant; 5] = [
+pub const ENTRY_VARIANTS: [Variant; 6] = [
     Variant {
         name: "one-bit",
         question: "The second round's one-bit, as the maintainer approved it, now from one place: each grain is the desktop or black, the black grows as one wobbling shape with a crumbling edge, and each grain goes to black over 3 s, fast at first, then slower.",
@@ -203,6 +230,11 @@ pub const ENTRY_VARIANTS: [Variant; 5] = [
         name: "circuit-solid",
         question: "The circuit with its lanes, crosses and staircases, but the black as one plane: a patch of desktop it closes in is eaten from its rim at once, four times faster than the edge.",
         sets: CIRCUIT_SOLID,
+    },
+    Variant {
+        name: "one-bit-tight",
+        question: "The maintainer's own one-bit: the black leaves its one place slowly, then rushes across the screen in little more than a second; a narrow band of grain with a little raggedness runs at its edge, and behind it the black is solid.",
+        sets: ONE_BIT_TIGHT,
     },
 ];
 

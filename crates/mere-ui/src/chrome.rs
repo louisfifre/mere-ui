@@ -1,7 +1,7 @@
 //! The parts of a window drawn by the application: the grips along its edges, the caption area of its bar
 //! and the icon buttons of its tool strip and window buttons (launcher lines 75-129).
 
-use mere_app::{Cursor, Edge, Hit};
+use mere_app::{Cursor, Edge, Hit, WindowRequest};
 use mere_draw::Cmd;
 use mere_math::{Rect, Vec2};
 use mere_layout::{Align, Dim, Justify, Margin, Position, Side, Style};
@@ -223,5 +223,84 @@ impl Ui {
         self.add_text(label, TextLook::body(Tone::Text), color, false, Style::default());
         self.close();
         resp
+    }
+}
+
+/// The window buttons' icons and the side panels' buttons, on the launcher's 24 unit grid (launcher page lines 240-242
+/// and 735-736, drawn after Pixelarticons, MIT: see THIRD-PARTY.md). A panel's button is a frame split by a bar near
+/// its left edge (the left panel) or its right edge: the panel's place drawn empty while it is put away, and filled
+/// while it is shown, so the icon says the state.
+pub const MINIMIZE: &str = "M5 11h14v2H5z";
+pub const MAXIMIZE: &str = "M4 4h16v2H4zm0 14h16v2H4zM4 6h2v12H4zm14 0h2v12h-2z";
+pub const RESTORE: &str = "M8 4h12v2H8zm10 2h2v8h-2zm-2 6h2v2h-2zM8 6h2v2H8zM4 8h12v2H4zm0 10h12v2H4zM4 10h2v8H4zm10 0h2v8h-2z";
+pub const CLOSE: &str = "M5 5h2v2H5zm2 2h2v2H7zm2 2h2v2H9zm2 2h2v2h-2zm2-2h2v2h-2zm2-2h2v2h-2zm2-2h2v2h-2zM9 13h2v2H9zm-2 2h2v2H7zm-2 2h2v2H5zm8-4h2v2h-2zm2 2h2v2h-2zm2 2h2v2h-2z";
+pub const PANEL_LEFT: [&str; 2] = ["M3 5h18v2H3zm0 12h18v2H3zM3 7h2v10H3zm16 0h2v10h-2zM8 7h2v10H8z", "M3 5h18v2H3zm0 12h18v2H3zM3 7h2v10H3zm16 0h2v10h-2zM5 7h5v10H5z"];
+pub const PANEL_RIGHT: [&str; 2] = ["M3 5h18v2H3zm0 12h18v2H3zM3 7h2v10H3zm16 0h2v10h-2zM14 7h2v10h-2z", "M3 5h18v2H3zm0 12h18v2H3zM3 7h2v10H3zm16 0h2v10h-2zM14 7h5v10h-5z"];
+
+/// The icons of a window's own bar, parsed once.
+pub struct ChromeIcons {
+    pub minimize: Icon,
+    pub maximize: Icon,
+    pub restore: Icon,
+    pub close: Icon,
+    /// The left and the right panel's buttons, each put away then shown.
+    pub panels: [[Icon; 2]; 2],
+}
+
+pub fn chrome_icons() -> &'static ChromeIcons {
+    static ICONS: std::sync::OnceLock<ChromeIcons> = std::sync::OnceLock::new();
+    ICONS.get_or_init(|| {
+        let parse = |d: &str| Icon::parse(d, 24.0).unwrap_or_else(|e| panic!("chrome icon '{d}': {e}"));
+        ChromeIcons {
+            minimize: parse(MINIMIZE),
+            maximize: parse(MAXIMIZE),
+            restore: parse(RESTORE),
+            close: parse(CLOSE),
+            panels: [PANEL_LEFT.map(parse), PANEL_RIGHT.map(parse)],
+        }
+    })
+}
+
+/// The words of the window buttons, the application's (each is the button's tooltip).
+#[derive(Copy, Clone, Debug)]
+pub struct WindowWords<'a> {
+    pub minimize: &'a str,
+    pub maximize: &'a str,
+    pub restore: &'a str,
+    pub close: &'a str,
+}
+
+/// The window buttons built, and what a click on one of them asks of the window.
+#[derive(Clone, Debug)]
+pub struct WindowButtons {
+    /// Minimise, maximise or restore, close: what a press on the bar must not drag (`chrome_hit`'s buttons).
+    pub ids: [Id; 3],
+    pub request: Option<WindowRequest>,
+}
+
+impl Ui {
+    /// The window buttons at the end of a window's own bar: minimise, maximise (restore while `maximized`) and close,
+    /// in the `Caption` look, each with its word as its tooltip. The application passes the request on through
+    /// `App::take_request`.
+    pub fn window_buttons(&mut self, key: &str, maximized: bool, words: WindowWords) -> WindowButtons {
+        let icons = chrome_icons();
+        let mut out = WindowButtons { ids: [Id::ROOT; 3], request: None };
+        self.node(key, Style { align_items: Align::Center, shrink: 0.0, ..Style::default() }, |ui| {
+            let (max_icon, max_word) = if maximized { (&icons.restore, words.restore) } else { (&icons.maximize, words.maximize) };
+            let buttons = [
+                ("minimize", &icons.minimize, IconLook::Caption, words.minimize, WindowRequest::Minimize),
+                ("maximize", max_icon, IconLook::Caption, max_word, WindowRequest::ToggleMaximize),
+                ("close", &icons.close, IconLook::Close, words.close, WindowRequest::Close),
+            ];
+            for (i, (k, icon, look, word, request)) in buttons.into_iter().enumerate() {
+                let r = ui.icon_action(k, icon, look, IconOpts::default());
+                out.ids[i] = r.id;
+                ui.title(r.id, word);
+                if r.clicked {
+                    out.request = Some(request);
+                }
+            }
+        });
+        out
     }
 }

@@ -64,6 +64,10 @@ const TEXT_FR: &[(&str, &str)] = &[
         "circuit-solid",
         "Le circuit avec ses voies, ses croix et ses escaliers, mais le noir en un seul plan : un coin de bureau qu'il enferme est mangé par son bord aussitôt, quatre fois plus vite que le front.",
     ),
+    (
+        "one-bit-tight",
+        "Le one-bit que le mainteneur a réglé dans la visionneuse : le noir quitte lentement son seul endroit, puis traverse l'écran en un peu plus d'une seconde ; une bande de grain étroite, un peu irrégulière, court à son bord, et derrière elle le noir est plein.",
+    ),
 ];
 
 /// The rows of the board: every entry variant, then the approved looks again with the spaced pattern (`entry_pattern`

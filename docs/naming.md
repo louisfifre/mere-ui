@@ -138,3 +138,4 @@ Former name cell gives the stem and the others follow it.
 | `text_width`, `cells`, `cells_of` | A text's width in dip; its width in cells | — | keep | — | — |
 | `strip_style`, `choice_style`, `details_style` | The styles of the strip, the choices and the details row | — | keep | `tablist` | — |
 | `chrome_hit`, `grip`, `GRIP`, `CORNER` | The hit test of a window with its own frame; the sizing edge under a point | — | keep | — | — |
+| `window_buttons`, `WindowWords`, `WindowButtons`, `chrome_icons`, `ChromeIcons` | Minimise, maximise or restore, close at the end of a window's own bar, and the icons of those buttons and of the panels' buttons | — | chosen by the session | — | — |

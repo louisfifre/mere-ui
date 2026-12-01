@@ -1,7 +1,7 @@
 //! The dissolve shader, offscreen: what it draws must equal the screensaver core's `Look::shade`.
 
 use mere_app::Gfx;
-use mere_draw::{Dissolve, TimesId};
+use mere_draw::{Dissolve, DissolveView, TimesId};
 use mere_math::Color;
 use mere_win32::Renderer;
 
@@ -31,7 +31,7 @@ fn curve() -> [f32; mere_draw::DISSOLVE_CURVE] {
 
 fn dissolve(steps: u32, passage_grey: f32) -> Dissolve {
     // Half the curve gone, on its 32nd value: 1 - (1 - 0.5)^2 = 0.75.
-    Dissolve { times: TimesId(1), square_px: SQUARE, now: 2.25, steps, seconds: 4.5, curve: curve(), passage_grey }
+    Dissolve { times: TimesId(1), square_px: SQUARE, now: 2.25, steps, seconds: 4.5, curve: curve(), passage_grey, view: DissolveView::WHOLE }
 }
 
 fn render(steps: u32, passage_grey: f32) -> Vec<u8> {

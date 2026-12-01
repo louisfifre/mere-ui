@@ -3,6 +3,22 @@
 version = 4
 
 [[package]]
+name = "entry-viewer"
+version = "0.20.0"
+dependencies = [
+ "mere-app",
+ "mere-draw",
+ "mere-layout",
+ "mere-log",
+ "mere-math",
+ "mere-png",
+ "mere-ui",
+ "mere-win32",
+ "saver",
+ "screensaver",
+]
+
+[[package]]
 name = "mere-app"
 version = "0.20.0"
 dependencies = [

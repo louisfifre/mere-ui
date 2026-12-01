@@ -43,7 +43,7 @@ float4 ps_image(VsOut i) : SV_Target { return image.Sample(pick, i.uv); }
 // Premultiplied, as the blend state expects.
 float4 ps_flat(VsOut i) : SV_Target { return float4(tint.rgb * tint.a, tint.a); }
 // The dissolve: a triangle that covers the target, made from the vertex index alone.
-cbuffer Dissolve : register(b1) { float now; float seconds; float passage_grey; float steps; uint square; float3 pad; float4 curve[17]; };
+cbuffer Dissolve : register(b1) { float now; float seconds; float passage_grey; float steps; uint square; uint2 target_xy; uint stride; uint2 origin; uint2 pad; float4 curve[17]; };
 Texture2D<float> times : register(t1);
 float4 vs_full(uint id : SV_VertexID) : SV_Position {
     float2 uv = float2((id << 1) & 2, id & 2);
@@ -54,7 +54,8 @@ static const float BAYER[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 
 float4 ps_dissolve(float4 pos : SV_Position) : SV_Target {
     uint w, h;
     times.GetDimensions(w, h);
-    uint2 g = min(uint2(pos.xy) / square, uint2(w - 1, h - 1));
+    uint2 p = origin + (uint2(pos.xy) - target_xy) * stride;
+    uint2 g = min(p / square, uint2(w - 1, h - 1));
     float since = now - times.Load(int3(g, 0));
     float a = 0;
     if (since >= 0) {
@@ -88,7 +89,10 @@ struct DissolveConstants {
     passage_grey: f32,
     steps: f32,
     square: u32,
-    pad: [f32; 3],
+    target_xy: [u32; 2],
+    stride: u32,
+    origin: [u32; 2],
+    pad: [u32; 2],
     // 17 registers of four: HLSL starts each element of a constant array on its own register.
     curve: [f32; 68],
 }
@@ -771,14 +775,27 @@ impl Renderer {
             return Ok(());
         };
         let Some(views) = &self.views else { return Ok(()) };
+        // The rectangle clamped to the target; a width or height of 0 is the whole target. The vertex shader
+        // spans the viewport, so the viewport is the rectangle and SV_Position stays in target pixels.
+        let [rx, ry, rw, rh] = d.view.target;
+        let (vx, vy, vw, vh) = if rw == 0 || rh == 0 {
+            (0, 0, self.width, self.height)
+        } else {
+            let x = rx.min(self.width);
+            let y = ry.min(self.height);
+            (x, y, rw.min(self.width - x), rh.min(self.height - y))
+        };
+        if vw == 0 || vh == 0 {
+            return Ok(());
+        }
         unsafe {
             let c = &self.ctx;
             c.OMSetRenderTargets(Some(&[Some(views.picture_rtv.clone())]), None);
             c.RSSetViewports(Some(&[D3D11_VIEWPORT {
-                TopLeftX: 0.0,
-                TopLeftY: 0.0,
-                Width: self.width as f32,
-                Height: self.height as f32,
+                TopLeftX: vx as f32,
+                TopLeftY: vy as f32,
+                Width: vw as f32,
+                Height: vh as f32,
                 MinDepth: 0.0,
                 MaxDepth: 1.0,
             }]));
@@ -795,7 +812,10 @@ impl Renderer {
                 passage_grey: d.passage_grey,
                 steps: d.steps as f32,
                 square: d.square_px.max(1),
-                pad: [0.0; 3],
+                target_xy: [vx, vy],
+                stride: d.view.stride.max(1),
+                origin: d.view.origin,
+                pad: [0; 2],
                 curve,
             };
             c.UpdateSubresource(&self.dissolve_constants, 0, None, &constants as *const _ as *const _, 0, 0);
