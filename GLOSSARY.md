@@ -69,16 +69,24 @@ Words the pure core of the screensaver introduces (`demos/screensaver`, 2026-12-
 - **grid**: every cell of one display, columns by rows, at one cell size. Proposed.
 - **frame**: what the grid holds at one time, computed from a seed, the parameters and that time alone, so that the same inputs give the same frame. Not the window's own frame (its border, `mere-win32`'s `Frame`). Proposed. Rejected: image, picture.
 - **seed**: the number every random choice of the screensaver is drawn from, so that a frame can be computed again. Proposed.
-- **entry**: how the screensaver arrives over the desktop: grains turn black one after another, from a line on one side, at speeds that change from place to place, until the whole display is black. It lives on grains, not on cells. Proposed. Rejected: transition, intro.
+- **entry**: how the screensaver arrives over the desktop: the front reaches grains one after another, from a line on one side (and, for some seeds, later lines on other sides), at speeds that change from place to place, and each grain goes down its ramp to black, until the whole display is black. It lives on grains, not on cells. Proposed. Rejected: transition, intro.
 - **grain**: one square of the entry, a few device pixels wide (2 by default, 1 to 4), much finer than a cell and independent of it. Proposed, from the maintainer's "small pixels". Rejected: pixel (a grain can be several), cell (the scene's square).
 - **arrival map**: the time at which each grain turns, one value per grain, computed once per display; a window compares it with its clock to draw the entry. Proposed. Rejected: mask (it holds times, not a shape).
-- **front**: the grains the entry has just reached, which show a faint grey for a moment before they turn black. Proposed. Rejected: edge.
+- **front**: the line where the entry reaches new grains; a grain the front reaches turns opaque at the top of its ramp. Proposed. Rejected: edge.
+- **shade**: what one grain shows over the desktop, an opacity of black and a grey (`desktop x (1 - alpha) + grey x alpha`); a pure function of its arrival, its place value, its dither spot and the clock. Proposed, 2026-12-01. Rejected: level (said of a grey alone), colour.
+- **ramp**: a grain's way from the front to black: opaque, its grey falling from the peak grey to 0 over the ramp's time, along its bend, with waves or dither if the look has them. Proposed, 2026-12-01. Rejected: fade (said of the scene), decay.
+- **bend**: the shape of a ramp: the grey is peak x (1 - x)^bend; 0 holds the peak then drops, 1 descends straight, 2 falls fast then leaves a long dark tail. Proposed, 2026-12-01. Rejected: curve (too general), gamma (says something else on a display).
+- **place value**: a number from 0 to 1 per grain, smooth over a few hundred pixels, that lets the ramp's time change from place to place; the second thing a window uploads with the arrival map. Proposed, 2026-12-01.
+- **wave**: a dip of a ramp's grey towards black and back, so that the black seems to come in passes. Proposed, 2026-12-01.
+- **dither**: the spreading of a few greys over neighbouring grains by a fixed 4 x 4 pattern of thresholds (ordered dither, Bayer), so that the band reads as a texture of grains. Proposed, 2026-12-01. Rejected: noise (random, not ordered).
+- **veil**: black at a rising opacity over the desktop just ahead of the front, so that the desktop dims before it goes. Proposed, 2026-12-01. Rejected: shadow, lead.
+- **range** (of a parameter): a pair `_min` and `_max` from which each seed draws one value, so that no two starts of the entry fill the screen the same way while one seed always gives the same entry. Proposed, 2026-12-01.
 - **covered**: said of a grain the entry has reached; an uncovered grain lets the desktop show through. Proposed.
 - **hand-over**: the moments after the entry, while the scene fades in over the black. Proposed. Rejected: transition.
 - **scene**: what the screensaver shows once the entry is over: things in a light 3D space, seen by a camera that never moves, written into the grid as glyphs. Proposed. Rejected: effect, animation.
 - **flow**: one thin line that passes through a scene's space and fades: a head that moves along a wavy way and a trail behind it, born, seen for some seconds, then gone. Proposed. Rejected: particle (a point, and the blur of the reference screensaver), fluid (the maintainer's image, not the thing).
 - **trail**: the part of a flow behind its head, dimmer towards its end, drawn with glyphs that follow its direction. Proposed. Rejected: tail.
 - **shoal**: flows that travel together, sharing one way and one timing, each a little apart and a little behind the first. Proposed. Rejected: group (too general), swarm.
-- **variant**: a named set of parameter changes from the reference scene, made to answer one question about the look. Proposed. Rejected: preset, theme.
-- **reference**: the variant that changes nothing, the scene as first built, against which the others are compared. Proposed.
-- **board**: one small self-contained page that shows the entry and every variant side by side, sized for a phone, so that the maintainer can compare them. Not the full-screen preview. Proposed. Rejected: gallery, dashboard.
+- **variant**: a named set of parameter changes from the reference, made to answer one question about the look. A scene variant changes the scene; an entry variant changes only the entry's look, never when a grain is reached. Proposed. Rejected: preset, theme.
+- **reference**: the variant that changes nothing, the scene or the entry's look as first built, against which the others are compared. Proposed.
+- **board**: one small self-contained page that shows variants side by side, sized for a phone, so that the maintainer can compare them: the scene board shows every scene variant, the entry board every entry variant with three seeds. Not the full-screen preview. Proposed. Rejected: gallery, dashboard.
