@@ -129,7 +129,8 @@ impl Scene {
             }
         };
         let grey = grey as u8;
-        let steps = ((len / 0.5).ceil() as usize).max(1);
+        // One step per cell along the longer axis: a line one cell thick, never a staircase two cells wide.
+        let steps = (dx.abs().max(dy.abs()).ceil() as usize).max(1);
         for k in 0..=steps {
             let f = k as f32 / steps as f32;
             let (x, y) = ((a.0 + dx * f).floor(), (a.1 + dy * f).floor());

@@ -59,7 +59,7 @@ params! {
     /// A mark whose grey would fall under this is not drawn: where a fading flow disappears.
     grey_min: f32 = 26.0;
     /// A mark under this share of full intensity is drawn `.`, the faint end of a trail.
-    faint_share: f32 = 0.4;
+    faint_share: f32 = 0.25;
     /// Time from the first black cell to the last.
     entry_seconds: f32 = 6.0;
     /// Length of the starting line, as a share of the side it starts on.
@@ -85,7 +85,7 @@ params! {
     /// How much darker a flow is at depth_far than at depth_near (0 same, 1 black).
     depth_dim: f32 = 0.55;
     /// The most flows seen at once: each of these slots holds one flow at a time, then a pause.
-    flow_count: u32 = 14;
+    flow_count: u32 = 18;
     /// Shortest cycle of a slot (one flow then a pause), seconds.
     flow_period_min: f32 = 7.0;
     /// Longest cycle.
