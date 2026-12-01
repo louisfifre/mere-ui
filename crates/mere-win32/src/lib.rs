@@ -5,6 +5,7 @@
 //! of window, a screensaver's: over every display, transparent where the frame is, closed at the first input.
 
 mod clipboard;
+mod cursor;
 mod fonts;
 mod icon;
 mod ime;
