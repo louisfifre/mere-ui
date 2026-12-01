@@ -350,7 +350,8 @@ impl Spread {
             Style::Organic => self.organic_way(pace, x, y) / pace.longest,
             Style::Circuit => {
                 let (c, r) = (((x / self.px as f32) as u32).min(self.cols - 1), ((y / self.px as f32) as u32).min(self.rows - 1));
-                self.map[(r * self.cols + c) as usize] as f32 / 65535.0
+                let map = if pace.fill_map.is_empty() { &self.map } else { &pace.fill_map };
+                map[(r * self.cols + c) as usize] as f32 / 65535.0
             }
         };
         let c = curve::read(&pace.spread, c);
@@ -424,6 +425,66 @@ fn circuit(seed: u64, p: &Params, starts: &[Start], width: u32, height: u32) -> 
     (w as u32, h as u32, cpx, raw.iter().map(|&t| (t / raw_max * 65535.0).round() as u16).collect())
 }
 
+/// The circuit's map with its pockets eaten from their rim, in integers so that a page in JavaScript gets the same
+/// values. A pocket is a square the black has closed in: every way from it to the outer ring of the grid crosses
+/// a square that turns later than it does. `close[i]` is the widest way from `i` to the ring (the largest, over
+/// the 4-connected paths, of the smallest map value along the path); a square is in a pocket when `close < map`.
+/// A pocket square then turns at its closing at the earliest and one `step` (the front's pace over `fill`) after a
+/// neighbour at the earliest, so the black stays one piece and the pocket is eaten from its rim.
+fn fill_pockets(map: &[u16], cols: usize, rows: usize, fill: f32) -> Vec<u16> {
+    let n = cols * rows;
+    let near = |i: usize| {
+        let (c, r) = (i % cols, i / cols);
+        [
+            (c > 0).then(|| i - 1),
+            (c + 1 < cols).then(|| i + 1),
+            (r > 0).then(|| i - cols),
+            (r + 1 < rows).then(|| i + cols),
+        ]
+    };
+    let mut close = vec![0u16; n];
+    let mut heap = BinaryHeap::new();
+    for i in 0..n {
+        let (c, r) = (i % cols, i / cols);
+        if c == 0 || r == 0 || c + 1 == cols || r + 1 == rows {
+            close[i] = map[i];
+            heap.push((map[i], i));
+        }
+    }
+    while let Some((v, i)) = heap.pop() {
+        if v < close[i] {
+            continue;
+        }
+        for j in near(i).into_iter().flatten() {
+            let nv = v.min(map[j]);
+            if nv > close[j] {
+                close[j] = nv;
+                heap.push((nv, j));
+            }
+        }
+    }
+    let pocket: Vec<bool> = (0..n).map(|i| close[i] < map[i]).collect();
+    let step = (65535.0f32 / (cols + rows) as f32 / fill).round().max(1.0) as u32;
+    let mut out: Vec<u32> = map.iter().map(|&v| v as u32).collect();
+    let mut heap: BinaryHeap<Reverse<(u32, usize)>> = (0..n).map(|i| Reverse((out[i], i))).collect();
+    while let Some(Reverse((ti, i))) = heap.pop() {
+        if ti > out[i] {
+            continue;
+        }
+        for j in near(i).into_iter().flatten() {
+            if !pocket[j] {
+                continue;
+            }
+            let nt = (ti + step).max(close[j] as u32);
+            if nt < out[j] {
+                out[j] = nt;
+                heap.push(Reverse((nt, j)));
+            }
+        }
+    }
+    out.into_iter().map(|v| v.min(65535) as u16).collect()
+}
+
 /// How one seed's spread is played at the settings: the grain size, the roughness, the spread's time and curve,
 /// and for the organic spread the open starts, their openings, the outline's wobble and lumps, and the longest
 /// way, by which every way is divided.
@@ -450,6 +511,10 @@ pub struct Pace {
     /// Organic: the longest way on the display's border, where the way is longest since it grows along every
     /// ray from a start; 1 for the circuit.
     pub longest: f32,
+    /// Circuit: the map with its pockets eaten from their rim (`fill_pockets`), solved at the settings so that a
+    /// viewer moving the fill needs no new spread; empty unless the style is the circuit and `entry_circuit_fill`
+    /// is above 0, and then `Spread::arrival` reads it instead of `Spread::map`.
+    pub fill_map: Vec<u16>,
     /// The grain pattern is spaced points (blue noise), not the dither's grid.
     pub spaced: bool,
 }
@@ -488,7 +553,11 @@ impl Pace {
             lump_zero: noise32(s.lump_seed, first[0] / lump_px, first[1] / lump_px),
             longest: 1.0,
             spaced: p.entry_pattern >= 0.5,
+            fill_map: Vec::new(),
         };
+        if s.style == Style::Circuit && p.entry_circuit_fill > 0.0 {
+            pace.fill_map = fill_pockets(&s.map, s.cols as usize, s.rows as usize, p.entry_circuit_fill);
+        }
         if s.style == Style::Organic {
             if pace.starts > 1 {
                 let all = pace.starts;

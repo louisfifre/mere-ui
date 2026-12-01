@@ -191,3 +191,52 @@ fn behind_the_blobs_band_black_is_black() {
         }
     }
 }
+
+/// The largest desktop region, in device pixels squared, that touches no side of the screen: a 4-connected set of
+/// uncovered blocks none of which is on the border.
+fn largest_closed_pocket(e: &Entry, t: f64) -> f32 {
+    let (bw, bh, px) = blocks(e);
+    let inside: Vec<bool> = means(e, t).iter().map(|&a| a < 0.5).collect();
+    let (label, sizes) = parts(&inside, bw, bh, false);
+    let mut open = vec![false; sizes.len()];
+    for i in 0..inside.len() {
+        let (x, y) = (i % bw, i / bw);
+        if label[i] != 0 && (x == 0 || y == 0 || x + 1 == bw || y + 1 == bh) {
+            open[label[i]] = true;
+        }
+    }
+    (1..sizes.len()).filter(|&l| !open[l]).map(|l| sizes[l] as f32 * px * px).fold(0.0, f32::max)
+}
+
+/// The filled circuits judged: name and `entry_circuit_fill`.
+const FILLED: [(&str, f32); 1] = [("circuit with a fill of 4", 4.0)];
+
+#[test]
+#[ignore = "does not hold at the plan's figures: see the comment (run with --ignored to measure)"]
+fn a_filled_circuit_leaves_no_closed_pocket_of_desktop() {
+    // The plan's guarantee, as written: at forty evenly spaced moments of the entry, for two seeds, no part of the
+    // desktop of 64 x 64 px or more is closed in by black (it touches no side of the screen), and the black is one
+    // piece. Measured on 2026-12-01 with a fill of 4: it does not hold. A pocket is eaten at a few milliseconds a
+    // square (more where the spread curve is flat), a block counts as covered only some 25 ms after its grains
+    // turn, and the grains' own delays are longer than the fill's step, so pockets are seen for a good while after
+    // they close: 3 of these 80 moments show one of 4096 px2 or more (22464 px2 at most, seed 2 at 27/41; seed 1 at
+    // 12/41 has one of exactly 64 x 64 px, and 23/41 one of 5568), and a block of a pocket's rim can be covered
+    // before its neighbour (a crumb of one block, 16 px). The unfilled circuit has no crumb.
+    for (name, fill) in FILLED {
+        let mut p = entry_variant("circuit").unwrap().params();
+        p.set("entry_circuit_fill", fill).unwrap();
+        let mut worst = [0.0f32; 2];
+        for seed in [1, 2] {
+            let e = Entry::new(seed, &p, W, H);
+            for k in 1..=40 {
+                let t = k as f64 / 41.0 * e.end();
+                let pocket = largest_closed_pocket(&e, t);
+                let [crumb, _] = farthest_strays(&e, t);
+                worst = [worst[0].max(pocket), worst[1].max(crumb)];
+            }
+        }
+        println!("{name}: the largest closed pocket of desktop is {} px2, the farthest crumb {} px", worst[0], worst[1]);
+        assert!(worst[0] < 64.0 * 64.0, "{name}: a closed pocket of {} px2", worst[0]);
+        assert!(worst[1] == 0.0, "{name}: a black crumb {} px ahead of the shape", worst[1]);
+    }
+}

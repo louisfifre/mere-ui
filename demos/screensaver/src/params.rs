@@ -112,6 +112,9 @@ params! {
     entry_circuit_run_max: u32 = 24;
     /// Circuit: how many times faster the front runs along a lane.
     entry_circuit_lane_speed: f32 = 6.0;
+    /// Circuit: how many times faster than the front's own pace of one square a pocket (a part of the desktop the
+    /// black has closed in) is eaten from its rim; 0 leaves it until the front gets there.
+    entry_circuit_fill: f32 = 0.0;
     /// Size in device pixels of the small bumps that make the front crumble.
     entry_detail_px: f32 = 12.0;
     /// How far those bumps delay the front, at a roughness of 1.
