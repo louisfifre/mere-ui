@@ -12,7 +12,7 @@ use screensaver::variants::ENTRY_VARIANTS;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "usage: entry-viewer [--seed N] [--preset NAME] [--set NAME=VALUE]... [--screen WxH] [--desktop light|dark] [--view whole|grain] [--light]\n       entry-viewer --shot PATH [--at S] [--width PX] [--height PX] [--scroll PX] [the options above]\n       entry-viewer --play [--seed N] [--set NAME=VALUE]...";
+const USAGE: &str = "usage: entry-viewer [--seed N] [--preset NAME] [--set NAME=VALUE]... [--screen WxH] [--desktop light|dark] [--view whole|grain] [--light]\n       entry-viewer --shot PATH [--at S] [--width PX] [--height PX] [--scroll PX] [--help SETTING|preset] [the options above]\n       entry-viewer --play [--seed N] [--set NAME=VALUE]...";
 
 struct Play {
     seed: u64,
@@ -53,6 +53,7 @@ struct Args {
     width: u32,
     height: u32,
     scroll: f32,
+    help: Option<String>,
     screen: Option<(u32, u32)>,
     seed: Option<u64>,
     preset: usize,
@@ -69,6 +70,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         width: 1600,
         height: 1000,
         scroll: 0.0,
+        help: None,
         screen: None,
         seed: None,
         preset: 0,
@@ -91,6 +93,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--width" => a.width = v.parse().map_err(|_| num("--width"))?,
             "--height" => a.height = v.parse().map_err(|_| num("--height"))?,
             "--scroll" => a.scroll = v.parse().map_err(|_| num("--scroll"))?,
+            "--help" => a.help = Some(v),
             "--seed" => a.seed = Some(v.parse().map_err(|_| num("--seed"))?),
             "--screen" => {
                 let (w, h) = v.split_once('x').ok_or_else(|| num("--screen (WxH)"))?;
@@ -148,6 +151,16 @@ fn run(a: Args) -> ExitCode {
     }
     if let Some(path) = &a.shot {
         let mut viewer = viewer.at(a.at).panel_scrolled(a.scroll);
+        if let Some(name) = &a.help {
+            viewer = match viewer.help_open(name) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("{e}
+{USAGE}");
+                    return ExitCode::from(2);
+                }
+            };
+        }
         return match mere_win32::shot(&mut viewer, a.width, a.height, 1.0) {
             Ok(rgba) => match std::fs::write(path, mere_png::encode(a.width, a.height, &rgba)) {
                 Ok(()) => {
