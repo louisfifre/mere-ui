@@ -147,7 +147,7 @@ params! {
     entry_passage_grey: f32 = 0.0;
     /// How the black grains are placed in the band at the edge: 0 in the 4 x 4 ordered dither's regular grid, 1
     /// as spaced points from a blue-noise table (read as spaced from 0.5). Spaced, each grain turns black at once
-    /// at its own moment, so the bits, the darkening curve's shape and the passage grey change nothing.
+    /// at its own moment, so the bits and the passage grey change nothing (the darkening time and curve still set the band's width and how the density of dots rises across it).
     entry_pattern: f32 = 0.0;
     /// Fade-in time of the scene once everything is black.
     handover_seconds: f32 = 4.0;
