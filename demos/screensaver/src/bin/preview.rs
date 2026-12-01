@@ -1,24 +1,26 @@
 //! Writes one self-contained HTML file that plays the core in a browser: a tool to look at it, not a product.
-//! The page replays precomputed data (the entry's frame per grain square, then each variant's marks), so it
-//! holds no copy of the logic.
+//! The page replays precomputed data: per seed the entry's arrival frames and place bytes, per entry variant
+//! the look baked into tables, then each scene variant's marks, so it holds no copy of the logic.
 
 mod shared;
 
 use mere_log::{Level, observe};
-use screensaver::variants::VARIANTS;
+use screensaver::variants::{ENTRY_VARIANTS, VARIANTS};
 use screensaver::{Entry, Params, Saver};
-use shared::{FONT, UNPACK_JS, base64, entry_frames, js_str, pack_rows, scene_marks};
+use shared::{FONT, SHADE_JS, UNPACK_JS, base64, drawn_text, entry_frames, js_str, look_js, pack_rows, place_bytes, scene_marks};
 use std::fmt::Write as _;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const FPS: u32 = 30;
 const DEFAULT_SIZE: (u32, u32) = (3840, 2160);
 const DEFAULT_SCENE_SECONDS: f64 = 30.0;
-const USAGE: &str = "usage: preview [--out PATH] [--seed N] [--width PX] [--height PX] [--scene-seconds S] [--set NAME=VALUE]...\n  width and height are the display's size in device pixels";
+const DEFAULT_SEEDS: usize = 8;
+const USAGE: &str = "usage: preview [--out PATH] [--seed N] [--seeds N] [--width PX] [--height PX] [--scene-seconds S] [--set NAME=VALUE]...\n  width and height are the display's size in device pixels";
 
 struct Args {
     out: String,
     seed: u64,
+    seeds: usize,
     width: u32,
     height: u32,
     scene_seconds: f64,
@@ -30,6 +32,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
     let mut a = Args {
         out: "target/screensaver/preview.html".into(),
         seed: nanos,
+        seeds: DEFAULT_SEEDS,
         width: DEFAULT_SIZE.0,
         height: DEFAULT_SIZE.1,
         scene_seconds: DEFAULT_SCENE_SECONDS,
@@ -41,6 +44,12 @@ fn parse(args: &[String]) -> Result<Args, String> {
         match flag.as_str() {
             "--out" => a.out = value()?,
             "--seed" => a.seed = value()?.parse().map_err(|_| "bad --seed".to_string())?,
+            "--seeds" => {
+                a.seeds = value()?.parse().map_err(|_| "bad --seeds".to_string())?;
+                if a.seeds == 0 {
+                    return Err("--seeds must be at least 1".into());
+                }
+            }
             "--width" => a.width = value()?.parse().map_err(|_| "bad --width".to_string())?,
             "--height" => a.height = value()?.parse().map_err(|_| "bad --height".to_string())?,
             "--scene-seconds" => a.scene_seconds = value()?.parse().map_err(|_| "bad --scene-seconds".to_string())?,
@@ -60,13 +69,41 @@ fn run(a: &Args) -> Result<(), String> {
     if a.width == 0 || a.height == 0 {
         return Err("the display has no size".into());
     }
+    let prep = Instant::now();
     let mut p = Params::default();
     for (n, v) in &a.sets {
         p.set(n, *v)?;
     }
-    let entry = Entry::new(a.seed, &p, a.width, a.height);
-    let packed = pack_rows(&entry_frames(&entry, FPS), entry.cols as usize);
-    let end = entry.end();
+    let seeds: Vec<u64> = (0..a.seeds).map(|k| a.seed.wrapping_add(k as u64)).collect();
+    let mut seed_js = Vec::new();
+    let mut grid = None;
+    for &seed in &seeds {
+        let entry = Entry::new(seed, &p, a.width, a.height);
+        grid.get_or_insert((entry.grain, entry.cols, entry.rows));
+        let arr = pack_rows(&entry_frames(&entry, FPS), entry.cols as usize);
+        let place = pack_rows(&place_bytes(&entry), entry.cols as usize);
+        let (mut looks, mut drawn) = (Vec::new(), Vec::new());
+        for v in &ENTRY_VARIANTS {
+            let mut vp = Params::default();
+            v.apply(&mut vp)?;
+            for (n, x) in &a.sets {
+                vp.set(n, *x)?;
+            }
+            let e = Entry::new(seed, &vp, a.width, a.height);
+            looks.push(look_js(&e, FPS));
+            drawn.push(js_str(&drawn_text(&e)));
+        }
+        seed_js.push(format!(
+            "{{seed:\"{seed}\",arr:\"{}\",place:\"{}\",looks:[{}],drawn:[{}]}}",
+            base64(&arr),
+            base64(&place),
+            looks.join(","),
+            drawn.join(",")
+        ));
+    }
+    let (grain, ecols, erows) = grid.ok_or("no seed")?;
+    let evars: Vec<String> = ENTRY_VARIANTS.iter().map(|v| format!("{{name:{},question:{}}}", js_str(v.name), js_str(v.question))).collect();
+    let prep_secs = prep.elapsed().as_secs_f64();
 
     // Each variant's own changes first, then the person's `--set` over them.
     let mut vars = Vec::new();
@@ -98,6 +135,9 @@ fn run(a: &Args) -> Result<(), String> {
     let entries = p.entries();
     let params_js: Vec<String> = entries.iter().map(|(n, v)| format!("[{},{}]", js_str(n), js_str(&v.to_string()))).collect();
     let mut cmd = format!("cargo run -p screensaver --release --bin preview -- --seed {}", a.seed);
+    if a.seeds != DEFAULT_SEEDS {
+        let _ = write!(cmd, " --seeds {}", a.seeds);
+    }
     if (a.width, a.height) != DEFAULT_SIZE {
         let _ = write!(cmd, " --width {} --height {}", a.width, a.height);
     }
@@ -107,24 +147,22 @@ fn run(a: &Args) -> Result<(), String> {
     for (n, v) in &a.sets {
         let _ = write!(cmd, " --set {n}={v}");
     }
-    let side = format!("{:?}", entry.side);
+    let seed_list = seeds.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(", ");
     let html = TEMPLATE
         .replace("__FONT__", &base64(FONT))
         .replace("__UNPACK__", UNPACK_JS)
+        .replace("__SHADE__", SHADE_JS)
         .replace("__WIDTH__", &a.width.to_string())
         .replace("__HEIGHT__", &a.height.to_string())
         .replace("__FPS__", &FPS.to_string())
-        .replace("__ENDFRAME__", &((end * FPS as f64).ceil() as u32).to_string())
-        .replace("__FRONTF__", &((entry.look.ramp_seconds * FPS as f32).ceil() as u32).to_string())
-        .replace("__FGREY__", &(entry.look.peak_grey.round().clamp(0.0, 255.0) as u32).to_string())
-        .replace("__GRAIN__", &entry.grain.to_string())
-        .replace("__ECOLS__", &entry.cols.to_string())
-        .replace("__EROWS__", &entry.rows.to_string())
-        .replace("__SEED__", &a.seed.to_string())
-        .replace("__SIDE__", &js_str(&side))
+        .replace("__GRAIN__", &grain.to_string())
+        .replace("__ECOLS__", &ecols.to_string())
+        .replace("__EROWS__", &erows.to_string())
+        .replace("__SEEDLIST__", &js_str(&seed_list))
         .replace("__CMD__", &js_str(&cmd))
         .replace("__PARAMS__", &format!("[{}]", params_js.join(",")))
-        .replace("__ENTRY__", &base64(&packed))
+        .replace("__SEEDS__", &format!("[{}]", seed_js.join(",")))
+        .replace("__EVARS__", &format!("[{}]", evars.join(",")))
         .replace("__VARS__", &format!("[{}]", vars.join(",")));
     let path = std::path::Path::new(&a.out);
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -134,13 +172,13 @@ fn run(a: &Args) -> Result<(), String> {
     let full = std::fs::canonicalize(path).map_err(|e| e.to_string())?;
     observe!(
         Info,
-        "seed {}, entry from the {side} side, grain {} px, {}x{} squares, {} variants, {total_marks} marks",
+        "{} seeds from {}, {} entry variants, grain {grain} px, {ecols}x{erows} squares, {} scene variants, {total_marks} marks",
+        seeds.len(),
         a.seed,
-        entry.grain,
-        entry.cols,
-        entry.rows,
+        ENTRY_VARIANTS.len(),
         VARIANTS.len()
     );
+    observe!(Info, "prepared the entries in {prep_secs:.2} s");
     observe!(Info, "wrote {} ({} bytes, {} KB)", full.display(), html.len(), html.len().div_ceil(1024));
     Ok(())
 }
@@ -188,8 +226,9 @@ canvas { left:0; top:0; }
 #ui button.on { color:#d0d0d0; border-color:#555; }
 #ui details { margin-top:4px; max-height:60vh; overflow:auto; }
 #ui pre { margin:4px 0; white-space:pre-wrap; word-break:break-all; user-select:all; }
-#vq { margin:2px 0 4px; color:#8a8a8a; }
-#vn { color:#d0d0d0; }
+#vq, #vq0 { margin:2px 0 4px; color:#8a8a8a; }
+#vn, #en { color:#d0d0d0; }
+#lab { position:fixed; left:8px; bottom:8px; z-index:6; font:11px "Plex",monospace; color:#6a6a6a; text-shadow:0 0 2px #000,0 0 5px #000; pointer-events:none; }
 </style></head><body>
 <div id="stage">
 <div id="wall"></div>
@@ -201,26 +240,38 @@ canvas { left:0; top:0; }
 <div id="ui">
 <div><button id="bReplay">Replay (R)</button><button id="bPause">Pause (Space)</button><button id="bFit">Fit (F)</button> <span id="tm"></span></div>
 <div><button data-sp="0.5">0.5x ([)</button><button data-sp="1" class="on">1x (\)</button><button data-sp="2">2x (])</button></div>
+<div id="eb"></div><div><button id="bSeed">New seed (N)</button></div>
 <div id="vb"></div>
+<div><span id="en"></span></div><div id="vq0"></div>
 <div><span id="vn"></span></div><div id="vq"></div>
 <details><summary>Parameters</summary><pre id="info"></pre></details>
 </div>
+<div id="lab"></div>
 <script>
 "use strict";
 // WIDTH and HEIGHT are the display's size in device pixels; the stage is that size in CSS pixels at the display's own scale.
-const WIDTH=__WIDTH__, HEIGHT=__HEIGHT__, FPS=__FPS__, ENDF=__ENDFRAME__, FRONTF=__FRONTF__, FGREY=__FGREY__;
+const WIDTH=__WIDTH__, HEIGHT=__HEIGHT__, FPS=__FPS__;
 const GRAIN=__GRAIN__, ECOLS=__ECOLS__, EROWS=__EROWS__;
-const SEED="__SEED__", SIDE=__SIDE__, CMD=__CMD__, PARAMS=__PARAMS__;
-const VARS=__VARS__;
+const SEEDLIST=__SEEDLIST__, CMD=__CMD__, PARAMS=__PARAMS__;
+const VARS=__VARS__, SEEDS=__SEEDS__, EVARS=__EVARS__;
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 __UNPACK__
-const ARR=unpack(b64("__ENTRY__"),ECOLS,ECOLS*EROWS);
+__SHADE__
+for(const S of SEEDS)for(const L of S.looks)decodeLook(L);
 for(const v of VARS){
   v.marks=b64(v.marks); const sb=b64(v.starts); v.glyphs=Array.from(v.glyphs);
   v.starts=new Uint32Array(sb.length/4);
   for(let i=0;i<v.starts.length;i++)v.starts[i]=(sb[4*i]|sb[4*i+1]<<8|sb[4*i+2]<<16|sb[4*i+3]<<24)>>>0;
   v.nf=v.starts.length-1;
 }
+let sIdx=0, eIdx=0, cur=0;
+// A seed's tables are unpacked when it is first shown.
+function seedNow(){
+  const S=SEEDS[sIdx];
+  if(!S.A){ S.A=unpack(b64(S.arr),ECOLS,ECOLS*EROWS); S.P=unpack(b64(S.place),ECOLS,ECOLS*EROWS); }
+  return S;
+}
+const endF=()=>SEEDS[sIdx].looks[eIdx].endf;
 const dpr=window.devicePixelRatio||1;
 const W=WIDTH/dpr, H=HEIGHT/dpr;
 const stage=document.getElementById("stage"), cv=document.getElementById("cv"), ctx=cv.getContext("2d");
@@ -229,22 +280,21 @@ stage.style.width=W+"px"; stage.style.height=H+"px";
 // The entry is one pixel per grain square, drawn GRAIN device pixels wide.
 const off=document.createElement("canvas"); off.width=ECOLS; off.height=EROWS;
 const octx=off.getContext("2d"), img=octx.createImageData(ECOLS,EROWS), px=new Uint32Array(img.data.buffer);
-const FRONT_PX=(0xFF000000|FGREY<<16|FGREY<<8|FGREY)>>>0;
-let entryF=-1;
+let entryKey="";
 let fit=false;
 function layout(){ const s=fit?Math.min(1,innerWidth/W,innerHeight/H):1; stage.style.transform="translate(-50%,-50%) scale("+s+")"; }
 addEventListener("resize",layout); layout();
-document.getElementById("info").textContent="seed = "+SEED+"\nside = "+SIDE+"\ndisplay = "+WIDTH+" x "+HEIGHT+" device pixels\n"+
+document.getElementById("info").textContent="seeds = "+SEEDLIST+"\ndisplay = "+WIDTH+" x "+HEIGHT+" device pixels\n"+
   PARAMS.map(p=>p[0]+" = "+p[1]).join("\n")+"\n\n"+CMD;
 function drawEntry(f){
-  if(f!==entryF){
-    for(let i=0;i<ARR.length;i++){ const a=ARR[i]; px[i]=f<a?0:(f<a+FRONTF?FRONT_PX:0xFF000000); }
-    octx.putImageData(img,0,0); entryF=f;
+  const S=seedNow(), key=f+","+sIdx+","+eIdx;
+  if(key!==entryKey){
+    shadeInto(px,S.A,S.P,ECOLS,f,S.looks[eIdx]);
+    octx.putImageData(img,0,0); entryKey=key;
   }
   ctx.imageSmoothingEnabled=false;
   ctx.drawImage(off,0,0,ECOLS*GRAIN,EROWS*GRAIN);
 }
-let cur=0;
 function drawScene(sf){
   const v=VARS[cur], n=Math.min(sf,v.nf-1);
   ctx.font=v.gpx+"px Plex, monospace"; ctx.textAlign="center"; ctx.textBaseline="middle";
@@ -256,11 +306,11 @@ function drawScene(sf){
 }
 function draw(f){
   ctx.clearRect(0,0,WIDTH,HEIGHT);
-  if(f<ENDF) drawEntry(f);
-  else { ctx.fillStyle="#000"; ctx.fillRect(0,0,WIDTH,HEIGHT); drawScene(f-ENDF); }
+  if(f<endF()) drawEntry(f);
+  else { ctx.fillStyle="#000"; ctx.fillRect(0,0,WIDTH,HEIGHT); drawScene(f-endF()); }
 }
 let speed=1, paused=false, pos=0, last=null, hold=0;
-const total=()=>ENDF+VARS[cur].nf;
+const total=()=>endF()+VARS[cur].nf;
 const tm=document.getElementById("tm");
 function tick(now){
   if(last!==null && !paused){
@@ -271,7 +321,7 @@ function tick(now){
   last=now;
   const f=Math.min(total()-1,Math.floor(pos*FPS+1e-9));
   draw(f);
-  tm.textContent=(f<ENDF?"entry ":"scene ")+((f<ENDF?f:f-ENDF)/FPS).toFixed(1)+" s";
+  tm.textContent=(f<endF()?"entry ":"scene ")+((f<endF()?f:f-endF())/FPS).toFixed(1)+" s";
   requestAnimationFrame(tick);
 }
 function replay(){ pos=0; hold=0; paused=false; label(); }
@@ -279,32 +329,63 @@ function label(){ document.getElementById("bPause").textContent=(paused?"Play":"
 function setSpeed(s){ speed=s; document.querySelectorAll("[data-sp]").forEach(b=>b.classList.toggle("on",+b.dataset.sp===s)); }
 function setFit(){ fit=!fit; document.getElementById("bFit").classList.toggle("on",fit); layout(); }
 function togglePause(){ paused=!paused; label(); }
-// Choosing a variant jumps to the start of the scene: the entry is the same for all of them.
+// Choosing a scene variant jumps to the start of the scene: the entry is the same for all of them.
 function setVariant(i){
-  cur=i; pos=ENDF/FPS; hold=0;
+  cur=i; pos=endF()/FPS; hold=0;
   document.querySelectorAll("[data-v]").forEach(b=>b.classList.toggle("on",+b.dataset.v===i));
   document.getElementById("vn").textContent=VARS[i].name;
   document.getElementById("vq").textContent=VARS[i].question;
 }
+function setEntry(i){
+  eIdx=i; replay(); showEntry();
+}
+function setSeed(k){
+  sIdx=k; replay(); showEntry();
+}
+function showEntry(){
+  const E=EVARS[eIdx];
+  document.querySelectorAll("[data-e]").forEach(b=>b.classList.toggle("on",+b.dataset.e===eIdx));
+  document.getElementById("en").textContent=E.name;
+  document.getElementById("vq0").textContent=E.question;
+  document.getElementById("lab").textContent="entry "+E.name+" · seed "+SEEDS[sIdx].seed+" · "+SEEDS[sIdx].drawn[eIdx];
+}
+const nextSeed=()=>setSeed((sIdx+1)%SEEDS.length);
+EVARS.forEach((v,i)=>{
+  const b=document.createElement("button"); b.dataset.e=i; b.textContent=v.name+" ("+(i+1)+")";
+  b.onclick=()=>setEntry(i); document.getElementById("eb").appendChild(b);
+});
 VARS.forEach((v,i)=>{
-  const b=document.createElement("button"); b.dataset.v=i; b.textContent=v.name+" ("+(i+1)+")";
+  const b=document.createElement("button"); b.dataset.v=i; b.textContent=v.name+" (⇧"+(i+1)+")";
   b.onclick=()=>setVariant(i); document.getElementById("vb").appendChild(b);
 });
+document.getElementById("bSeed").onclick=nextSeed;
 document.getElementById("bReplay").onclick=replay;
 document.getElementById("bPause").onclick=togglePause;
 document.getElementById("bFit").onclick=setFit;
 document.querySelectorAll("[data-sp]").forEach(b=>b.onclick=()=>setSpeed(+b.dataset.sp));
 addEventListener("keydown",e=>{
   if(e.ctrlKey||e.metaKey||e.altKey)return;
-  const k=e.key.toLowerCase();
-  if(k==="r")replay(); else if(k===" "){e.preventDefault();togglePause();}
-  else if(k==="[")setSpeed(0.5); else if(k==="\\")setSpeed(1); else if(k==="]")setSpeed(2);
-  else if(k>="1"&&k<="9"&&+k<=VARS.length)setVariant(+k-1);
-  else if(k==="f")setFit();
-  else if(k==="h"){const u=document.getElementById("ui");u.style.display=u.style.display==="none"?"":"none";}
+  // Digits and letters by e.code, so that any keyboard layout works.
+  const dm=/^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+  if(dm){
+    const n=+dm[1]-1;
+    if(e.shiftKey){ if(n<VARS.length)setVariant(n); } else if(n<EVARS.length)setEntry(n);
+    return;
+  }
+  if(e.code==="KeyR")replay(); else if(e.code==="Space"){e.preventDefault();togglePause();}
+  else if(e.code==="KeyN")nextSeed();
+  else if(e.code==="KeyF")setFit();
+  else if(e.code==="KeyH"){
+    for(const id of ["ui","lab"]){const u=document.getElementById(id);u.style.display=u.style.display==="none"?"":"none";}
+  }
+  else if(e.key==="[")setSpeed(0.5); else if(e.key==="\\")setSpeed(1); else if(e.key==="]")setSpeed(2);
 });
-// #v=NAME starts on that variant, #t=SECONDS starts the play there, to look at one moment again.
-const hv=/[#&]v=([a-z0-9-]+)/.exec(location.hash);
+// #v=NAME starts on that scene variant, #e=NAME on that entry variant, #s=K on that seed index,
+// #t=SECONDS starts the play there, to look at one moment again.
+const hv=/[#&]v=([a-z0-9-]+)/.exec(location.hash), he=/[#&]e=([a-z0-9-]+)/.exec(location.hash), hs=/[#&]s=(\d+)/.exec(location.hash);
+if(hs)sIdx=Math.min(+hs[1],SEEDS.length-1);
+eIdx=Math.max(0,EVARS.findIndex(v=>he&&v.name===he[1]));
+showEntry();
 setVariant(Math.max(0,VARS.findIndex(v=>hv&&v.name===hv[1])));
 const at=/[#&]t=([\d.]+)/.exec(location.hash); if(at)pos=Math.min(+at[1],(total()-1)/FPS);
 let started=false;
