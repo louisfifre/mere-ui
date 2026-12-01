@@ -13,7 +13,6 @@ mere-log = { path = "crates/mere-log" }
 mere-draw = { path = "crates/mere-draw" }
 mere-mesh = { path = "crates/mere-mesh" }
 mere-app = { path = "crates/mere-app" }
-mere-base = { path = "crates/mere-base" }
 mere-png = { path = "crates/mere-png" }
 mere-win32 = { path = "crates/mere-win32" }
 mere-layout = { path = "crates/mere-layout" }
