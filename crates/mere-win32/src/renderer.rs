@@ -12,6 +12,7 @@ use windows::Win32::Graphics::Direct2D::*;
 use windows::Win32::Graphics::Direct3D::Fxc::D3DCompile;
 use windows::Win32::Graphics::Direct3D::*;
 use windows::Win32::Graphics::Direct3D11::*;
+use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Dxgi::*;
@@ -122,6 +123,8 @@ pub struct Renderer {
     factory: ID2D1Factory1,
     stroke: ID2D1StrokeStyle,
     target: Target,
+    // Keeps the composition alive as long as the swap chain it shows; None for the other constructors.
+    composition: Option<(IDCompositionDevice, IDCompositionTarget, IDCompositionVisual)>,
     views: Option<Views>,
     width: u32,
     height: u32,
@@ -177,6 +180,40 @@ impl Renderer {
         };
         let chain = unsafe { factory.CreateSwapChainForHwnd(&device, hwnd, &desc, None, None)? };
         Renderer::new(device, ctx, Target::Window(chain), width, height, scale)
+    }
+
+    /// A swap chain for a window with no surface of its own (`WS_EX_NOREDIRECTIONBITMAP`), shown through
+    /// DirectComposition: the window shows the desktop through every pixel the frame leaves transparent
+    /// (premultiplied alpha: `begin` with a ground of alpha 0 gives a clear window).
+    pub fn for_composition(hwnd: HWND, width: u32, height: u32, scale: f32) -> Result<Renderer> {
+        let (device, ctx) = create_device()?;
+        let factory: IDXGIFactory2 = unsafe { device.cast::<IDXGIDevice>()?.GetAdapter()?.GetParent()? };
+        let desc = DXGI_SWAP_CHAIN_DESC1 {
+            Width: width.max(1),
+            Height: height.max(1),
+            Format: PICTURE,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+            BufferCount: 2,
+            Scaling: DXGI_SCALING_STRETCH,
+            // A swap chain for composition cannot be flip-discard.
+            SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+            AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
+            ..Default::default()
+        };
+        let chain = unsafe { factory.CreateSwapChainForComposition(&device, &desc, None)? };
+        let composition = unsafe {
+            let dcomp: IDCompositionDevice = DCompositionCreateDevice(&device.cast::<IDXGIDevice>()?)?;
+            let target = dcomp.CreateTargetForHwnd(hwnd, true)?;
+            let visual = dcomp.CreateVisual()?;
+            visual.SetContent(&chain)?;
+            target.SetRoot(&visual)?;
+            dcomp.Commit()?;
+            (dcomp, target, visual)
+        };
+        let mut r = Renderer::new(device, ctx, Target::Window(chain), width, height, scale)?;
+        r.composition = Some(composition);
+        Ok(r)
     }
 
     pub fn offscreen(width: u32, height: u32, scale: f32) -> Result<Renderer> {
@@ -344,6 +381,7 @@ impl Renderer {
                 factory,
                 stroke,
                 target,
+                composition: None,
                 views: None,
                 width,
                 height,
