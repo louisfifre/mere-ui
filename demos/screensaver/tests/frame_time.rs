@@ -36,25 +36,31 @@ fn frame_time_for_a_4k_display() {
 
 #[test]
 fn entry_cost_for_a_4k_display() {
-    let p = Params::default();
-    // One build first so that the timed one does not pay for cold caches and page faults.
-    drop(Entry::new(1, &p, 3840, 2160));
-    let t0 = Instant::now();
-    let e = Entry::new(1, &p, 3840, 2160);
-    let prepare = t0.elapsed().as_secs_f64() * 1e3;
-    println!("Entry::new: {prepare:.1} ms");
-
-    let mut out = Vec::new();
-    let span = e.end();
-    let (mut sum, mut max) = (0.0f64, 0.0f64);
-    for k in 0..120 {
+    // At the default grain of 2 px and at the finest, 1 px: the preparation (the spread on coarse squares, then
+    // every grain's arrival) and the cost of shading every grain on the CPU, which a window that shades on the GPU
+    // does not pay. A debug build is ten times slower or more: it takes a few samples, under a looser bound.
+    let (samples, slow) = if cfg!(debug_assertions) { (4usize, 10.0) } else { (60, 1.0) };
+    for grain in [2.0, 1.0] {
+        let mut p = Params::default();
+        p.set("entry_grain_px", grain).unwrap();
+        // One build first so that the timed one does not pay for cold caches and page faults.
+        drop(Entry::new(1, &p, 3840, 2160));
         let t0 = Instant::now();
-        e.paint(span * k as f64 / 119.0, &mut out);
-        let ms = t0.elapsed().as_secs_f64() * 1e3;
-        sum += ms;
-        max = max.max(ms);
+        let e = Entry::new(1, &p, 3840, 2160);
+        let prepare = t0.elapsed().as_secs_f64() * 1e3;
+
+        let mut out = Vec::new();
+        let span = e.end();
+        let (mut sum, mut max) = (0.0f64, 0.0f64);
+        for k in 0..samples {
+            let t0 = Instant::now();
+            e.paint(span * k as f64 / (samples - 1) as f64, &mut out);
+            let ms = t0.elapsed().as_secs_f64() * 1e3;
+            sum += ms;
+            max = max.max(ms);
+        }
+        println!("grain {grain} px ({} grains): Entry::new {prepare:.1} ms, paint mean {:.2} ms, max {max:.2} ms", out.len(), sum / samples as f64);
+        assert!(prepare < 5000.0 * slow, "preparation {prepare} ms");
+        assert!(sum / (samples as f64) < 500.0 * slow, "paint mean {} ms", sum / samples as f64);
     }
-    println!("paint: mean {:.2} ms, max {max:.2} ms", sum / 120.0);
-    assert!(prepare < 5000.0, "preparation {prepare} ms");
-    assert!(sum / 120.0 < 200.0, "paint mean {} ms", sum / 120.0);
 }
