@@ -1,7 +1,7 @@
 //! The platform contract. Everything above a backend speaks only these types and traits, so a backend for
 //! another system implements `Gfx` and a `run` function, and nothing else changes.
 
-use mere_draw::{DrawList, ImageId};
+use mere_draw::{Dissolve, DrawList, ImageId, TimesId};
 use mere_math::{Color, Mat4, Rect, Vec2};
 use mere_mesh::{Material, MeshId, Vertex};
 
@@ -18,12 +18,16 @@ pub trait Gfx {
     fn scale(&self) -> f32;
     fn upload_image(&mut self, id: ImageId, width: u32, height: u32, rgba: &[u8]);
     fn upload_mesh(&mut self, id: MeshId, vertices: &[Vertex], indices: &[u32]);
+    /// Uploads a time map of `cols` x `rows` squares, row-major, in seconds, for `draw_dissolve`.
+    fn upload_times(&mut self, id: TimesId, cols: u32, rows: u32, seconds: &[f32]);
     /// Starts a frame: the whole target cleared to `ground`, depth cleared.
     fn begin(&mut self, ground: Color);
     /// Draws a mesh inside `viewport` (device-independent pixels), seen through `view_proj`.
     fn draw_mesh(&mut self, viewport: Rect, mesh: MeshId, view_proj: &Mat4, material: Material);
     /// Draws interface commands over whatever was drawn before, in order.
     fn draw_list(&mut self, list: &DrawList);
+    /// Draws the dissolve over the whole target, over whatever was drawn before (lists included).
+    fn draw_dissolve(&mut self, dissolve: &Dissolve);
     /// Ends the frame: shows it in a window, or keeps it for `read_rgba` offscreen.
     fn end(&mut self);
 }

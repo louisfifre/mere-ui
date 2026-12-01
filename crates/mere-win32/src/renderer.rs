@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
 use mere_app::Gfx;
-use mere_draw::{Cmd, DrawList, ImageId, Weight};
+use mere_draw::{Cmd, Dissolve, DrawList, ImageId, TimesId, Weight};
 use mere_log::observe;
 use mere_math::{Color, Mat4, Rect};
 use mere_mesh::{Material, MeshId, Vertex};
@@ -41,12 +41,49 @@ SamplerState pick : register(s0);
 float4 ps_image(VsOut i) : SV_Target { return image.Sample(pick, i.uv); }
 // Premultiplied, as the blend state expects.
 float4 ps_flat(VsOut i) : SV_Target { return float4(tint.rgb * tint.a, tint.a); }
+// The dissolve: a triangle that covers the target, made from the vertex index alone.
+cbuffer Dissolve : register(b1) { float now; float seconds; float bend; float passage_grey; float steps; uint square; uint2 pad; };
+Texture2D<float> times : register(t1);
+float4 vs_full(uint id : SV_VertexID) : SV_Position {
+    float2 uv = float2((id << 1) & 2, id & 2);
+    return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+// The screensaver core's Look::shade, step for step, so that both round alike.
+static const float BAYER[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+float4 ps_dissolve(float4 pos : SV_Position) : SV_Target {
+    uint w, h;
+    times.GetDimensions(w, h);
+    uint2 g = min(uint2(pos.xy) / square, uint2(w - 1, h - 1));
+    float since = now - times.Load(int3(g, 0));
+    float a = 0;
+    if (since > 0) {
+        float x = since / seconds;
+        if (x >= 1) { a = 1; } else { float u = 1 - pow(x, bend); a = 1 - u * u; }
+    }
+    float d = (BAYER[(g.y & 3) * 4 + (g.x & 3)] + 0.5) / 16;
+    a = min(floor(saturate(a) * steps + d) / steps, 1);
+    float grey = round(passage_grey * 4 * a * (1 - a)) / 255;
+    a = round(a * 255) / 255;
+    // Premultiplied, as the blend state expects.
+    return float4(grey * a, grey * a, grey * a, a);
+}
 "#;
 
 #[repr(C)]
 struct FrameConstants {
     view_proj: [f32; 16],
     tint: [f32; 4],
+}
+
+#[repr(C)]
+struct DissolveConstants {
+    now: f32,
+    seconds: f32,
+    bend: f32,
+    passage_grey: f32,
+    steps: f32,
+    square: u32,
+    pad: [u32; 2],
 }
 
 enum Target {
@@ -64,6 +101,8 @@ struct Mesh {
 struct Views {
     // The 3D pass draws into this: the multisampled image when samples > 1, else the picture itself.
     rtv: ID3D11RenderTargetView,
+    // On the single-sample picture, for the dissolve, which is drawn after the resolve.
+    picture_rtv: ID3D11RenderTargetView,
     dsv: ID3D11DepthStencilView,
     // The single-sample image Direct2D draws on and the screen shows.
     picture: ID3D11Texture2D,
@@ -96,8 +135,11 @@ pub struct Renderer {
     vs: ID3D11VertexShader,
     ps_image: ID3D11PixelShader,
     ps_flat: ID3D11PixelShader,
+    vs_full: ID3D11VertexShader,
+    ps_dissolve: ID3D11PixelShader,
     layout: ID3D11InputLayout,
     constants: ID3D11Buffer,
+    dissolve_constants: ID3D11Buffer,
     nearest: ID3D11SamplerState,
     linear: ID3D11SamplerState,
     blend_over: ID3D11BlendState,
@@ -106,6 +148,7 @@ pub struct Renderer {
     raster: ID3D11RasterizerState,
     meshes: HashMap<MeshId, Mesh>,
     images: HashMap<ImageId, ID3D11ShaderResourceView>,
+    times: HashMap<TimesId, ID3D11ShaderResourceView>,
     // The same pictures as Direct2D bitmaps, for `Cmd::Image`; the texture above is what a mesh drapes.
     bitmaps: HashMap<ImageId, ID2D1Bitmap1>,
     // One text format a size and weight: DirectWrite formats are immutable, and sizes are few.
@@ -178,6 +221,10 @@ impl Renderer {
             device.CreatePixelShader(&compile(s!("ps_image"), s!("ps_5_0"))?, None, Some(&mut ps_image))?;
             let mut ps_flat = None;
             device.CreatePixelShader(&compile(s!("ps_flat"), s!("ps_5_0"))?, None, Some(&mut ps_flat))?;
+            let mut vs_full = None;
+            device.CreateVertexShader(&compile(s!("vs_full"), s!("vs_5_0"))?, None, Some(&mut vs_full))?;
+            let mut ps_dissolve = None;
+            device.CreatePixelShader(&compile(s!("ps_dissolve"), s!("ps_5_0"))?, None, Some(&mut ps_dissolve))?;
 
             let elements = [
                 D3D11_INPUT_ELEMENT_DESC {
@@ -212,6 +259,17 @@ impl Renderer {
                 },
                 None,
                 Some(&mut constants),
+            )?;
+            let mut dissolve_constants = None;
+            device.CreateBuffer(
+                &D3D11_BUFFER_DESC {
+                    ByteWidth: size_of::<DissolveConstants>() as u32,
+                    Usage: D3D11_USAGE_DEFAULT,
+                    BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+                    ..Default::default()
+                },
+                None,
+                Some(&mut dissolve_constants),
             )?;
 
             let sampler = |filter| -> Result<ID3D11SamplerState> {
@@ -297,8 +355,11 @@ impl Renderer {
                 vs: vs.unwrap(),
                 ps_image: ps_image.unwrap(),
                 ps_flat: ps_flat.unwrap(),
+                vs_full: vs_full.unwrap(),
+                ps_dissolve: ps_dissolve.unwrap(),
                 layout: layout.unwrap(),
                 constants: constants.unwrap(),
+                dissolve_constants: dissolve_constants.unwrap(),
                 nearest,
                 linear,
                 blend_over: blend_over.unwrap(),
@@ -307,6 +368,7 @@ impl Renderer {
                 raster: raster.unwrap(),
                 meshes: HashMap::new(),
                 images: HashMap::new(),
+                times: HashMap::new(),
                 bitmaps: HashMap::new(),
                 formats: HashMap::new(),
                 fonts,
@@ -355,6 +417,9 @@ impl Renderer {
             let mut rtv = None;
             self.device.CreateRenderTargetView(multisampled.as_ref().unwrap_or(&picture), None, Some(&mut rtv))?;
 
+            let mut picture_rtv = None;
+            self.device.CreateRenderTargetView(&picture, None, Some(&mut picture_rtv))?;
+
             let mut depth = None;
             self.device.CreateTexture2D(
                 &D3D11_TEXTURE2D_DESC {
@@ -387,7 +452,7 @@ impl Renderer {
             )?;
             self.d2d.SetTarget(&bitmap);
             self.d2d.SetDpi(dpi, dpi);
-            self.views = Some(Views { rtv: rtv.unwrap(), dsv: dsv.unwrap(), picture, multisampled, _bitmap: bitmap });
+            self.views = Some(Views { rtv: rtv.unwrap(), picture_rtv: picture_rtv.unwrap(), dsv: dsv.unwrap(), picture, multisampled, _bitmap: bitmap });
         }
         Ok(())
     }
@@ -647,6 +712,47 @@ impl Renderer {
         Ok(())
     }
 
+    fn try_draw_dissolve(&mut self, d: &Dissolve) -> Result<()> {
+        let Some(map) = self.times.get(&d.times) else {
+            observe!(Warn, "dissolve: time map {:?} drawn before it was uploaded", d.times);
+            return Ok(());
+        };
+        let Some(views) = &self.views else { return Ok(()) };
+        unsafe {
+            let c = &self.ctx;
+            c.OMSetRenderTargets(Some(&[Some(views.picture_rtv.clone())]), None);
+            c.RSSetViewports(Some(&[D3D11_VIEWPORT {
+                TopLeftX: 0.0,
+                TopLeftY: 0.0,
+                Width: self.width as f32,
+                Height: self.height as f32,
+                MinDepth: 0.0,
+                MaxDepth: 1.0,
+            }]));
+            c.RSSetState(&self.raster);
+            c.IASetInputLayout(None);
+            c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            c.VSSetShader(&self.vs_full, None);
+            c.PSSetShader(&self.ps_dissolve, None);
+            let constants = DissolveConstants {
+                now: d.now,
+                seconds: d.seconds,
+                bend: d.bend,
+                passage_grey: d.passage_grey,
+                steps: d.steps as f32,
+                square: d.square_px.max(1),
+                pad: [0; 2],
+            };
+            c.UpdateSubresource(&self.dissolve_constants, 0, None, &constants as *const _ as *const _, 0, 0);
+            c.PSSetConstantBuffers(1, Some(&[Some(self.dissolve_constants.clone())]));
+            c.PSSetShaderResources(1, Some(&[Some(map.clone())]));
+            c.OMSetBlendState(&self.blend_over, None, 0xFFFF_FFFF);
+            c.OMSetDepthStencilState(None, 0);
+            c.Draw(3, 0);
+        }
+        Ok(())
+    }
+
     fn try_draw_list(&mut self, list: &DrawList) -> Result<()> {
         unsafe {
             self.d2d.BeginDraw();
@@ -900,6 +1006,44 @@ impl Gfx for Renderer {
         }
     }
 
+    fn upload_times(&mut self, id: TimesId, cols: u32, rows: u32, seconds: &[f32]) {
+        let expected = (cols as usize).checked_mul(rows as usize);
+        if cols == 0 || rows == 0 || expected != Some(seconds.len()) {
+            observe!(Error, "time map {:?} of {cols}x{rows} refused: {} values given, {:?} expected", id, seconds.len(), expected);
+            return;
+        }
+        let made = unsafe {
+            let mut texture = None;
+            let init = D3D11_SUBRESOURCE_DATA { pSysMem: seconds.as_ptr() as *const _, SysMemPitch: cols * 4, SysMemSlicePitch: 0 };
+            self.device
+                .CreateTexture2D(
+                    &D3D11_TEXTURE2D_DESC {
+                        Width: cols,
+                        Height: rows,
+                        MipLevels: 1,
+                        ArraySize: 1,
+                        Format: DXGI_FORMAT_R32_FLOAT,
+                        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                        Usage: D3D11_USAGE_IMMUTABLE,
+                        BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+                        ..Default::default()
+                    },
+                    Some(&init),
+                    Some(&mut texture),
+                )
+                .and_then(|_| {
+                    let mut srv = None;
+                    self.device.CreateShaderResourceView(&texture.unwrap(), None, Some(&mut srv)).map(|_| srv.unwrap())
+                })
+        };
+        match made {
+            Ok(srv) => {
+                self.times.insert(id, srv);
+            }
+            Err(e) => observe!(Error, "time map {:?} of {cols}x{rows}: {e}", id),
+        }
+    }
+
     fn begin(&mut self, ground: Color) {
         if self.lost {
             return;
@@ -932,6 +1076,17 @@ impl Gfx for Renderer {
         self.resolve();
         if let Err(e) = self.try_draw_list(list) {
             self.failed("draw list", &e);
+        }
+    }
+
+    /// Drawn on the resolved picture, in the order of the lists: meshes first, then lists and dissolves.
+    fn draw_dissolve(&mut self, dissolve: &Dissolve) {
+        if self.lost {
+            return;
+        }
+        self.resolve();
+        if let Err(e) = self.try_draw_dissolve(dissolve) {
+            self.failed("draw dissolve", &e);
         }
     }
 

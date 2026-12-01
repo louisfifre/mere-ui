@@ -5,6 +5,33 @@ use mere_math::{Color, Rect, Vec2};
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ImageId(pub u32);
 
+/// The handle of an uploaded time map, for `Dissolve`: one time in seconds per square of a few device pixels.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TimesId(pub u32);
+
+/// The kit's third built-in shader (`docs/design.md`, R13): it covers the whole target square by square, each
+/// square of `square_px` device pixels turning from clear to an opaque grey along one curve that starts at its
+/// own time in the map. At share x of the curve gone its opacity is 1 - (1 - x^bend)^2, shown in `steps` steps
+/// spread by a 4 x 4 ordered dither; the grey is `passage_grey x 4 a (1 - a)` at opacity a. Drawn over what the
+/// target holds: `under x (1 - a) + grey x a`, or the live desktop under a transparent window.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dissolve {
+    pub times: TimesId,
+    /// Side of one square in device pixels, at least 1: square (gx, gy) covers pixels gx * square_px to
+    /// (gx + 1) * square_px - 1 across, the same down.
+    pub square_px: u32,
+    /// The clock, in the seconds of the map.
+    pub now: f32,
+    /// Steps between clear and opaque, 1 to 255: 2^bits - 1.
+    pub steps: u32,
+    /// The curve's length in seconds, above 0.
+    pub seconds: f32,
+    /// How late the curve speeds up, at least 1.
+    pub bend: f32,
+    /// The grey at half opacity, 0 to 255.
+    pub passage_grey: f32,
+}
+
 /// How heavy text is drawn: the page uses regular and the 600 weight of its main button.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Weight {
