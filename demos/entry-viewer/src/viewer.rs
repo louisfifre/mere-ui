@@ -421,7 +421,8 @@ fn bar(ui: &mut Ui, s: &mut State) {
         if switch(ui, "grain", text::REAL_GRAIN, &mut grain, &mut buttons) {
             s.toggle_grain(None);
         }
-        let r = ui.action("full", text::PLAY_FULL_SCREEN, ActionLook::Plain);
+        // The kit's one framed action that is not a state: it starts something, so it must read as a button.
+        let r = ui.action("full", text::PLAY_FULL_SCREEN, ActionLook::Primary);
         buttons.push(r.id);
         if r.clicked {
             s.full_screen = true;
