@@ -124,4 +124,10 @@ params! {
     trail_samples: u32 = 24;
     /// A segment shorter than this on screen (the flow moving along the line of sight) is drawn `·`.
     depth_glyph_cells: f32 = 0.25;
+    /// Flows that travel together as one shoal; 1 = each flow alone.
+    flow_group_size: u32 = 1;
+    /// World units by which a shoal's members stand apart.
+    group_spread: f32 = 1.2;
+    /// Longest delay of a member behind its shoal's leader.
+    group_lag_seconds: f32 = 0.5;
 }

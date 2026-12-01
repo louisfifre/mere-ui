@@ -41,7 +41,10 @@ impl Scene {
 
     fn draw_slot(&self, i: u64, ts: f64, fade: f32, out: &mut Frame) {
         let p = &self.p;
-        let hs = hash(self.seed ^ 0xF10, i);
+        // Members of a shoal draw from their shoal's hash, so they share timing and way and read as one current.
+        let shoal = i / p.flow_group_size.max(1) as u64;
+        let m = i % p.flow_group_size.max(1) as u64;
+        let hs = hash(self.seed ^ 0xF10, shoal);
         let period = range(hash(hs, 1), p.flow_period_min, p.flow_period_max);
         let offset = range(hash(hs, 2), 0.0, period);
         let u = ts + offset as f64;
@@ -50,14 +53,20 @@ impl Scene {
         // ts and offset are never negative, so the generation g is a plain count.
         let hg = hash(hs, 1000 + g as u64);
         let life = period * range(hash(hg, 1), p.flow_life_share_min, p.flow_life_share_max);
-        if s > life {
-            return;
+        let lag = if m == 0 { 0.0 } else { range(hash(hg, 200 + m), 0.0, p.group_lag_seconds) };
+        let s = s - lag;
+        if s < 0.0 || s > life {
+            return; // a lagging member is born later than its leader
         }
 
         let depth = range(hash(hg, 2), p.depth_near, p.depth_far);
         let hh = depth * (p.fov_degrees.to_radians() / 2.0).tan();
         let hw = hh * self.cols as f32 / self.rows as f32;
-        let centre = Vec3::new(range(hash(hg, 3), -0.9, 0.9) * hw, range(hash(hg, 4), -0.9, 0.9) * hh, -depth);
+        let mut centre = Vec3::new(range(hash(hg, 3), -0.9, 0.9) * hw, range(hash(hg, 4), -0.9, 0.9) * hh, -depth);
+        if m != 0 {
+            let at = |axis: u64| range(hash(hg, 300 + 3 * m + axis), -1.0, 1.0) * p.group_spread;
+            centre = centre + Vec3::new(at(0), at(1), at(2));
+        }
         let r = Vec3::new(range(hash(hg, 5), -1.0, 1.0), range(hash(hg, 6), -1.0, 1.0), range(hash(hg, 7), -1.0, 1.0));
         let way = (Vec3::new(p.drift_x, p.drift_y, p.drift_z) + r * p.drift_spread).normalized();
         // Three waves, each with its own frequency, per-axis phases and amplitude.
