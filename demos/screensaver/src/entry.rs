@@ -91,6 +91,12 @@ pub fn dither(gx: u32, gy: u32) -> f32 {
     (BAYER[((gy & 3) * 4 + (gx & 3)) as usize] as f32 + 0.5) / 16.0
 }
 
+/// The threshold of the grain at column `gx`, row `gy`, in (0, 1): the blue-noise table's when the pattern is
+/// spaced, else the 4 x 4 dither's.
+pub fn threshold(spaced: bool, gx: u32, gy: u32) -> f32 {
+    if spaced { crate::blue::threshold(gx, gy) } else { dither(gx, gy) }
+}
+
 /// The uniforms of the shade, one value each for the whole display. A grain's opacity is 0 until the front
 /// reaches it, then follows the darkening curve over `darken` seconds to 1. It is shown in `2^bits - 1` steps
 /// spread by the dither. Only black at a rising opacity is sure never to lighten a desktop the window cannot
@@ -444,6 +450,8 @@ pub struct Pace {
     /// Organic: the longest way on the display's border, where the way is longest since it grows along every
     /// ray from a start; 1 for the circuit.
     pub longest: f32,
+    /// The grain pattern is spaced points (blue noise), not the dither's grid.
+    pub spaced: bool,
 }
 
 /// The longest organic way over the display's border, sampled every 8 device pixels and at the far corner: the
@@ -479,6 +487,7 @@ impl Pace {
             lump: 0.25 * wobble * lump_px,
             lump_zero: noise32(s.lump_seed, first[0] / lump_px, first[1] / lump_px),
             longest: 1.0,
+            spaced: p.entry_pattern >= 0.5,
         };
         if s.style == Style::Organic {
             if pace.starts > 1 {
@@ -520,7 +529,7 @@ impl Entry {
     /// The entry of an already solved spread, at the settings of `p`: what changes when a person moves a setting,
     /// without solving the spread again (for the circuit, its starting places' count is part of the spread).
     pub fn from_spread(spread: Spread, p: &Params) -> Entry {
-        let look = Look::new(p);
+        let mut look = Look::new(p);
         let pace = Pace::new(p, &spread);
         let grain = pace.grain;
         let (cols, rows) = (spread.width.div_ceil(grain), spread.height.div_ceil(grain));
@@ -529,6 +538,20 @@ impl Entry {
             for gx in 0..cols {
                 arrival.push(spread.arrival(&pace, gx, gy));
             }
+        }
+        if pace.spaced {
+            // With one bit and a dither threshold `d`, a grain turns black when the darkening reaches `1 - d`; the
+            // inverse curve gives that moment, which is folded into the arrival with the blue-noise threshold in
+            // place of `d`. The shader is then a step from clear to black at the arrival.
+            let inverse = Curve::of(p, "entry_darken_curve").inverse_table();
+            for gy in 0..rows {
+                for gx in 0..cols {
+                    let b = crate::blue::threshold(gx, gy);
+                    let i = (gy * cols + gx) as usize;
+                    arrival[i] = arrival[i] + look.darken * curve::read(&inverse, 1.0 - b);
+                }
+            }
+            look = Look { bits: 1, darken: look.darken, curve: [1.0; 65], passage_grey: look.passage_grey };
         }
         // A millisecond more, so that rounding never leaves a grain short of black at the end.
         let end = arrival.iter().cloned().fold(0.0f32, f32::max) + look.darken + 1e-3;
@@ -560,7 +583,7 @@ impl Entry {
     /// What grain square `i` shows at time `t`.
     pub fn shade(&self, t: f64, i: usize) -> Shade {
         let (gx, gy) = ((i % self.cols as usize) as u32, (i / self.cols as usize) as u32);
-        self.look.shade((t - self.arrival[i] as f64) as f32, dither(gx, gy))
+        self.look.shade((t - self.arrival[i] as f64) as f32, threshold(self.pace.spaced, gx, gy))
     }
 
     /// `shade` for every square into `out` (resized to cols*rows): the cost a CPU window would pay per frame.

@@ -14,6 +14,7 @@
 //! instead: either from the arrival map uploaded once, or from a few numbers per seed (and the circuit's coarse
 //! map) with the arrival computed in the shader, as the preview's page does.
 
+pub mod blue;
 pub mod curve;
 pub mod entry;
 pub mod frame;

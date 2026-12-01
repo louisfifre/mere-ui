@@ -136,6 +136,10 @@ params! {
     /// The grey (0..255) a grain passes through at half opacity, 0 at both ends; 0 is black only. Above 0 it can
     /// lighten a desktop darker than it, which the window cannot see.
     entry_passage_grey: f32 = 0.0;
+    /// How the black grains are placed in the band at the edge: 0 in the 4 x 4 ordered dither's regular grid, 1
+    /// as spaced points from a blue-noise table (read as spaced from 0.5). Spaced, each grain turns black at once
+    /// at its own moment, so the bits, the darkening curve's shape and the passage grey change nothing.
+    entry_pattern: f32 = 0.0;
     /// Fade-in time of the scene once everything is black.
     handover_seconds: f32 = 4.0;
     /// Vertical field of view of the fixed camera; wider marks depth more.
