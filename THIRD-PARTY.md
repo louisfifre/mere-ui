@@ -1,6 +1,6 @@
 # Third-party material
 
-The icon paths in `crates/mere-ui/tests/chrome.rs` and in the `widgets` cards (`demos/widgets/src/cards/icon_button.rs`, `tool_button.rs`) come from the launcher page (`index.html` in the outpost-tools repository), which draws them after Pixelarticons.
+The icon paths of the window and panel buttons in `crates/mere-ui/src/chrome.rs`, and those in `crates/mere-ui/tests/chrome.rs` and in the `widgets` cards (`demos/widgets/src/cards/icon_button.rs`, `tool_button.rs`) come from the launcher page (`index.html` in the outpost-tools repository), which draws them after Pixelarticons.
 
 ## Pixelarticons (the icons)
 
