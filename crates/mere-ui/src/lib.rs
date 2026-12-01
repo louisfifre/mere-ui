@@ -50,7 +50,7 @@ mod value;
 mod widgets;
 
 pub use anim::{SLIDE_SECONDS, Slide, ease};
-pub use chrome::{CORNER, GRIP, IconLook, IconOpts, TOOL_GAP, TOOL_PAD_L, TOOL_PAD_R, chrome_hit, grip, tool_action_width};
+pub use chrome::{ChromeIcons, CORNER, GRIP, IconLook, IconOpts, TOOL_GAP, TOOL_PAD_L, TOOL_PAD_R, WindowButtons, WindowWords, chrome_hit, chrome_icons, grip, tool_action_width};
 pub use curve_edit::{CurveEdit, bezier_point, curve_edit};
 pub use slider::{slider, slider_value};
 pub use edit::MemoryClipboard;
