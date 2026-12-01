@@ -65,3 +65,16 @@ fn spaced_dots_keep_the_share_of_black_of_the_grid() {
         }
     }
 }
+
+#[test]
+fn the_spaced_pattern_ends_when_its_last_grain_turns_black() {
+    // Spaced, the darkening is already in each grain's arrival: the entry must not wait for it a second time.
+    for name in ["one-bit", "blob", "circuit", "pressure", "circuit-solid"] {
+        for seed in [1, 2] {
+            let (grid, spaced) = spaced(name, seed);
+            let last = spaced.arrivals().iter().cloned().fold(0.0f32, f32::max) as f64;
+            assert!(spaced.end() - last <= 0.06, "{name} seed {seed}: ends {:.3} s after its last grain", spaced.end() - last);
+            assert!(spaced.end() <= grid.end() + 0.06, "{name} seed {seed}: spaced ends at {:.3} s, the grid at {:.3} s", spaced.end(), grid.end());
+        }
+    }
+}

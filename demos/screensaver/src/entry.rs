@@ -850,7 +850,9 @@ impl Entry {
                     arrival[i] = arrival[i] + look.darken * curve::read(&inverse, 1.0 - b);
                 }
             }
-            look = Look { bits: 1, darken: look.darken, curve: [1.0; 65], passage_grey: look.passage_grey };
+            // Its darkening is already in the arrival: the step lasts the shortest darkening a look allows, so that
+            // the end and a grain's front state are not held back by the darkening a second time.
+            look = Look { bits: 1, darken: 0.05, curve: [1.0; 65], passage_grey: look.passage_grey };
         }
         // A millisecond more, so that rounding never leaves a grain short of black at the end.
         let end = arrival.iter().cloned().fold(0.0f32, f32::max) + look.darken + 1e-3;
