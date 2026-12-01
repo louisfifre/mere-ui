@@ -7,7 +7,7 @@
 //! baseline alignment in the column axis (it acts as `start`). Overflow is ignored when contributions are
 //! measured: a scroll box in a grid contributes its content like any other box.
 
-use mere_base::Rect;
+use mere_math::Rect;
 
 use crate::style::{Align, Dim, Display, Position, Track};
 use crate::tree::{NodeId, Out, Req, Tree};

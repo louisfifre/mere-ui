@@ -4,7 +4,8 @@
 //! detail is cut at its start whatever the width. A row has no frame and no fill: the card shows it on the ground, as
 //! a menu or a panel holds it. The Design System has no preview of it yet.
 
-use mere_base::{Event, Vec2};
+use mere_app::Event;
+use mere_math::Vec2;
 use mere_layout::{Dim, Style};
 use mere_ui::{Id, SelectionRow, Selector, Theme, Ui};
 

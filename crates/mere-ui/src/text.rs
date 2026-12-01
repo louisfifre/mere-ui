@@ -2,7 +2,7 @@
 //! text-measuring trait is needed. The ellipsis at the end (`ellipsize`) or at the start (`ellipsize_start`) and the
 //! wrapping of a paragraph (`wrap_lines`) are here.
 
-use mere_base::Weight;
+use mere_draw::Weight;
 
 /// Advance of every glyph, in em: 600/1000 in all weights.
 pub const ADVANCE_EM: f32 = 0.6;

@@ -1,6 +1,9 @@
 //! The interface font: IBM Plex Mono from the repository's files, Pi glyphs included, at scale 1 and 2.
 
-use mere_base::{App, Color, DrawList, Event, Gfx, Vec2, log};
+use mere_app::{App, Event, Gfx};
+use mere_draw::DrawList;
+use mere_math::{Color, Vec2};
+use mere_log as log;
 use mere_win32::Renderer;
 
 const SAMPLE: &str = "Seed 0123456789 abcXYZ \u{2190} \u{2192} \u{2264} \u{2265} \u{2713}";
@@ -58,7 +61,7 @@ fn text_is_drawn_in_ibm_plex_mono_with_pi_glyphs() {
 
 #[test]
 fn semibold_draws_more_ink_than_regular() {
-    use mere_base::Weight;
+    use mere_draw::Weight;
     let mut r = Renderer::offscreen(400, 80, 1.0).expect("offscreen renderer");
     r.begin(Color::hex(0x000000));
     let mut list = DrawList::default();

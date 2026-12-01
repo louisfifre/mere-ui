@@ -22,13 +22,13 @@
 //! if r.word.is_some_and(|w| w.clicked) { /* act */ }
 //! ```
 
-use mere_base::Rect;
+use mere_math::Rect;
 use mere_layout::{Align, Dim, Edges, Margin, Side, Style};
 
 use crate::id::Id;
 use crate::menu::{MenuOpts, MenuResp, Trigger};
 use crate::text::{TextLook, Tone};
-use mere_base::Weight;
+use mere_draw::Weight;
 use crate::tokens::{CONTROL_LARGE, FADE_LIT, FRAME, INSET_WIDE};
 use crate::ui::{Paint, Ui};
 use crate::widgets::ActionLook;

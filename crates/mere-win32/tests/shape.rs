@@ -1,6 +1,8 @@
 //! Filled shapes (Cmd::Shape) and a lost device, offscreen.
 
-use mere_base::{Color, DrawList, Gfx, Rect, Vec2};
+use mere_app::Gfx;
+use mere_draw::DrawList;
+use mere_math::{Color, Rect, Vec2};
 use mere_ui::Icon;
 use mere_win32::Renderer;
 

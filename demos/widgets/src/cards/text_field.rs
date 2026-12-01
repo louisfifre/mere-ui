@@ -1,7 +1,7 @@
 //! The TextField card: the field at control height, compact and tall; empty, rest, focused with the caret,
 //! text selected and disabled (components/TextField/preview.html).
 
-use mere_base::{Event, Key, Mods};
+use mere_app::{Event, Key, Mods};
 use mere_layout::Dim;
 use mere_ui::{FieldLook, FieldOpts, Theme, Ui};
 

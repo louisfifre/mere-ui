@@ -1,6 +1,8 @@
 //! Icons as paths, the pointer's shapes, the tips and the window's edges, without a GPU.
 
-use mere_base::{Button, Cmd, DrawList, Edge, Event, Hit, Vec2, Cursor};
+use mere_app::{Button, Edge, Event, Hit, Cursor};
+use mere_draw::{Cmd, DrawList};
+use mere_math::Vec2;
 use mere_ui::{ActionLook, ActionOpts, FieldOpts, Icon, TIP_DELAY, Theme, Ui, grip};
 
 const SIZE: Vec2 = Vec2::new(600.0, 300.0);

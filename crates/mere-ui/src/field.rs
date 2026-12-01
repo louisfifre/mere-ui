@@ -7,7 +7,10 @@
 //! the keys are read, so a press on one field and the typing after it land on the right one whichever field
 //! was built first.
 
-use mere_base::{Color, Cursor, DrawList, Ime, Key, Mods, Rect, Vec2, observe};
+use mere_app::{Cursor, Ime, Key, Mods};
+use mere_draw::DrawList;
+use mere_log::observe;
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Edges, Measured, Style};
 
 use crate::compose::{self, Compose};

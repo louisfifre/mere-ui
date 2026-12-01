@@ -2,7 +2,10 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mere_base::{Clipboard, Cmd, Color, Cursor, DrawList, Event, Key, Mods, Rect, Vec2, observe};
+use mere_app::{Clipboard, Cursor, Event, Key, Mods};
+use mere_draw::{Cmd, DrawList};
+use mere_log::observe;
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Avail, Dim, Measured, NodeId, Overflow, Position, Style, Tree};
 
 use crate::edit::MemoryClipboard;

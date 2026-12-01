@@ -1,7 +1,7 @@
 //! The NumberField card: the compact number field, one with a taller padding and one with the value on the
 //! left; at rest, focused and disabled (components/NumberField/preview.html).
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_layout::Dim;
 use mere_ui::{NumberOpts, NumberSpec, Theme, Ui};
 

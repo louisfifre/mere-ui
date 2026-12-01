@@ -5,7 +5,7 @@
 //! Positions are byte indexes that always sit on char boundaries, and every step is by Rust `char`, not by
 //! grapheme cluster: a combining mark or a ZWJ emoji moves one code point at a time. That is a documented limit.
 
-use mere_base::{Clipboard, Key, Mods};
+use mere_app::{Clipboard, Key, Mods};
 
 /// What typed or pasted text may contain.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

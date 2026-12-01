@@ -7,9 +7,12 @@ publish.workspace = true
 license = "GPL-3.0-only"
 
 [dependencies]
-mere-base.workspace = true
+mere-draw.workspace = true
+mere-math.workspace = true
 mere-layout.workspace = true
 
 [dev-dependencies]
+mere-app.workspace = true
+mere-log.workspace = true
 mere-png.workspace = true
 mere-win32.workspace = true

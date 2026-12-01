@@ -1,0 +1,9 @@
+[package]
+name = "mere-math"
+description = "The plain values every other layer takes: points, vectors, rectangles, matrices and colours."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]

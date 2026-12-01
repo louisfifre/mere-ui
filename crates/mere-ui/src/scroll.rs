@@ -2,7 +2,8 @@
 //! the fade of its bottom 28 px. The application owns the offset (`&mut f32`), as it owns a fold's state; the
 //! Ui keeps only what last frame measured, which is all a widget may judge the pointer against.
 
-use mere_base::{Color, Rect, Vec2, observe};
+use mere_log::observe;
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Edges, Margin, Overflow, Side, Style};
 
 use crate::id::Id;

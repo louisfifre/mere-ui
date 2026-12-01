@@ -3,7 +3,9 @@
 //! frame the renderer draws, so that a colour or a caret that goes wrong fails here. Positions come from the
 //! widget's own rect and the kit's constants; colours from the theme.
 
-use mere_base::{Button, Cmd, Color, DrawList, Event, Gfx, Ime, Key, Mods, Rect, Vec2};
+use mere_app::{Button, Event, Gfx, Ime, Key, Mods};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Insets, Position, Style};
 use mere_ui::tokens::{FADE_DIM, FADE_DISABLED, FADE_LIT, FRAME, GAP_TIGHT, INSET, INSET_TIGHT};
 use mere_ui::{TOGGLE_H, TOGGLE_W};

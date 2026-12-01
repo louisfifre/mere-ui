@@ -2,7 +2,9 @@
 //! the `small` and `label` looks, and the detail tab without its second line. Numbers come from the page's
 //! CSS (preview.html lines 105, 109, 123, 127, 195-200, 580) and each is derived in its comment.
 
-use mere_base::{Button, Cmd, Color, DrawList, Event, Rect, Vec2};
+use mere_app::{Button, Event};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Style};
 use mere_ui::tokens::{CONTROL, CONTROL_COMPACT};
 use mere_ui::{Resp, SelectOpts, TabOpts, TextLook, Theme, Tone, Ui, wrap_lines, wrap_lines_after};

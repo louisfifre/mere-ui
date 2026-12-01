@@ -10,7 +10,7 @@
 //! A padding below is the CSS padding with the 1 px border already counted where the page has one; the
 //! numbers are the ones the build brief derived (24 px fields, 22 px inputs), so none is added twice.
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_layout::{
     Align, Avail, Dim, Display, Edges, Insets, Margin, Measured, NodeId, Overflow, Position, Side, Style, Track, Tracks, Tree,
 };

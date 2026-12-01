@@ -1,7 +1,9 @@
 //! The pieces the launcher's screens are built from: a section whose head carries actions and does not fold, the
 //! list line with its fixed slots, and a page's title line. Numbers come from the boards and the kit's tokens.
 
-use mere_base::{Button, Cmd, DrawList, Event, Rect, Vec2};
+use mere_app::{Button, Event};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Rect, Vec2};
 use mere_layout::{Dim, Style};
 use mere_ui::tokens::{GAP, ICON_SQUARE};
 use mere_ui::{ActionLook, Icon, LINE_ACTION_W, LINE_END_W, LINE_NEW_W, LineAction, LineEnd, ListLine, ListLineResp, Theme, Tone, Ui};

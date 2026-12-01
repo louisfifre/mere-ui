@@ -12,7 +12,7 @@
 //! optional small control at its end (an arrow that puts the group back), a separator under it, then the rows.
 
 use mere_layout::{Align, Edges, Margin, NodeId, Side, Style};
-use mere_base::Vec2;
+use mere_math::Vec2;
 
 use crate::id::Id;
 use crate::rule::Rule;

@@ -2,7 +2,9 @@
 //! 360-363) and the history trend row (lines 310-313). A row is its own grid, as the page's `.biome` is, so
 //! the width column of one row does not line up with the next one's: only the right edges do.
 
-use mere_base::{Cmd, Color, Cursor, Vec2};
+use mere_app::Cursor;
+use mere_draw::Cmd;
+use mere_math::{Color, Vec2};
 use mere_layout::{Align, Dim, Display, Edges, Justify, Style, Track, Tracks};
 
 use crate::id::Id;

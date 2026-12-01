@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use mere_base::{Color, DrawList, Gfx};
+use mere_app::Gfx;
+use mere_draw::DrawList;
+use mere_math::Color;
 use mere_win32::Renderer;
 
 /// Draws `list` on a `w` x `h` image, writes it as `name` under the test temp dir and returns the path.

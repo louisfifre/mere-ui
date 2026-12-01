@@ -1,0 +1,9 @@
+[package]
+name = "mere-log"
+description = "The one hub every runtime observation goes through, with its sinks and the observe macro."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]

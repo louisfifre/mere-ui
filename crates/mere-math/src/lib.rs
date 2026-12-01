@@ -1,3 +1,5 @@
+//! The plain values every other layer takes: points, vectors, rectangles, matrices and colours.
+//!
 //! The little linear algebra a 3D view needs. Matrices are column-major, the order HLSL and GLSL read a
 //! constant buffer in by default, so they go to the GPU as they are.
 
@@ -142,6 +144,28 @@ impl Mul for Mat4 {
             }
         }
         Mat4 { m }
+    }
+}
+
+/// An sRGB colour, each channel 0..1, alpha straight (not premultiplied).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct Color {
+    pub r: f32,
+    pub g: f32,
+    pub b: f32,
+    pub a: f32,
+}
+
+impl Color {
+    pub const fn rgb8(r: u8, g: u8, b: u8) -> Color {
+        Color { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: 1.0 }
+    }
+    /// `0xRRGGBB`, the way the page's CSS writes its colours.
+    pub const fn hex(rgb: u32) -> Color {
+        Color::rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+    }
+    pub const fn with_alpha(self, a: f32) -> Color {
+        Color { a, ..self }
     }
 }
 

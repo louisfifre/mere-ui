@@ -10,7 +10,7 @@
 
 use std::ffi::c_void;
 
-use mere_base::observe;
+use mere_log::observe;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::Result;
 

@@ -2,7 +2,7 @@
 //! test's comment, not copied from the output. Text is IBM Plex Mono as the page sets it: advance 0.6 em,
 //! line 1.5 em, baseline 1.125 em (Plex Mono's ascent 1.025 + half the line gap; UNVERIFIED against the font).
 
-use mere_base::{Rect, Vec2};
+use mere_math::{Rect, Vec2};
 use mere_layout::*;
 
 fn r(x: f32, y: f32, w: f32, h: f32) -> Rect {

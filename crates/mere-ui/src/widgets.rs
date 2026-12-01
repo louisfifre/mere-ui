@@ -1,6 +1,8 @@
 //! Label, action and toggle in the page's looks.
 
-use mere_base::{Cmd, Color, Cursor, Rect, Vec2, Weight};
+use mere_app::Cursor;
+use mere_draw::{Cmd, Weight};
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Align, Dim, Edges, Justify, Style};
 
 use crate::icon::{Icon, icon_shape};

@@ -6,7 +6,8 @@
 
 use std::cell::Cell as Memo;
 
-use mere_base::{Event, Vec2};
+use mere_app::Event;
+use mere_math::Vec2;
 use mere_layout::{Dim, Insets, Position, Style};
 use mere_ui::tokens::{FRAME, INSET, INSET_TIGHT, TIP_WIDTH};
 use mere_ui::{Id, TIP_DELAY, TextLook, Theme, Tone, Ui, wrap_lines};

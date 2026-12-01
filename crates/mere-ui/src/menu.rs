@@ -32,7 +32,8 @@
 //! if close { open = false; }
 //! ```
 
-use mere_base::{Cursor, Key, Rect};
+use mere_app::{Cursor, Key};
+use mere_math::Rect;
 use mere_layout::{Dim, Edges, Insets, Margin, Position, Side, Style};
 
 use crate::field::{Focus, Typed};

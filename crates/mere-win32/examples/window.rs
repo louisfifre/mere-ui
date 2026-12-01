@@ -1,7 +1,12 @@
 //! Opens a window drawing the step-1 scene (a triangle, a hairline frame, text), to check the window, the
 //! resize handling and the idle loop by eye. Run: cargo run -p mere-win32 --example window
 
-use mere_base::{App, Color, DrawList, Event, Gfx, Mat4, Material, MeshId, Rect, Vec2, Vertex, log, observe};
+use mere_app::{App, Event, Gfx};
+use mere_draw::DrawList;
+use mere_log::observe;
+use mere_log as log;
+use mere_math::{Color, Mat4, Rect, Vec2};
+use mere_mesh::{Material, MeshId, Vertex};
 
 struct Sheet;
 

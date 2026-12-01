@@ -1,7 +1,7 @@
 //! What a page's CSS says about a box, as plain Rust values. Nothing here parses CSS: `calc()`, `min()`,
 //! `ch` and `cq` units are arithmetic done by the caller before it builds a `Style`.
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 
 /// A length along one axis. `Pct` is a percentage (100.0 is the whole), taken of the parent's inner size
 /// and treated as `Auto` while that size is not known.

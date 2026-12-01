@@ -1,6 +1,8 @@
 //! W2: a Polyline is drawn as an open stroke of the asked width, offscreen.
 
-use mere_base::{App, Color, DrawList, Event, Gfx, Vec2};
+use mere_app::{App, Event, Gfx};
+use mere_draw::DrawList;
+use mere_math::{Color, Vec2};
 
 struct Lines;
 

@@ -16,7 +16,9 @@
 //!
 //! A panel has no frame and no fill: its sections (a fold's head with its section rule) and its groups part it.
 
-use mere_base::{Cmd, Cursor, Rect, Vec2};
+use mere_app::Cursor;
+use mere_draw::Cmd;
+use mere_math::{Rect, Vec2};
 use mere_layout::{Dim, Edges, Justify, Margin, Style};
 
 use crate::id::Id;

@@ -1,7 +1,8 @@
 //! The pointer as the widgets see it: where it is, whether the left button is down, and the edges that
 //! happened since the last frame.
 
-use mere_base::{Button, Event, Vec2};
+use mere_app::{Button, Event};
+use mere_math::Vec2;
 
 #[derive(Copy, Clone, Debug, Default)]
 pub struct Input {

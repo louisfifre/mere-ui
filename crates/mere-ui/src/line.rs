@@ -2,7 +2,7 @@
 //! which `select_menu` is built on), and the chevron a strip tab that opens a list (`Trigger::Tab`) takes. And the
 //! detail line, the muted second line under a label (a menu's selection row).
 
-use mere_base::Color;
+use mere_math::Color;
 use mere_layout::{Align, Dim, Edges, Margin, NodeId, Side, Style};
 
 use crate::id::Id;

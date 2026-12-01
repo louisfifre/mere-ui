@@ -1,6 +1,9 @@
 //! Step 1 check: clear colour, one flat triangle, a hairline frame and a line of text, offscreen, to a PNG.
 
-use mere_base::{App, Color, DrawList, Event, Gfx, Mat4, Material, MeshId, Rect, Vec2, Vertex};
+use mere_app::{App, Event, Gfx};
+use mere_draw::DrawList;
+use mere_math::{Color, Mat4, Rect, Vec2};
+use mere_mesh::{Material, MeshId, Vertex};
 
 struct Sheet;
 
@@ -151,14 +154,14 @@ fn a_short_rgba_is_refused() {
     r.upload_mesh(MeshId(1), &[v(-1.0, -1.0), v(-1.0, 3.0), v(3.0, -1.0)], &[0, 1, 2]);
     let draw = |r: &mut mere_win32::Renderer| {
         r.begin(Color::hex(0x1a2433));
-        r.draw_mesh(Rect::new(0.0, 0.0, 64.0, 64.0), MeshId(1), &Mat4::IDENTITY, Material::Image { image: mere_base::ImageId(7), nearest: true });
+        r.draw_mesh(Rect::new(0.0, 0.0, 64.0, 64.0), MeshId(1), &Mat4::IDENTITY, Material::Image { image: mere_draw::ImageId(7), nearest: true });
         r.end();
         let rgba = r.read_rgba().unwrap();
         [rgba[(32 * 64 + 32) * 4], rgba[(32 * 64 + 32) * 4 + 1], rgba[(32 * 64 + 32) * 4 + 2]]
     };
-    r.upload_image(mere_base::ImageId(7), 2, 2, &[255, 0, 0, 255]); // 4 bytes for 16 expected
+    r.upload_image(mere_draw::ImageId(7), 2, 2, &[255, 0, 0, 255]); // 4 bytes for 16 expected
     assert_eq!(draw(&mut r), GROUND, "the short image was not stored");
-    r.upload_image(mere_base::ImageId(7), 2, 2, &[255, 0, 0, 255].repeat(4));
+    r.upload_image(mere_draw::ImageId(7), 2, 2, &[255, 0, 0, 255].repeat(4));
     assert_eq!(draw(&mut r), [255, 0, 0], "a whole image works");
 }
 
@@ -198,9 +201,9 @@ fn a_uniform_texture_on_a_big_triangle_has_no_seam_either() {
     let mut r = mere_win32::Renderer::offscreen(w, h, 1.0).expect("renderer");
     let v = |x: f32, y: f32, u: f32, t: f32| Vertex { pos: [x, y, 0.5], uv: [u, t] };
     r.upload_mesh(MeshId(1), &[v(-3.0, -3.0, 0.0, 1.0), v(-3.0, 9.0, 0.0, -3.0), v(9.0, -3.0, 4.0, 1.0)], &[0, 1, 2]);
-    r.upload_image(mere_base::ImageId(1), 4, 4, &[0x80, 0x40, 0x20, 0xff].repeat(16));
+    r.upload_image(mere_draw::ImageId(1), 4, 4, &[0x80, 0x40, 0x20, 0xff].repeat(16));
     r.begin(Color::hex(0x1a2433));
-    r.draw_mesh(Rect::new(0.0, 0.0, w as f32, h as f32), MeshId(1), &Mat4::IDENTITY, Material::Image { image: mere_base::ImageId(1), nearest: true });
+    r.draw_mesh(Rect::new(0.0, 0.0, w as f32, h as f32), MeshId(1), &Mat4::IDENTITY, Material::Image { image: mere_draw::ImageId(1), nearest: true });
     r.end();
     let rgba = r.read_rgba().unwrap();
     let first = [rgba[0], rgba[1], rgba[2]];
@@ -260,7 +263,7 @@ fn a_clip_never_popped_still_draws() {
 
 #[test]
 fn image_nearest_blocks() {
-    use mere_base::ImageId;
+    use mere_draw::ImageId;
     let (w, h) = (64u32, 64u32);
     // 16 distinct colours, row-major, opaque.
     let texel = |i: usize| [(i * 15 + 10) as u8, (255 - i * 13) as u8, ((i * 37) % 256) as u8];

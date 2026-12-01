@@ -2,7 +2,7 @@
 //! test's comment, not copied from the output.
 
 use mere_layout::*;
-use mere_base::{Rect, Vec2};
+use mere_math::{Rect, Vec2};
 
 fn r(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::new(x, y, w, h)

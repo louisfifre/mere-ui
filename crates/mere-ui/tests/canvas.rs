@@ -1,6 +1,8 @@
 //! The canvas: commands in a node's own coordinates, the press edge, and the wheel taken once.
 
-use mere_base::{Button, Cmd, Color, DrawList, Event, Key, Rect, Vec2};
+use mere_app::{Button, Event, Key};
+use mere_draw::{Cmd, DrawList};
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Edges, Style};
 use mere_ui::{Resp, Theme, Ui};
 

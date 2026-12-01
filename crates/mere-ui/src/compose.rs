@@ -3,7 +3,8 @@
 //! changes only at a commit. This departs from the browser's input events during a composition, on purpose:
 //! the preview must not see half-composed kana.
 
-use mere_base::{Ime, observe};
+use mere_app::Ime;
+use mere_log::observe;
 
 use crate::edit::Outcome;
 use crate::field::FieldState;

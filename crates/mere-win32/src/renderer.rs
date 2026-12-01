@@ -1,7 +1,11 @@
 use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
-use mere_base::{Cmd, Color, DrawList, Gfx, ImageId, Mat4, Material, MeshId, Rect, Vertex, Weight, observe};
+use mere_app::Gfx;
+use mere_draw::{Cmd, DrawList, ImageId, Weight};
+use mere_log::observe;
+use mere_math::{Color, Mat4, Rect};
+use mere_mesh::{Material, MeshId, Vertex};
 use windows::Win32::Foundation::{HMODULE, HWND};
 use windows::Win32::Graphics::Direct2D::Common::*;
 use windows::Win32::Graphics::Direct2D::*;
@@ -679,7 +683,7 @@ impl Renderer {
                         // rounded by one rule, so two edges of the same width in the path are the same width on screen
                         // (rounding the absolute position made a 1.33 px stroke 1 or 2 px by where the icon sat).
                         let (ox, oy) = if *crisp { ((rect.x * s).round() / s, (rect.y * s).round() / s) } else { (rect.x, rect.y) };
-                        let pt = |p: &mere_base::Vec2| {
+                        let pt = |p: &mere_math::Vec2| {
                             let mut dx = p.x * rect.w / grid;
                             let mut dy = p.y * rect.h / grid;
                             if *crisp {
@@ -751,7 +755,7 @@ impl Renderer {
                         let geometry = self.factory.CreatePathGeometry()?;
                         let sink = geometry.Open()?;
                         // The point type belongs to a crate this one may not name, so it is taken from an ellipse's centre.
-                        let pt = |p: &mere_base::Vec2| {
+                        let pt = |p: &mere_math::Vec2| {
                             let mut v = D2D1_ELLIPSE::default().point;
                             v.X = p.x;
                             v.Y = p.y;
@@ -1055,7 +1059,7 @@ fn d2d_color(c: Color) -> D2D1_COLOR_F {
     D2D1_COLOR_F { r: c.r, g: c.g, b: c.b, a: c.a }
 }
 
-fn ellipse(center: mere_base::Vec2, radius: f32) -> D2D1_ELLIPSE {
+fn ellipse(center: mere_math::Vec2, radius: f32) -> D2D1_ELLIPSE {
     // The point type comes from a crate this one may not name, so it is built by Default and filled in.
     let mut e = D2D1_ELLIPSE { radiusX: radius, radiusY: radius, ..Default::default() };
     e.point.X = center.x;

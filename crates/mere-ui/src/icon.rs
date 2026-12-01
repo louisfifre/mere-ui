@@ -1,7 +1,8 @@
 //! Icons as SVG paths: the reduced grammar the pages' icons use (`M m L l H h V v Z z`), turned into closed
 //! figures in the path's own grid, which the backend fills (`Cmd::Shape`).
 
-use mere_base::{Color, Cmd, Rect, Vec2};
+use mere_draw::Cmd;
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Style};
 
 use crate::id::Id;

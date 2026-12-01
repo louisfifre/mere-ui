@@ -8,7 +8,9 @@
 //! A selector asks and its caller decides, whatever its kind: `Resp.clicked` means the person asked for the choice
 //! to change, and the caller sets what is selected (this one for a single selector, a flip for a multiple one).
 
-use mere_base::{Cmd, Color, Cursor, Rect, Vec2};
+use mere_app::Cursor;
+use mere_draw::Cmd;
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Align, Dim, Style};
 
 use crate::text::{TextLook, Tone};

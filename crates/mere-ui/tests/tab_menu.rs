@@ -1,7 +1,9 @@
 //! The strip tab that opens a list ("More" in the bar): opening, a disabled row, picking, and the list being as
 //! wide as its longest row when the tab is narrower.
 
-use mere_base::{Button, Cmd, Event, Rect, Vec2};
+use mere_app::{Button, Event};
+use mere_draw::Cmd;
+use mere_math::{Rect, Vec2};
 use mere_layout::{Dim, Style};
 use mere_ui::tokens::GAP_TIGHT;
 use mere_ui::{LIST_PAD, LIST_ROW, TabMenuResp, TabMenuRow, TabLook, TabOpts, Theme, Ui};
@@ -13,7 +15,7 @@ struct Page {
     rows: Vec<TabMenuRow>,
     last: Option<TabMenuResp>,
     picked: Vec<usize>,
-    list: mere_base::DrawList,
+    list: mere_draw::DrawList,
 }
 
 impl Page {

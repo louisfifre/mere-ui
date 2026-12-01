@@ -2,7 +2,9 @@
 
 #[allow(unused_imports)]
 use mere_ui::tokens::*;
-use mere_base::{Button, Cmd, Color, DrawList, Event, Rect, Vec2, Weight};
+use mere_app::{Button, Event};
+use mere_draw::{Cmd, DrawList, Weight};
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Align, Dim, Display, Edges, Insets, Position, Style, Track, Tracks};
 use mere_ui::{FoldOpts, Id, NumberSpec, TabLook, TabOpts, TextLook, Theme, Tone, Ui, choice_style, details_style, strip_style};
 

@@ -7,7 +7,11 @@ publish.workspace = true
 license = "GPL-3.0-only"
 
 [dependencies]
-mere-base.workspace = true
+mere-app.workspace = true
+mere-draw.workspace = true
+mere-log.workspace = true
+mere-math.workspace = true
+mere-mesh.workspace = true
 
 # Pinned exactly: the feature names below changed between versions of the crate.
 [dependencies.windows]

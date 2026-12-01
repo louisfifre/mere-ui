@@ -3,7 +3,7 @@
 //! section's is in capitals: a section is a part of a page, the title is the page's name. It is as tall as a large
 //! control, so that the line keeps its height with or without an action at its end, and `gap-wide` over what follows.
 
-use mere_base::Vec2;
+use mere_math::Vec2;
 use mere_layout::{Align, Dim, Margin, Side, Style};
 
 use crate::chrome::{IconLook, IconOpts};

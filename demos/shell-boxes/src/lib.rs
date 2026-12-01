@@ -8,7 +8,8 @@
 
 pub mod gallery;
 
-use mere_base::{Color, DrawList, Rect, Vec2};
+use mere_draw::DrawList;
+use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Display, Edges, Margin, NodeId, Overflow, Style, Track, Tracks, Tree};
 
 /// The three layouts of `#page`, one per media query.

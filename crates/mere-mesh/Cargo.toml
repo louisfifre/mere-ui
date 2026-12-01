@@ -1,0 +1,11 @@
+[package]
+name = "mere-mesh"
+description = "The 3D layer: meshes, how they are drawn, and the orbit camera."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+mere-math.workspace = true
+mere-draw.workspace = true
