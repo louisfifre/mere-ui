@@ -1,13 +1,15 @@
 //! Writes one self-contained HTML file that plays the core in a browser: a tool to look at it, not a product.
 //! The page replays precomputed frames (cover frame per cell, then the marks), so it holds no copy of the logic.
 
+mod shared;
+
 use mere_log::{Level, observe};
 use screensaver::{Params, Saver};
+use shared::{FONT, base64, js_str};
 use std::fmt::Write as _;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const FPS: u32 = 30;
-const FONT: &[u8] = include_bytes!("../../../../fonts/IBMPlexMono-Regular-Latin1.woff2");
 const USAGE: &str = "usage: preview [--out PATH] [--seed N] [--width PX] [--height PX] [--scene-seconds S] [--set NAME=VALUE]...";
 
 struct Args {
@@ -41,35 +43,6 @@ fn parse(args: &[String]) -> Result<Args, String> {
         }
     }
     Ok(a)
-}
-
-fn base64(bytes: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for c in bytes.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-        for i in 0..4 {
-            if i <= c.len() {
-                s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char)
-            } else {
-                s.push('=')
-            }
-        }
-    }
-    s
-}
-
-/// A JS/HTML-safe string literal: anything but plain letters and digits becomes a \u escape.
-fn js_str(s: &str) -> String {
-    let mut o = String::from("\"");
-    for c in s.chars() {
-        if c.is_ascii_alphanumeric() || c == ' ' || c == '.' || c == '_' || c == '-' || c == '=' {
-            o.push(c)
-        } else {
-            let _ = write!(o, "\\u{{{:x}}}", c as u32);
-        }
-    }
-    o + "\""
 }
 
 fn run(a: &Args) -> Result<(), String> {
