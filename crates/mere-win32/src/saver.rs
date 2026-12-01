@@ -174,6 +174,17 @@ impl Drop for Guard {
     }
 }
 
+/// The width and height of the union of every display: the rectangle `run_saver` covers, so a viewer can
+/// prepare the entry for the very size the saver will draw. None when no display is listed.
+pub fn screen_px() -> Option<(u32, u32)> {
+    // Same awareness as `run_saver`, so the sizes are physical pixels and not scaled ones.
+    unsafe {
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    let [left, top, right, bottom] = union(&monitors())?;
+    Some(((right - left) as u32, (bottom - top) as u32))
+}
+
 /// Opens the saver window over every display for `app` and runs until the first input, a request of the
 /// application to close, or the loss of the graphics device.
 pub fn run_saver(title: &str, app: &mut dyn App) -> Result<()> {
