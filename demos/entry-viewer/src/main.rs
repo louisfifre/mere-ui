@@ -1,14 +1,18 @@
-//! The entry viewer. For now only `--play` (the saver window with the viewer's settings); the window itself
-//! comes with the next part.
+//! The entry viewer: a window of the kit where the entry is played with its settings, `--shot` for one offscreen
+//! frame of that window, and `--play` for the saver window with the viewer's settings.
 
+use entry_viewer::model::{Model, ViewKind};
 use entry_viewer::text;
+use entry_viewer::viewer::Viewer;
 use mere_log::{Level, observe};
+use mere_ui::Theme;
 use saver::{Clock, SaverApp};
 use screensaver::Params;
+use screensaver::variants::ENTRY_VARIANTS;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "usage: entry-viewer --play [--seed N] [--set NAME=VALUE]...";
+const USAGE: &str = "usage: entry-viewer [--seed N] [--preset NAME] [--set NAME=VALUE]... [--screen WxH] [--desktop light|dark] [--view whole|grain] [--light]\n       entry-viewer --shot PATH [--at S] [--width PX] [--height PX] [--scroll PX] [the options above]\n       entry-viewer --play [--seed N] [--set NAME=VALUE]...";
 
 struct Play {
     seed: u64,
@@ -42,29 +46,162 @@ fn clock_seed() -> u64 {
     (x ^ (x >> 33)).wrapping_mul(0xff51afd7ed558ccd)
 }
 
-fn main() -> ExitCode {
-    mere_log::add_sink(mere_log::stderr_sink(Level::Info));
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().map(String::as_str) != Some("--play") {
-        eprintln!("{}", text::NO_WINDOW_YET);
-        return ExitCode::from(2);
+/// What the window and the picture share.
+struct Args {
+    shot: Option<String>,
+    at: f64,
+    width: u32,
+    height: u32,
+    scroll: f32,
+    screen: Option<(u32, u32)>,
+    seed: Option<u64>,
+    preset: usize,
+    sets: Vec<(String, f64)>,
+    dark_desktop: bool,
+    grain: bool,
+    light: bool,
+}
+
+fn parse(args: &[String]) -> Result<Args, String> {
+    let mut a = Args {
+        shot: None,
+        at: 2.0,
+        width: 1600,
+        height: 1000,
+        scroll: 0.0,
+        screen: None,
+        seed: None,
+        preset: 0,
+        sets: Vec::new(),
+        dark_desktop: false,
+        grain: false,
+        light: false,
+    };
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        if flag == "--light" {
+            a.light = true;
+            continue;
+        }
+        let v = it.next().cloned().ok_or_else(|| format!("{flag} needs a value"))?;
+        let num = |what: &str| format!("bad {what}: `{v}`");
+        match flag.as_str() {
+            "--shot" => a.shot = Some(v),
+            "--at" => a.at = v.parse().map_err(|_| num("--at"))?,
+            "--width" => a.width = v.parse().map_err(|_| num("--width"))?,
+            "--height" => a.height = v.parse().map_err(|_| num("--height"))?,
+            "--scroll" => a.scroll = v.parse().map_err(|_| num("--scroll"))?,
+            "--seed" => a.seed = Some(v.parse().map_err(|_| num("--seed"))?),
+            "--screen" => {
+                let (w, h) = v.split_once('x').ok_or_else(|| num("--screen (WxH)"))?;
+                a.screen = Some((w.parse().map_err(|_| num("--screen"))?, h.parse().map_err(|_| num("--screen"))?));
+            }
+            "--preset" => {
+                a.preset = ENTRY_VARIANTS
+                    .iter()
+                    .position(|p| p.name == v)
+                    .ok_or_else(|| format!("no preset `{v}` (one of {})", ENTRY_VARIANTS.iter().map(|p| p.name).collect::<Vec<_>>().join(", ")))?
+            }
+            "--set" => {
+                let (n, x) = v.split_once('=').ok_or_else(|| format!("--set wants NAME=VALUE, got `{v}`"))?;
+                a.sets.push((n.to_string(), x.parse().map_err(|_| format!("parameter `{n}`: `{x}` is not a number"))?));
+            }
+            "--desktop" => {
+                a.dark_desktop = match v.as_str() {
+                    "light" => false,
+                    "dark" => true,
+                    other => return Err(format!("--desktop is light or dark, got `{other}`")),
+                }
+            }
+            "--view" => {
+                a.grain = match v.as_str() {
+                    "whole" => false,
+                    "grain" => true,
+                    other => return Err(format!("--view is whole or grain, got `{other}`")),
+                }
+            }
+            other => return Err(format!("unknown argument `{other}`")),
+        }
     }
-    let play = match parse_play(&args[1..]) {
-        Ok(p) => p,
-        Err(e) => {
+    if a.width == 0 || a.height == 0 || a.screen.is_some_and(|(w, h)| w == 0 || h == 0) {
+        return Err("a picture or a screen has no size".into());
+    }
+    Ok(a)
+}
+
+fn run(a: Args) -> ExitCode {
+    // The picture's screen is fixed so that a picture is the same on every machine; the window's is the display's.
+    let screen = a.screen.unwrap_or_else(|| if a.shot.is_some() { (1920, 1080) } else { mere_win32::screen_px().unwrap_or((1920, 1080)) });
+    let seed = a.seed.unwrap_or_else(|| if a.shot.is_some() { 1 } else { clock_seed() });
+    observe!(Info, "seed {seed}: replay with --seed {seed}");
+    let mut model = Model::new(seed, a.preset, screen);
+    for (n, x) in &a.sets {
+        if let Err(e) = model.set(n, *x) {
             eprintln!("{e}\n{USAGE}");
             return ExitCode::from(2);
         }
-    };
-    observe!(Info, "seed {}: replay with --seed {}", play.seed, play.seed);
-    let mut app = SaverApp::new(play.seed, play.params, Clock::Live(None), None);
-    let run = mere_win32::run_saver(text::WINDOW_TITLE, &mut app);
-    observe!(Info, "{}", app.timing());
-    match run {
+    }
+    let theme = if a.light { Theme::light() } else { Theme::dark() };
+    let mut viewer = Viewer::new(model, theme).dark_desktop(a.dark_desktop);
+    if a.grain {
+        viewer = viewer.view_kind(ViewKind::Grain { centre: (screen.0 / 2, screen.1 / 2) });
+    }
+    if let Some(path) = &a.shot {
+        let mut viewer = viewer.at(a.at).panel_scrolled(a.scroll);
+        return match mere_win32::shot(&mut viewer, a.width, a.height, 1.0) {
+            Ok(rgba) => match std::fs::write(path, mere_png::encode(a.width, a.height, &rgba)) {
+                Ok(()) => {
+                    println!("{path}");
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    observe!(Error, "cannot write {path}: {e}");
+                    ExitCode::FAILURE
+                }
+            },
+            Err(e) => {
+                observe!(Error, "the picture failed: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match mere_win32::run(text::WINDOW_TITLE, &mut viewer) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            observe!(Error, "the saver window failed: {e}");
+            observe!(Error, "the window failed: {e}");
             ExitCode::FAILURE
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    mere_log::add_sink(mere_log::stderr_sink(Level::Info));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--play") {
+        let play = match parse_play(&args[1..]) {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("{e}\n{USAGE}");
+                return ExitCode::from(2);
+            }
+        };
+        observe!(Info, "seed {}: replay with --seed {}", play.seed, play.seed);
+        let mut app = SaverApp::new(play.seed, play.params, Clock::Live(None), None);
+        let run = mere_win32::run_saver(text::WINDOW_TITLE, &mut app);
+        observe!(Info, "{}", app.timing());
+        return match run {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                observe!(Error, "the saver window failed: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match parse(&args) {
+        Ok(a) => run(a),
+        Err(e) => {
+            eprintln!("{e}\n{USAGE}");
+            ExitCode::from(2)
         }
     }
 }
