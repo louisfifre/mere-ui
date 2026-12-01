@@ -1,6 +1,6 @@
 //! The pure core of a character screensaver: a seed, parameters and a time give a frame, a grid of cells
 //! each holding one character (or nothing) and one grey level. The entry is not in the frame: it is one map of
-//! arrival times at its own grain in device pixels (`Entry`), which a window compares with its clock.
+//! arrival times at its own grain in device pixels (`Entry`), from which a window shades each grain by its clock.
 //! No window, no OS code, no dependency outside the kit.
 //!
 //! Determinism: the same seed, parameters, grid and time give the same frame, on the same build and
@@ -8,9 +8,10 @@
 //!
 //! Costs, measured by `tests/frame_time.rs` in release on 2026-12-01 (a home server, the gnu toolchain), for a
 //! 3840 x 2160 display: the scene's 160 x 90 grid at 24 px cells takes about 140 µs a frame. The entry at its
-//! default grain of 2 px (1920 x 1080 squares) takes about 63 ms once to prepare (shortest paths on 16 px
-//! squares, then refined per grain), and 1.0 ms a frame (1.9 ms at most) for `Entry::paint`, the cost a
-//! window would pay on the CPU; a window that compares the arrival map with its clock on the GPU pays none.
+//! default grain of 2 px (1920 x 1080 squares) takes about 70 ms once to prepare (shortest paths on 16 px
+//! squares, then refined per grain, with the place values), and 9 ms a frame (15 ms at most) for `Entry::paint`,
+//! the cost a window would pay to shade every grain on the CPU; a window that shades the grains on the GPU, from
+//! the arrival map and the place values uploaded once, pays none.
 
 pub mod entry;
 pub mod frame;
@@ -19,7 +20,7 @@ pub mod rand;
 pub mod scene;
 pub mod variants;
 
-pub use entry::{Entry, Grain, Side};
+pub use entry::{Drawn, Entry, Grain, Look, Shade, Side};
 pub use frame::{Cell, EMPTY, Frame};
 pub use params::Params;
 
@@ -59,9 +60,9 @@ impl Saver {
         self.entry.side
     }
 
-    /// When the entry is over and every cell is black: entry_seconds + front_seconds. The scene starts here.
+    /// When the entry is over and every grain is black: the scene starts here. It changes with the seed.
     pub fn entry_end(&self) -> f64 {
-        (self.p.entry_seconds + self.p.front_seconds) as f64
+        self.entry.end()
     }
 
     pub fn frame(&self, t: f64) -> Frame {

@@ -60,16 +60,32 @@ params! {
     grey_min: f32 = 26.0;
     /// A mark under this share of full intensity is drawn `.`, the faint end of a trail.
     faint_share: f32 = 0.25;
-    /// Time from the first black cell to the last.
-    entry_seconds: f32 = 6.0;
-    /// Length of the starting line, as a share of the side it starts on.
-    entry_start_share: f32 = 0.2;
-    /// How much the spreading speed varies by place: 0 spreads evenly, higher sends tendrils ahead and leaves pockets behind.
-    entry_unevenness: f32 = 1.2;
+    // The entry's spread. A pair `_min`/`_max` is a range each seed draws one value from, so that no two
+    // starts fill the screen the same way; the same seed always draws the same values.
+    /// Shortest time from the first grain reached to the last. At most about 8 s: the previews hold an arrival in one byte of frames at 30 fps.
+    entry_seconds_min: f32 = 5.0;
+    /// Longest such time.
+    entry_seconds_max: f32 = 7.5;
+    /// The most starting places: each seed draws from 1 to this. The first opens at once on one side, the others later, on any side.
+    entry_starts_max: u32 = 3;
+    /// Earliest a later starting place opens, as a share of the time the first alone would take to cover the screen.
+    entry_late_start_min: f32 = 0.2;
+    /// Latest such opening.
+    entry_late_start_max: f32 = 0.55;
+    /// Shortest starting line, as a share of the side it starts on.
+    entry_start_share_min: f32 = 0.1;
+    /// Longest starting line.
+    entry_start_share_max: f32 = 0.35;
+    /// Least variation of the spreading speed by place: 0 spreads evenly, higher sends tendrils ahead and leaves pockets behind.
+    entry_unevenness_min: f32 = 0.6;
+    /// Most such variation.
+    entry_unevenness_max: f32 = 1.6;
+    /// Smallest size in device pixels of the regions that spread fast or slow.
+    entry_patch_px_min: f32 = 140.0;
+    /// Largest such size.
+    entry_patch_px_max: f32 = 420.0;
     /// Side of one grain square of the entry in device pixels; used clamped to 1..=4.
     entry_grain_px: u32 = 2;
-    /// Size in device pixels of the regions that spread fast or slow.
-    entry_patch_px: f32 = 240.0;
     /// Side in device pixels of the squares the spread is solved on before it is refined per grain: smaller is finer and slower to prepare.
     entry_coarse_px: u32 = 16;
     /// Size in device pixels of the small bumps that make the front crumble.
@@ -78,10 +94,33 @@ params! {
     entry_detail_seconds: f32 = 0.35;
     /// Random delay per grain square: loose grains just ahead of and behind the front.
     entry_speckle_seconds: f32 = 0.12;
-    /// How long a cell just reached shows a faint mark before it turns black.
-    front_seconds: f32 = 0.3;
-    /// Grey of those marks.
-    front_grey: f32 = 60.0;
+    // The entry's look: the shade of a grain from a little before the front reaches it until it is black.
+    // The defaults are the first entry, the reference: one grey of 60 for 0.3 s, then black.
+    /// Grey (0..255) of a grain the front has just reached, the top of its ramp.
+    entry_peak_grey: f32 = 60.0;
+    /// Shortest ramp, the time from the front to black, drawn per seed.
+    entry_ramp_seconds_min: f32 = 0.3;
+    /// Longest ramp.
+    entry_ramp_seconds_max: f32 = 0.3;
+    /// How much the ramp changes by place: 0 the same everywhere, 0.75 from a quarter to 1.75 times the drawn ramp.
+    entry_ramp_by_place: f32 = 0.0;
+    /// Size in device pixels of the regions of one place value (what sets the ramp by place).
+    entry_place_px: f32 = 300.0;
+    /// Least bend of the ramp, drawn per seed: the grey is peak x (1 - x)^bend, x the share of the ramp gone.
+    /// 0 holds the peak then drops to black, 1 descends straight, 2 falls fast then leaves a long dark tail.
+    entry_bend_min: f32 = 0.0;
+    /// Most bend.
+    entry_bend_max: f32 = 0.0;
+    /// Waves of grey along the ramp: 0 none, 3 lets the black come in three passes.
+    entry_waves: f32 = 0.0;
+    /// How deep each wave dips towards black (0 none, 1 to black).
+    entry_wave_depth: f32 = 0.6;
+    /// 0 descends in smooth greys; n > 0 descends in n greys spread by an ordered 4 x 4 dither.
+    entry_dither_steps: f32 = 0.0;
+    /// How long before the front a veil of black starts to dim the desktop; 0 is no veil.
+    entry_veil_seconds: f32 = 0.0;
+    /// Opacity the veil reaches just before the front (0..1).
+    entry_veil_alpha: f32 = 0.5;
     /// Fade-in time of the scene once everything is black.
     handover_seconds: f32 = 4.0;
     /// Vertical field of view of the fixed camera; wider marks depth more.

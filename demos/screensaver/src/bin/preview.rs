@@ -66,7 +66,7 @@ fn run(a: &Args) -> Result<(), String> {
     }
     let entry = Entry::new(a.seed, &p, a.width, a.height);
     let packed = pack_rows(&entry_frames(&entry, FPS), entry.cols as usize);
-    let end = (p.entry_seconds + p.front_seconds) as f64;
+    let end = entry.end();
 
     // Each variant's own changes first, then the person's `--set` over them.
     let mut vars = Vec::new();
@@ -115,8 +115,8 @@ fn run(a: &Args) -> Result<(), String> {
         .replace("__HEIGHT__", &a.height.to_string())
         .replace("__FPS__", &FPS.to_string())
         .replace("__ENDFRAME__", &((end * FPS as f64).ceil() as u32).to_string())
-        .replace("__FRONTF__", &((p.front_seconds * FPS as f32).ceil() as u32).to_string())
-        .replace("__FGREY__", &(p.front_grey.round().clamp(0.0, 255.0) as u32).to_string())
+        .replace("__FRONTF__", &((entry.look.ramp_seconds * FPS as f32).ceil() as u32).to_string())
+        .replace("__FGREY__", &(entry.look.peak_grey.round().clamp(0.0, 255.0) as u32).to_string())
         .replace("__GRAIN__", &entry.grain.to_string())
         .replace("__ECOLS__", &entry.cols.to_string())
         .replace("__EROWS__", &entry.rows.to_string())

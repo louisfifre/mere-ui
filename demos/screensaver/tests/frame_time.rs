@@ -45,7 +45,7 @@ fn entry_cost_for_a_4k_display() {
     println!("Entry::new: {prepare:.1} ms");
 
     let mut out = Vec::new();
-    let span = (p.entry_seconds + p.front_seconds) as f64;
+    let span = e.end();
     let (mut sum, mut max) = (0.0f64, 0.0f64);
     for k in 0..120 {
         let t0 = Instant::now();

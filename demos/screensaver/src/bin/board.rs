@@ -119,7 +119,7 @@ fn run(a: &Args) -> Result<(), String> {
     };
     let caption = fr("entry_caption")?.replace("{grain}", &entry.grain.to_string());
     let packed = pack_rows(&entry_frames(&entry, ENTRY_FPS), entry.cols as usize);
-    let end_frame = ((p.entry_seconds + p.front_seconds) as f64 * ENTRY_FPS as f64).ceil() as u32;
+    let end_frame = (entry.end() * ENTRY_FPS as f64).ceil() as u32;
 
     let (mut boxes, mut vars) = (String::new(), Vec::new());
     for (i, v) in VARIANTS.iter().enumerate() {
@@ -158,8 +158,8 @@ fn run(a: &Args) -> Result<(), String> {
         .replace("__BOXES__", &boxes)
         .replace("__CMD__", &html(&cmd))
         .replace("__ENDFRAME__", &end_frame.to_string())
-        .replace("__FRONTF__", &((p.front_seconds * ENTRY_FPS as f32).ceil() as u32).to_string())
-        .replace("__FGREY__", &(p.front_grey.round().clamp(0.0, 255.0) as u32).to_string())
+        .replace("__FRONTF__", &((entry.look.ramp_seconds * ENTRY_FPS as f32).ceil() as u32).to_string())
+        .replace("__FGREY__", &(entry.look.peak_grey.round().clamp(0.0, 255.0) as u32).to_string())
         .replace("__GRAIN__", &entry.grain.to_string())
         .replace("__ECOLS__", &entry.cols.to_string())
         .replace("__EROWS__", &entry.rows.to_string())
