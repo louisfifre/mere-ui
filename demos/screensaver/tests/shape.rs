@@ -132,6 +132,8 @@ fn the_black_is_one_piece_from_one_place() {
         ("one-bit", 64.0, 256.0),       // 48 and 240
         ("blob", 0.0, 64.0),            // 0 and 56: one black piece, the pockets inside its band
         ("circuit", 0.0, f32::INFINITY), // 0 and 1144
+        ("pressure", 64.0, 512.0),     // 40 and 504: one-bit's crumbs rule; its pockets, the dots left alone ahead of the edge, are wider
+        ("circuit-solid", 16.0, f32::INFINITY), // 16 and 1080: one block of crumb, see the filled circuit's test; pockets only measured
     ] {
         let p = entry_variant(name).unwrap().params();
         let mut worst = [0.0f32; 2];
@@ -208,23 +210,22 @@ fn largest_closed_pocket(e: &Entry, t: f64) -> f32 {
     (1..sizes.len()).filter(|&l| !open[l]).map(|l| sizes[l] as f32 * px * px).fold(0.0, f32::max)
 }
 
-/// The filled circuits judged: name and `entry_circuit_fill`.
-const FILLED: [(&str, f32); 1] = [("circuit with a fill of 4", 4.0)];
+/// The filled circuits judged.
+const FILLED: [&str; 1] = ["circuit-solid"];
 
 #[test]
 #[ignore = "does not hold at the plan's figures: see the comment (run with --ignored to measure)"]
 fn a_filled_circuit_leaves_no_closed_pocket_of_desktop() {
     // The plan's guarantee, as written: at forty evenly spaced moments of the entry, for two seeds, no part of the
     // desktop of 64 x 64 px or more is closed in by black (it touches no side of the screen), and the black is one
-    // piece. Measured on 2026-12-01 with a fill of 4: it does not hold. A pocket is eaten at a few milliseconds a
+    // piece. Measured on 2026-12-01 with circuit-solid (a fill of 4): it does not hold. A pocket is eaten at a few ms a
     // square (more where the spread curve is flat), a block counts as covered only some 25 ms after its grains
     // turn, and the grains' own delays are longer than the fill's step, so pockets are seen for a good while after
     // they close: 3 of these 80 moments show one of 4096 px2 or more (22464 px2 at most, seed 2 at 27/41; seed 1 at
     // 12/41 has one of exactly 64 x 64 px, and 23/41 one of 5568), and a block of a pocket's rim can be covered
     // before its neighbour (a crumb of one block, 16 px). The unfilled circuit has no crumb.
-    for (name, fill) in FILLED {
-        let mut p = entry_variant("circuit").unwrap().params();
-        p.set("entry_circuit_fill", fill).unwrap();
+    for name in FILLED {
+        let p = entry_variant(name).unwrap().params();
         let mut worst = [0.0f32; 2];
         for seed in [1, 2] {
             let e = Entry::new(seed, &p, W, H);

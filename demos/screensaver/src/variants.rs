@@ -64,6 +64,8 @@ const ONE_BIT: &[(&str, f32)] = &[
     ("entry_darken_curve_x2", 0.85),
     ("entry_darken_curve_y2", 1.0),
     ("entry_passage_grey", 0.0),
+    ("entry_pattern", 0.0),
+    ("entry_circuit_fill", 0.0),
 ];
 const BLOB: &[(&str, f32)] = &[
     ("entry_style", 0.0),
@@ -84,6 +86,8 @@ const BLOB: &[(&str, f32)] = &[
     ("entry_darken_curve_x2", 0.9),
     ("entry_darken_curve_y2", 0.55),
     ("entry_passage_grey", 0.0),
+    ("entry_pattern", 0.0),
+    ("entry_circuit_fill", 0.0),
 ];
 const CIRCUIT: &[(&str, f32)] = &[
     ("entry_style", 1.0),
@@ -104,17 +108,77 @@ const CIRCUIT: &[(&str, f32)] = &[
     ("entry_darken_curve_x2", 0.85),
     ("entry_darken_curve_y2", 1.0),
     ("entry_passage_grey", 0.0),
+    ("entry_pattern", 0.0),
+    ("entry_circuit_fill", 0.0),
     ("entry_unevenness", 0.35),
     ("entry_circuit_px", 8.0),
     ("entry_circuit_run_min", 8.0),
     ("entry_circuit_run_max", 48.0),
     ("entry_circuit_lanes", 0.15),
     ("entry_circuit_lane_speed", 12.0),
+    ("entry_patch_px", 280.0),
+];
+
+const CIRCUIT_SOLID: &[(&str, f32)] = &[
+    ("entry_style", 1.0),
+    ("entry_bits", 1.0),
+    ("entry_grain_px", 2.0),
+    ("entry_seconds", 4.25),
+    ("entry_spread_curve_x1", 0.25),
+    ("entry_spread_curve_y1", 0.05),
+    ("entry_spread_curve_x2", 0.65),
+    ("entry_spread_curve_y2", 0.5),
+    ("entry_starts", 1.0),
+    ("entry_start_gap", 0.3),
+    ("entry_wobble", 0.5),
+    ("entry_roughness", 0.2),
+    ("entry_darken_seconds", 0.125),
+    ("entry_darken_curve_x1", 0.5),
+    ("entry_darken_curve_y1", 0.85),
+    ("entry_darken_curve_x2", 0.85),
+    ("entry_darken_curve_y2", 1.0),
+    ("entry_passage_grey", 0.0),
+    ("entry_pattern", 0.0),
+    ("entry_circuit_fill", 4.0),
+    ("entry_unevenness", 0.35),
+    ("entry_circuit_px", 8.0),
+    ("entry_circuit_run_min", 8.0),
+    ("entry_circuit_run_max", 48.0),
+    ("entry_circuit_lanes", 0.15),
+    ("entry_circuit_lane_speed", 12.0),
+    ("entry_patch_px", 280.0),
+];
+const PRESSURE: &[(&str, f32)] = &[
+    ("entry_style", 2.0),
+    ("entry_bits", 1.0),
+    ("entry_grain_px", 2.0),
+    ("entry_seconds", 5.0),
+    ("entry_spread_curve_x1", 0.0),
+    ("entry_spread_curve_y1", 0.0),
+    ("entry_spread_curve_x2", 1.0),
+    ("entry_spread_curve_y2", 1.0),
+    ("entry_starts", 1.0),
+    ("entry_start_gap", 0.3),
+    ("entry_wobble", 0.5),
+    ("entry_roughness", 0.0),
+    ("entry_darken_seconds", 0.05),
+    ("entry_darken_curve_x1", 0.0),
+    ("entry_darken_curve_y1", 0.0),
+    ("entry_darken_curve_x2", 1.0),
+    ("entry_darken_curve_y2", 1.0),
+    ("entry_passage_grey", 0.0),
+    ("entry_pattern", 1.0),
+    ("entry_circuit_fill", 0.0),
+    ("entry_unevenness", 0.6),
+    ("entry_patch_px", 500.0),
+    ("entry_pressure_zone_px", 96.0),
+    ("entry_pressure_sharpness", 2.0),
+    ("entry_coarse_px", 16.0),
 ];
 
 /// The entry's variants, each a starting point a person can then move: every setting of `ENTRY_SETTINGS` and
 /// the style are set, so that the look does not depend on the defaults.
-pub const ENTRY_VARIANTS: [Variant; 3] = [
+pub const ENTRY_VARIANTS: [Variant; 5] = [
     Variant {
         name: "one-bit",
         question: "The second round's one-bit, as the maintainer approved it, now from one place: each grain is the desktop or black, the black grows as one wobbling shape with a crumbling edge, and each grain goes to black over 3 s, fast at first, then slower.",
@@ -129,6 +193,16 @@ pub const ENTRY_VARIANTS: [Variant; 3] = [
         name: "circuit",
         question: "The circuit spread from one place, in one bit: the black eats the screen in squares of 8 px along horizontal and vertical runs, shoots along a few fast lanes that branch and join, and draws its diagonals as staircases; each grain turns black at once.",
         sets: CIRCUIT,
+    },
+    Variant {
+        name: "pressure",
+        question: "The black spreads by proximity from one place: each grain turns black when there is enough black around it, so dots appear alone ahead of the edge, crowd closer near it, and behind the edge everything is black.",
+        sets: PRESSURE,
+    },
+    Variant {
+        name: "circuit-solid",
+        question: "The circuit with its lanes, crosses and staircases, but the black as one plane: a patch of desktop it closes in is eaten from its rim at once, four times faster than the edge.",
+        sets: CIRCUIT_SOLID,
     },
 ];
 

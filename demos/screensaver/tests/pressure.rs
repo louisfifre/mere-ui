@@ -71,3 +71,17 @@ fn the_pressure_is_prepared_in_time() {
         assert!(ms < if cfg!(debug_assertions) { 20000.0 } else { 3000.0 }, "{ms} ms");
     }
 }
+
+#[test]
+fn seeds_differ_and_one_seed_repeats() {
+    let p = pressure();
+    let maps: Vec<Entry> = (0..8).map(|s| Entry::new(s, &p, W, H)).collect();
+    for w in maps.windows(2) {
+        let n = w[0].arrivals().iter().zip(w[1].arrivals()).filter(|(a, b)| (**a - **b).abs() > 0.25).count();
+        let share = n as f32 / w[0].arrivals().len() as f32;
+        assert!(share >= 0.02, "two seeds share their map: {:.1} % apart", share * 100.0);
+    }
+    let again = Entry::new(3, &p, W, H);
+    assert_eq!(maps[3].arrivals(), again.arrivals());
+    assert_eq!(maps[3].spread, again.spread);
+}

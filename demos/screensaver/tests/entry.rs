@@ -64,7 +64,7 @@ fn settings() -> Vec<(String, Params)> {
             all.push((format!("darken {darken} s on {c:?}, {bits} bits"), p));
         }
     }
-    for style in [0.0, 1.0] {
+    for style in [0.0, 1.0, 2.0] {
         let mut p = entry_variant("one-bit").unwrap().params();
         for (n, v) in [("entry_style", style), ("entry_starts", STARTS_MAX as f32), ("entry_wobble", 1.0), ("entry_roughness", 2.0), ("entry_start_gap", 0.0)] {
             p.set(n, v).unwrap();
@@ -205,7 +205,7 @@ fn the_entry_starts_at_one_drawn_place() {
     // places asked and no gap, each of them is reached at once.
     let mut sides = Vec::new();
     let (mut corners, mut insides) = (0, 0);
-    for style in [0.0, 1.0] {
+    for style in [0.0, 1.0, 2.0] {
         let mut p = Params::default();
         p.set("entry_style", style).unwrap();
         for seed in 0..40 {
