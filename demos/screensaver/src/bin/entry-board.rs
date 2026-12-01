@@ -9,7 +9,7 @@ mod shared;
 
 use mere_log::{Level, observe};
 use screensaver::variants::ENTRY_VARIANTS;
-use screensaver::{Entry, Grain, Params, Place, Side, Spread};
+use screensaver::{Entry, Params, Place, Side, Spread};
 use shared::{ENTRY_JS, FONT, base64, map_part, spread_js};
 use std::time::Instant;
 
@@ -138,22 +138,24 @@ fn settings_line(p: &Params) -> String {
     )
 }
 
-/// The middle of the grains on their ramp at `t`, in device pixels: where the front passes. The middle of the
+/// Where the front passes at `t`, in device pixels, whatever the length of the ramp behind it: the middle of
+/// the tenth of the screen where most grains were reached in the 0.3 s before. The middle of the screen if none. The middle of the
 /// screen if none is.
 fn front_at(e: &Entry, t: f64) -> (u32, u32) {
-    let (mut xs, mut ys) = (Vec::new(), Vec::new());
-    for i in 0..e.arrivals().len() {
-        if e.state(t, i) == Grain::Front {
-            xs.push((i as u32 % e.cols) * e.grain);
-            ys.push((i as u32 / e.cols) * e.grain);
+    // Counted on a grid of 10 x 10 boxes; the centre of the box with the most.
+    let (bw, bh) = (SCREEN.0 / 10, SCREEN.1 / 10);
+    let mut count = [0u32; 100];
+    for (i, &a) in e.arrivals().iter().enumerate() {
+        if (0.0..0.3).contains(&(t - a as f64)) {
+            let (x, y) = ((i as u32 % e.cols) * e.grain, (i as u32 / e.cols) * e.grain);
+            count[((y / bh).min(9) * 10 + (x / bw).min(9)) as usize] += 1;
         }
     }
-    if xs.is_empty() {
+    let best = (0..100).max_by_key(|&k| (count[k], std::cmp::Reverse(k))).unwrap_or(0) as u32;
+    if count[best as usize] == 0 {
         return (SCREEN.0 / 2, SCREEN.1 / 2);
     }
-    xs.sort_unstable();
-    ys.sort_unstable();
-    (xs[xs.len() / 2], ys[ys.len() / 2])
+    ((best % 10) * bw + bw / 2, (best / 10) * bh + bh / 2)
 }
 
 fn run(a: &Args) -> Result<(), String> {
