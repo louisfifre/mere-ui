@@ -7,6 +7,7 @@ use screensaver::{Entry, Params, Spread};
 
 /// What a viewer holds. `seed`, `params` and `screen` are plain fields: `entry` compares them with what it was
 /// built from, so no setter can forget to mark anything stale.
+#[derive(Clone)]
 pub struct Model {
     pub seed: u64,
     pub params: Params,
@@ -26,7 +27,15 @@ struct Built {
     params: Params,
     /// Kept apart because `Entry` owns its spread and `from_spread` takes one by value.
     spread: Spread,
-    entry: Entry,
+    /// None once `build` gave it away: the spread stays for the next one.
+    entry: Option<Entry>,
+}
+
+/// A model is cloned for its settings only: the entry it holds stays with it.
+impl Clone for Built {
+    fn clone(&self) -> Built {
+        Built { seed: self.seed, screen: self.screen, params: self.params.clone(), spread: self.spread.clone(), entry: None }
+    }
 }
 
 /// The fields `Spread::new` reads whatever the style.
@@ -100,7 +109,7 @@ impl Model {
     pub fn entry(&mut self) -> &Entry {
         let stale = match &self.built {
             None => true,
-            Some(b) => b.seed != self.seed || b.screen != self.screen || b.params != self.params,
+            Some(b) => b.entry.is_none() || b.seed != self.seed || b.screen != self.screen || b.params != self.params,
         };
         if stale {
             let (w, h) = self.screen;
@@ -109,10 +118,17 @@ impl Model {
                 _ => Spread::new(self.seed, &self.params, w, h),
             };
             let entry = Entry::from_spread(spread.clone(), &self.params);
-            self.built = Some(Built { seed: self.seed, screen: self.screen, params: self.params.clone(), spread, entry });
+            self.built = Some(Built { seed: self.seed, screen: self.screen, params: self.params.clone(), spread, entry: Some(entry) });
             self.generation += 1;
         }
-        &self.built.as_ref().unwrap().entry
+        self.built.as_ref().and_then(|b| b.entry.as_ref()).expect("built above")
+    }
+
+    /// The entry for the current settings, given away (to another thread): the spread stays, so that the next one
+    /// that only paces it is not solved again.
+    pub fn build(&mut self) -> Entry {
+        self.entry();
+        self.built.as_mut().and_then(|b| b.entry.take()).expect("built above")
     }
 
     /// True once after each new entry: the window uploads the time map again when it is.
@@ -121,6 +137,13 @@ impl Model {
         let changed = self.generation != self.seen;
         self.seen = self.generation;
         changed
+    }
+
+    /// The line that starts the viewer again on this entry: the preset it started from (so that the panel names it),
+    /// the seed and every setting's value. What a person copies to keep a look they tuned.
+    pub fn command_line(&self) -> String {
+        let args = self.play_args();
+        format!("entry-viewer --preset {} {}", ENTRY_VARIANTS[self.preset].name, args[1..].join(" "))
     }
 
     /// The command line that plays this entry full screen: `--play --seed N` and one `--set` per field of every

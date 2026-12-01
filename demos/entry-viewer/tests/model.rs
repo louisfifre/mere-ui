@@ -97,6 +97,39 @@ fn play_args_parse_back_exactly() {
     }
 }
 
+#[test]
+fn an_entry_given_away_is_the_entry_and_the_next_one_still_follows_the_settings() {
+    let mut m = Model::new(5, 2, SCREEN);
+    let given = m.build();
+    let fresh = Entry::new(m.seed, &m.params, m.screen.0, m.screen.1);
+    assert_eq!(given.arrivals(), fresh.arrivals());
+    // A move that only paces the spread, then one that solves it again: each built entry is a fresh one.
+    m.set("entry_seconds", 4.0).unwrap();
+    assert_eq!(m.build().arrivals(), Entry::new(m.seed, &m.params, m.screen.0, m.screen.1).arrivals());
+    m.set("entry_starts", 3.0).unwrap();
+    same(&mut m, "after a build");
+}
+
+#[test]
+fn the_command_line_starts_the_same_settings_again() {
+    let mut m = Model::new(77, 1, SCREEN);
+    m.set("entry_roughness", 0.3).unwrap();
+    m.set("entry_darken_curve_y2", 0.8).unwrap();
+    let line = m.command_line();
+    let words: Vec<&str> = line.split(' ').collect();
+    assert_eq!(&words[..5], ["entry-viewer", "--preset", ENTRY_VARIANTS[1].name, "--seed", "77"]);
+    // What `main` does with it: the preset, then each --set over it.
+    let mut back = Model::new(77, 1, SCREEN);
+    let mut it = words[5..].iter();
+    while let Some(flag) = it.next() {
+        assert_eq!(*flag, "--set");
+        let (n, x) = it.next().unwrap().split_once('=').unwrap();
+        back.set(n, x.parse().unwrap()).unwrap();
+    }
+    assert!(back.params == m.params, "the line gives other settings");
+    assert!(back.own_settings());
+}
+
 /// Timings for the report: `cargo test -p entry-viewer --release -- --ignored --nocapture`.
 #[test]
 #[ignore]
