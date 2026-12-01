@@ -1,0 +1,54 @@
+# The layers of the kit
+
+The kit is cut into layers so that a library or an application takes only what it needs: a graph takes drawing without 3D, a tool with no window takes math and the log alone. Each layer is one crate with one job, and depends only on layers under it. The words are defined in `GLOSSARY.md` (layer, drawing, mesh, component, component library, contract, backend, framework). The crate names may still change; this map changes with them.
+
+## The stack
+
+Row 0 is the bottom; a layer takes only from rows under it, and the next table says which.
+
+| Row | Layers |
+| --- | --- |
+| 5 | applications (`outpost-tools`), and frameworks later |
+| 4 | `mere-ui` (component library), `mere-win32` (backend) |
+| 3 | `mere-app` (contract) |
+| 2 | `mere-mesh` (3D) |
+| 1 | `mere-draw` (2D drawing), `mere-layout` |
+| 0 | `mere-math`, `mere-log`, and `mere-png` apart, for picture tests |
+
+## Each layer
+
+| Crate | Its one job | Depends on | Never enters it |
+| --- | --- | --- | --- |
+| `mere-math` | The plain values every layer takes: `Vec2`, `Vec3`, `Rect`, `Mat4` (perspective, look-at) and `Color`. | nothing | Anything that draws, any state, any system. |
+| `mere-log` | The one hub every runtime observation goes through: levels, records, sinks, `observe!`. | nothing | A sink tied to one program or one system; any other layer. |
+| `mere-draw` | 2D drawing as plain data: `DrawList` of `Cmd` (fill, frame, text, clip, image, disc, ring, polyline, shape), `Weight`, and `ImageId`, the handle of an uploaded image. | `mere-math` | 3D, components, layout, how a system paints. |
+| `mere-mesh` | 3D: `Vertex`, `MeshId`, `Material` (an image or a flat translucent colour) and the orbit camera `Orbit`. | `mere-math`, `mere-draw` (for `ImageId` in `Material::Image`) | Components, the window, a shader of a system. |
+| `mere-app` | The contract between an application and a backend: `App`, `Gfx`, `Event` and the input types (`Key`, `Mods`, `Button`, `Ime`), the own frame's `Hit`, `Edge`, `Cursor`, `WindowRequest`, `Clipboard`, and `Launcher` (child processes, a folder shown or asked for). | `mere-math`, `mere-draw`, `mere-mesh` | Any system's name or code: a backend implements it. |
+| `mere-layout` | Pure layout: reduced flex and grid, absolute boxes, overflow, measured leaves, a debug dump. | `mere-math`, `mere-log` | Drawing, input, components. |
+| `mere-ui` | The component library: tokens and themes, the immediate-mode core (ids, pointer, keys, focus) and every component. | `mere-math`, `mere-log`, `mere-draw`, `mere-app`, `mere-layout` | 3D (an application draws it into the rect the library gives), any system. |
+| `mere-win32` | The Windows backend: the window and its own frame, Direct3D 11 for meshes, Direct2D and DirectWrite for drawing, offscreen pictures, the system's settings, the input method, the clipboard, the launcher. The only crate that names Windows and the only one with a third-party crate (`windows`). | `mere-math`, `mere-log`, `mere-draw`, `mere-mesh`, `mere-app` (and `mere-ui`, `mere-png` for its tests) | Components, layout, application logic. |
+| `mere-png` | A PNG writer and a reader for the files it writes, for picture tests. | nothing | Any other layer. |
+
+`mere-base` held the first five layers in one crate until 0.17.0. At 0.18.0 it only re-exports them, so that applications move their imports at their own pace; it goes away at the next tag.
+
+## What each layer misses for the screensaver
+
+The screensaver is a window of ours, not a `.scr` (the maintainer's decision of 2026-12-01): character scenes in a light 3D shown as characters, thin fluids that pass and fade, an entry that comes over a transparent window and spreads from one side, and a return at the first move. This list is written, not built; what is uncertain says so.
+
+- `mere-math`: nothing for the projection (`Mat4` perspective and look-at exist). A small seeded random source for the entry's starting side and its uneven speeds, if the scene is to stay a pure function of time that a picture can check (interpretation).
+- `mere-log`: nothing.
+- `mere-draw`: a path for thousands of characters a frame. Today one text command is one DirectWrite call; one string per row would cut the calls, a glyph atlas drawn as instanced quads would be faster but needs a third shader, which reopens R13 of `docs/design.md`. None of the three is measured; the choice is the maintainer's.
+- `mere-mesh`: nothing required. The scene's points and lines can be moved on the processor, projected with `Mat4` and written into a grid of character cells, with no mesh pipeline (interpretation).
+- `mere-app`: a way for the application to ask for a hidden cursor (`Cursor` has no hidden shape), and for a window of the saver's kind (borderless, topmost, every display, transparent, not activated); the application can already end itself on any input from the events it gets.
+- `mere-win32`: that window kind (today only the overlapped window with its own frame), per-pixel transparency (the swap chain ignores alpha), the hidden cursor, and how the window is kept ready and hidden so it shows with no busy cursor and no jump. Detecting that the person is idle is not decided: the maintainer's rule is no polling ("when inert, inert").
+- `mere-layout`, `mere-ui`: nothing for the scene itself.
+
+## Rewrites proposed
+
+Each is a proposal, with its reason, for the maintainer to give a spec or to refuse; none is made by the split.
+
+1. **`Gfx` mixes 2D and 3D.** One trait uploads and draws both images and draw lists and meshes, so the contract depends on `mere-mesh`, and so does every crate that takes the contract, the component library included, though it never draws 3D. Proposal: a 2D surface (begin, end, images, draw lists) and a 3D surface (meshes) as two traits a backend implements, the contract taking 3D only where an application asks for it.
+2. **`Launcher` sits in the contract.** Starting child processes and asking for a folder have nothing to do with the window. Proposal: leave it while it is the only system service besides the window; give it a layer of its own (system services) when a second one comes.
+3. **`ImageId` lives in drawing and serves 3D.** A textured mesh borrows drawing's image handle, which is why `mere-mesh` depends on `mere-draw`. Proposal: keep it while images are uploaded the same way for both; move it to a shared place if 2D and 3D come to upload images differently.
+4. **The component library's tests need the backend.** `mere-ui` takes `mere-win32` as a test dependency to read pixels, so its behaviour tests cannot run where the `windows` crate does not build. Proposal: split its tests into those that read the draw list (no backend) and those that read pixels.
+5. **`mere-mesh` holds the camera.** The name says meshes, the crate is the whole 3D layer. Proposal: `mere-3d`, or keep `mere-mesh` and let a camera layer come apart when a second camera does.
