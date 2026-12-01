@@ -250,7 +250,7 @@ impl State {
 
     fn key_char(&mut self, ui: &Ui, ch: char) {
         match ch {
-            '1'..='5' => {
+            '1'..='6' => {
                 let i = ch as usize - '1' as usize;
                 if i < ENTRY_VARIANTS.len() {
                     self.choose_preset(i);

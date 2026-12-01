@@ -14,7 +14,7 @@ const H: u32 = 240;
 type Setting = (&'static str, f32);
 
 /// An entry variant, then settings moved over it: every preset, and the ends of the sliders.
-const CASES: [(&str, &[Setting]); 12] = [
+const CASES: [(&str, &[Setting]); 13] = [
     ("one-bit", &[]),
     ("blob", &[]),
     ("circuit", &[]),
@@ -27,6 +27,7 @@ const CASES: [(&str, &[Setting]); 12] = [
     ("one-bit", &[("entry_pattern", 1.0)]),
     ("blob", &[("entry_pattern", 1.0)]),
     ("circuit", &[("entry_circuit_fill", 2.0)]),
+    ("one-bit-tight", &[]),
 ];
 
 fn params((name, settings): (&str, &[Setting])) -> Params {
