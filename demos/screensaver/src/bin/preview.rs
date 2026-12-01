@@ -8,7 +8,7 @@ mod shared;
 use mere_log::{Level, observe};
 use screensaver::variants::{ENTRY_VARIANTS, VARIANTS, Variant};
 use screensaver::{Params, Saver, Spread};
-use shared::{ENTRY_JS, FONT, base64, js_str, presets_js, scene_marks, settings_js, spread_js};
+use shared::{ENTRY_JS, FONT, base64, blue_js, js_str, presets_js, scene_marks, settings_js, spread_js};
 use std::fmt::Write as _;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -76,9 +76,10 @@ fn run(a: &Args) -> Result<(), String> {
         p.set(n, *v)?;
     }
     let seeds: Vec<u64> = (0..a.seeds).map(|k| a.seed.wrapping_add(k as u64)).collect();
-    // Each seed has two spreads: the organic one, from the first preset's params with the organic style (it holds
-    // every starting place the seed drew, whatever count the page then opens), and the circuit one, from the
-    // circuit preset's params, solved with one starting place. The person's `--set` goes over both.
+    // Each seed has three spreads: the organic one, from the first preset's params with the organic style (it holds
+    // every starting place the seed drew, whatever count the page then opens), the circuit one, from the circuit
+    // preset's params, solved with one starting place, and the pressure one, from the pressure preset's params
+    // (it grows from the first place only). The person's `--set` goes over all three.
     let spread_params = |v: &Variant, style: f32, starts: Option<f32>| -> Result<Params, String> {
         let mut vp = v.params();
         for (n, x) in &a.sets {
@@ -91,11 +92,19 @@ fn run(a: &Args) -> Result<(), String> {
         Ok(vp)
     };
     let circuit_variant = ENTRY_VARIANTS.iter().find(|v| v.name == "circuit").ok_or("no circuit variant")?;
+    let pressure_variant = ENTRY_VARIANTS.iter().find(|v| v.name == "pressure").ok_or("no pressure variant")?;
     let (organic_p, circuit_p) = (spread_params(&ENTRY_VARIANTS[0], 0.0, None)?, spread_params(circuit_variant, 1.0, Some(1.0))?);
+    let pressure_p = spread_params(pressure_variant, 2.0, None)?;
     let mut seed_js = Vec::new();
     for &seed in &seeds {
-        let (organic, circuit) = (Spread::new(seed, &organic_p, a.width, a.height), Spread::new(seed, &circuit_p, a.width, a.height));
-        seed_js.push(format!("{{seed:\"{seed}\",organic:{},circuit:{}}}", spread_js(&organic, None), spread_js(&circuit, None)));
+        let (organic, circuit, pressure) =
+            (Spread::new(seed, &organic_p, a.width, a.height), Spread::new(seed, &circuit_p, a.width, a.height), Spread::new(seed, &pressure_p, a.width, a.height));
+        seed_js.push(format!(
+            "{{seed:\"{seed}\",organic:{},circuit:{},pressure:{}}}",
+            spread_js(&organic, None),
+            spread_js(&circuit, None),
+            spread_js(&pressure, None)
+        ));
     }
     let prep_secs = prep.elapsed().as_secs_f64();
 
@@ -143,6 +152,7 @@ fn run(a: &Args) -> Result<(), String> {
     let html = TEMPLATE
         .replace("__FONT__", &base64(FONT))
         .replace("__ENTRY__", ENTRY_JS)
+        .replace("__BLUE__", &blue_js())
         .replace("__WIDTH__", &a.width.to_string())
         .replace("__HEIGHT__", &a.height.to_string())
         .replace("__FPS__", &FPS.to_string())
@@ -271,7 +281,8 @@ const CMD=__CMD__, PARAMS=__PARAMS__, SETTINGS=__SETTINGS__, PRESETS=__PRESETS__
 const VARS=__VARS__, SEEDS=__SEEDS__;
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 __ENTRY__
-for(const S of SEEDS){ decodeSpread(S.organic); decodeSpread(S.circuit); }
+__BLUE__
+for(const S of SEEDS){ decodeSpread(S.organic); decodeSpread(S.circuit); decodeSpread(S.pressure); }
 for(const v of VARS){
   v.marks=b64(v.marks); const sb=b64(v.starts); v.glyphs=Array.from(v.glyphs);
   v.starts=new Uint32Array(sb.length/4);
@@ -289,8 +300,9 @@ const stage=document.getElementById("stage"), cv=document.getElementById("cv"), 
 let R=null, glError="";
 try{ R=EntryGL(cv); if(!R) glError="This page needs WebGL2, which this browser does not give: the entry cannot be shown."; }
 catch(e){ glError="The entry's shader did not build: "+e.message; }
-// The circuit's spread when the style is the circuit, else the organic one.
-const spreadNow=()=>set.entry_style>=0.5?SEEDS[sIdx].circuit:SEEDS[sIdx].organic;
+// The spread of the style: organic below 0.5, circuit below 1.5, else pressure.
+const styleOf=()=>set.entry_style<0.5?0:set.entry_style<1.5?1:2;
+const spreadNow=()=>{ const S=SEEDS[sIdx]; return [S.organic,S.circuit,S.pressure][styleOf()]; };
 const endT=()=>entryEnd(spreadNow(),set);
 let fit=false, scale=1;
 // The stage is placed on whole device pixels, so that one canvas pixel is one device pixel when it is not fitted.
@@ -358,9 +370,21 @@ function setVariant(i){
 const same=(a,b)=>Math.abs(a-b)<1e-6;
 // True when every entry setting equals the active preset's value.
 const onPreset=()=>SETTINGS.every(s=>fieldsOf(s).every(f=>same(set[f],PRESETS[act].sets[f])));
-// A preset sets every setting; its spread is the seed's organic or circuit one by its style.
+// A preset sets every setting; its spread is the seed's organic, circuit or pressure one by its style.
 function setPreset(i){ Object.assign(set,PRESETS[i].sets); act=i; refresh(); replay(); }
-const NOTES={entry_starts:"The circuit's spread is solved with one starting place when the page is built.",entry_start_gap:"With one starting place, the gap changes nothing.",entry_wobble:"The circuit ignores the wobble."};
+// What a setting does not change in the style or pattern in play: the sentence shown under it, or "" when it counts.
+function noteFor(name){
+  const style=styleOf(), spaced=set.entry_pattern>=0.5;
+  switch(name){
+    case "entry_starts": return style===1?"The circuit's spread is solved with one starting place when the page is built.":style===2?"The pressure style grows from one place: the starting places are ignored.":"";
+    case "entry_start_gap": return style===1?"With one starting place, the gap changes nothing.":style===2?"The pressure style grows from one place: the gap changes nothing.":"";
+    case "entry_wobble": return style===1?"The circuit ignores the wobble.":style===2?"The pressure style ignores the wobble.":"";
+    case "entry_circuit_fill": return style===1?"":"Hole filling is for the circuit only: the other styles ignore it.";
+    case "entry_bits": return spaced?"With the spaced pattern each grain turns black at once: the bits change nothing.":"";
+    case "entry_passage_grey": return spaced?"With the spaced pattern each grain turns black at once: the passage grey changes nothing.":"";
+    default: return "";
+  }
+}
 const NAMED=[["linear",[0,0,1,1]],["ease",[0.25,0.1,0.25,1]],["ease-in",[0.42,0,1,1]],["ease-out",[0,0,0.58,1]],["ease-in-out",[0.42,0,0.58,1]]];
 const unitText=(n,x)=>n.endsWith("_seconds")?x+" s":n==="entry_grain_px"?x+" px":String(x);
 const valueText=s=>s.kind==="curve"?fieldsOf(s).map(f=>set[f]).join(" "):unitText(s.name,set[s.name]);
@@ -369,8 +393,8 @@ function showSettings(){
   document.getElementById("prs").textContent=text;
   document.querySelectorAll("[data-p]").forEach(b=>b.classList.toggle("on",on&&+b.dataset.p===act));
   document.getElementById("pq").textContent=on?P.name+": "+P.question:"";
-  const circuit=set.entry_style>=0.5, S=SEEDS[sIdx], sp=spreadNow(), n=circuit?1:Math.min(4,Math.max(1,Math.round(set.entry_starts)));
-  const drawn=(circuit?"circuit":"organic")+" spread from "+sp.places.slice(0,n).join(", then ");
+  const style=styleOf(), S=SEEDS[sIdx], sp=spreadNow(), n=style>0?1:Math.min(4,Math.max(1,Math.round(set.entry_starts)));
+  const drawn=["organic","circuit","pressure"][style]+" spread from "+sp.places.slice(0,n).join(", then ");
   document.getElementById("lab").textContent=text+"\n"+SETTINGS.map(s=>s.label+" "+valueText(s)).join(" · ")+"\nseed "+S.seed+" · "+drawn+" · desktop "+(stage.classList.contains("dark")?"dark":"light");
   const sets=SETTINGS.flatMap(s=>fieldsOf(s)).map(f=>"--set "+f+"="+set[f]).join(" ");
   const shownNames=new Set(SETTINGS.flatMap(s=>fieldsOf(s)));
@@ -399,8 +423,8 @@ for(const s of SETTINGS){
     update=()=>{
       if(+inp.value!==set[s.name])inp.value=set[s.name];
       row.children[2].textContent=unitText(s.name,set[s.name]);
-      const off=set.entry_style>=0.5&&s.name in NOTES;
-      inp.disabled=off; box.classList.toggle("off",off); why.textContent=off?NOTES[s.name]:"";
+      const note=noteFor(s.name), off=note!=="";
+      inp.disabled=off; box.classList.toggle("off",off); why.textContent=note;
     };
     box.append(row,why,sentence);
   } else {
@@ -495,11 +519,18 @@ mod tests {
     const CHECK: (u32, u32) = (200, 120);
 
     /// The cases checked: an entry variant, then settings moved over it, so that every setting moves at least
-    /// once, both styles included, with a grain that does not divide the display.
-    const CASES: [(&str, &[(&str, f32)]); 5] = [
+    /// once, the three styles included, with a grain that does not divide the display, the spaced pattern on the
+    /// approved looks and on the circuit with its pockets filled, and the circuit's fill alone.
+    const CASES: [(&str, &[(&str, f32)]); 11] = [
         ("one-bit", &[]),
         ("blob", &[]),
         ("circuit", &[("entry_roughness", 1.0)]),
+        ("pressure", &[]),
+        ("circuit-solid", &[("entry_circuit_lanes", 0.5), ("entry_circuit_px", 4.0)]),
+        ("one-bit", &[("entry_pattern", 1.0)]),
+        ("circuit-solid", &[("entry_pattern", 1.0), ("entry_circuit_lanes", 0.5), ("entry_circuit_px", 4.0)]),
+        ("circuit", &[("entry_circuit_fill", 2.0), ("entry_circuit_lanes", 0.5), ("entry_circuit_px", 4.0)]),
+        ("pressure", &[("entry_pattern", 0.0), ("entry_bits", 2.0), ("entry_roughness", 1.0), ("entry_grain_px", 3.0)]),
         (
             "one-bit",
             &[
@@ -545,6 +576,10 @@ mod tests {
             }
             let spread = Spread::new(seed, &p, w, h);
             let e = Entry::from_spread(spread.clone(), &p);
+            // A fill that changes nothing here would leave the page's fill code unchecked.
+            if p.entry_circuit_fill > 0.0 && spread.style == screensaver::Style::Circuit {
+                assert!(!e.pace.fill_map.is_empty() && e.pace.fill_map != spread.map, "{name}: the fill changes no square");
+            }
             let mut want = Vec::new();
             let mut out: Vec<Shade> = Vec::new();
             for &t in &TIMES {
@@ -560,10 +595,12 @@ mod tests {
             cases.push(format!("{{S:decodeSpread({}),s:{{{}}},want:\"{}\"}}", spread_js(&spread, None), settings.join(","), base64(&want)));
         }
         let times: Vec<String> = TIMES.iter().map(|t| t.to_string()).collect();
+        let blue = blue_js();
         format!(
             r#"<!doctype html><html><body><canvas id="c" width="{w}" height="{h}"></canvas><pre id="out">not run</pre><script>
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 {ENTRY_JS}
+{blue}
 const CASES=[{}], TIMES=[{}];
 const out=document.getElementById("out");
 try{{
