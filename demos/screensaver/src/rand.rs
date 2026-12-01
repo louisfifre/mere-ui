@@ -37,3 +37,34 @@ pub fn noise(seed: u64, x: f32, y: f32) -> f32 {
     let bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * tx;
     top + (bottom - top) * ty
 }
+
+/// A 32-bit integer hash (Wellons' lowbias32), for what a shader must compute too: GLSL has 32-bit integers
+/// with wrapping products, not 64-bit ones.
+pub fn mix32(mut x: u32) -> u32 {
+    x ^= x >> 16;
+    x = x.wrapping_mul(0x7feb_352d);
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x846c_a68b);
+    x ^ (x >> 16)
+}
+
+/// `seed`, `x` and `y` hashed into one 32-bit value.
+pub fn hash32(seed: u32, x: u32, y: u32) -> u32 {
+    mix32(seed ^ mix32(x ^ mix32(y)))
+}
+
+/// A number in [0, 1) from the top 24 bits of a 32-bit hash.
+pub fn unit32(h: u32) -> f32 {
+    (h >> 8) as f32 / 16_777_216.0
+}
+
+/// `noise` on the 32-bit hash, for `x` and `y` of 0 or more: the same value a shader computes.
+pub fn noise32(seed: u32, x: f32, y: f32) -> f32 {
+    let (fx, fy) = (x.floor(), y.floor());
+    let (x0, y0) = (fx as u32, fy as u32);
+    let (tx, ty) = (smoothstep(0.0, 1.0, x - fx), smoothstep(0.0, 1.0, y - fy));
+    let corner = |dx: u32, dy: u32| unit32(hash32(seed, x0.wrapping_add(dx), y0.wrapping_add(dy)));
+    let top = corner(0, 0) + (corner(1, 0) - corner(0, 0)) * tx;
+    let bottom = corner(0, 1) + (corner(1, 1) - corner(0, 1)) * tx;
+    top + (bottom - top) * ty
+}

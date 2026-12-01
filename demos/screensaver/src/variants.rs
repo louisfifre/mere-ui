@@ -42,82 +42,28 @@ pub const VARIANTS: [Variant; 6] = [
     },
 ];
 
-pub const ENTRY_VARIANTS: [Variant; 6] = [
-    Variant {
-        name: "dithered",
-        question: "The descent in four greys spread by an ordered dither: does a fine texture of grains read better than a smooth grey?",
-        sets: &[
-            ("entry_peak_grey", 110.0),
-            ("entry_ramp_seconds_min", 2.0),
-            ("entry_ramp_seconds_max", 3.0),
-            ("entry_bend_min", 1.4),
-            ("entry_bend_max", 2.0),
-            ("entry_dither_steps", 4.0),
-        ],
-    },
-    Variant {
-        name: "veil-ahead",
-        question: "A veil of black runs 1.5 s ahead of the front, up to half dark: does the desktop seem to dim before it goes?",
-        sets: &[
-            ("entry_peak_grey", 90.0),
-            ("entry_ramp_seconds_min", 1.5),
-            ("entry_ramp_seconds_max", 2.5),
-            ("entry_bend_min", 1.4),
-            ("entry_bend_max", 2.0),
-            ("entry_veil_seconds", 1.5),
-            ("entry_veil_alpha", 0.5),
-        ],
-    },
-    Variant {
-        name: "black-fade",
-        question: "The dither of dithered, but in black at a rising opacity from the desktop itself, in four levels, fast then slow over 2 to 3 s: is it the same style without the jump to grey at the front?",
-        sets: &[
-            ("entry_black", 1.0),
-            ("entry_ramp_seconds_min", 2.0),
-            ("entry_ramp_seconds_max", 3.0),
-            ("entry_bend_min", 1.4),
-            ("entry_bend_max", 2.2),
-            ("entry_dither_steps", 4.0),
-        ],
-    },
+/// The entry's starting points for a person's own settings, on number keys in the preview: each sets the levels
+/// and the passage grey, and only them, so that the curve, the grain and the roughness stay the person's.
+pub const ENTRY_VARIANTS: [Variant; 4] = [
     Variant {
         name: "one-bit",
-        question: "Each grain is either the desktop or black, and only the share of black grains grows, over 2.5 to 3.5 s: does the pixel look carry the style?",
-        sets: &[
-            ("entry_black", 1.0),
-            ("entry_ramp_seconds_min", 2.5),
-            ("entry_ramp_seconds_max", 3.5),
-            ("entry_bend_min", 1.4),
-            ("entry_bend_max", 2.0),
-            ("entry_dither_steps", 1.0),
-        ],
+        question: "Each grain is the desktop or black, and only the density of black grains grows along the one curve: the base that works on any display.",
+        sets: &[("entry_bits", 1.0), ("entry_passage_grey", 0.0)],
     },
     Variant {
-        name: "long-veil",
-        question: "The veil as the start of the same descent: it reaches 3.5 s ahead, comes to 60 % at the front, and the front only finishes it: one movement that covers most of the screen?",
-        sets: &[
-            ("entry_black", 1.0),
-            ("entry_ramp_seconds_min", 2.0),
-            ("entry_ramp_seconds_max", 3.0),
-            ("entry_bend_min", 1.4),
-            ("entry_bend_max", 2.0),
-            ("entry_dither_steps", 4.0),
-            ("entry_veil_seconds", 3.5),
-            ("entry_veil_alpha", 0.6),
-        ],
+        name: "few-bits",
+        question: "Three bits, seven steps of black between the desktop and black, spread by the dither: a finer texture that still reads as grains.",
+        sets: &[("entry_bits", 3.0), ("entry_passage_grey", 0.0)],
     },
     Variant {
-        name: "grey-passage",
-        question: "The descent of black-fade passing through a low grey, up to 48 at half opacity: does it add matter on a light desktop, and is the lightening of a dark one seen?",
-        sets: &[
-            ("entry_black", 1.0),
-            ("entry_passage_grey", 48.0),
-            ("entry_ramp_seconds_min", 2.0),
-            ("entry_ramp_seconds_max", 3.0),
-            ("entry_bend_min", 1.4),
-            ("entry_bend_max", 2.2),
-            ("entry_dither_steps", 4.0),
-        ],
+        name: "smooth",
+        question: "Eight bits, every opacity a byte holds: the same curve with no texture left.",
+        sets: &[("entry_bits", 8.0), ("entry_passage_grey", 0.0)],
+    },
+    Variant {
+        name: "smooth-grey",
+        question: "Smooth, passing through a grey of 48 at half opacity: matter on a light desktop, a little light on a dark one.",
+        sets: &[("entry_bits", 8.0), ("entry_passage_grey", 48.0)],
     },
 ];
 

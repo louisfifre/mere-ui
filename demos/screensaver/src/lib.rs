@@ -20,7 +20,7 @@ pub mod rand;
 pub mod scene;
 pub mod variants;
 
-pub use entry::{Drawn, Entry, Grain, Look, Shade, Side};
+pub use entry::{Drawn, Entry, Grain, Look, Shade, Side, Spread};
 pub use frame::{Cell, EMPTY, Frame};
 pub use params::Params;
 
@@ -57,7 +57,7 @@ impl Saver {
     }
 
     pub fn side(&self) -> Side {
-        self.entry.side
+        self.entry.side()
     }
 
     /// When the entry is over and every grain is black: the scene starts here. It changes with the seed.

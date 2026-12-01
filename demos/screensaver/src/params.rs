@@ -62,7 +62,7 @@ params! {
     faint_share: f32 = 0.25;
     // The entry's spread. A pair `_min`/`_max` is a range each seed draws one value from, so that no two
     // starts fill the screen the same way; the same seed always draws the same values.
-    /// Shortest time from the first grain reached to the last. At most about 8 s: the previews hold an arrival in one byte of frames at 30 fps.
+    /// Shortest time from the first grain reached to the last.
     entry_seconds_min: f32 = 5.0;
     /// Longest such time.
     entry_seconds_max: f32 = 7.5;
@@ -90,41 +90,25 @@ params! {
     entry_coarse_px: u32 = 16;
     /// Size in device pixels of the small bumps that make the front crumble.
     entry_detail_px: f32 = 12.0;
-    /// How far those bumps delay the front.
+    /// How far those bumps delay the front, at a roughness of 1.
     entry_detail_seconds: f32 = 0.35;
-    /// Random delay per grain square: loose grains just ahead of and behind the front.
+    /// Random delay per grain square, at a roughness of 1: loose grains just ahead of and behind the front.
     entry_speckle_seconds: f32 = 0.12;
-    // The entry's look: the shade of a grain from a little before the front reaches it until it is black.
-    // The defaults are the first entry, the reference: one grey of 60 for 0.3 s, then black.
-    /// Grey (0..255) of a grain the front has just reached, the top of its ramp.
-    entry_peak_grey: f32 = 60.0;
-    /// Shortest ramp, the time from the front to black, drawn per seed.
-    entry_ramp_seconds_min: f32 = 0.3;
-    /// Longest ramp.
-    entry_ramp_seconds_max: f32 = 0.3;
-    /// How much the ramp changes by place: 0 the same everywhere, 0.75 from a quarter to 1.75 times the drawn ramp.
-    entry_ramp_by_place: f32 = 0.0;
-    /// Size in device pixels of the regions of one place value (what sets the ramp by place).
-    entry_place_px: f32 = 300.0;
-    /// Least bend of the ramp, drawn per seed: the grey is peak x (1 - x)^bend, x the share of the ramp gone.
-    /// 0 holds the peak then drops to black, 1 descends straight, 2 falls fast then leaves a long dark tail.
-    entry_bend_min: f32 = 0.0;
-    /// Most bend.
-    entry_bend_max: f32 = 0.0;
-    /// 0 the grey look: the front turns a grain to an opaque grey. 1 the black look: one opacity of black per
-    /// grain rising from 0 to 1 with no step, the veil its early part, the ramp's bend shaping the rest.
-    entry_black: f32 = 0.0;
-    /// Black look only: the grey (0..255) a grain passes through at half opacity, 0 at both ends. Above 0 it
-    /// can lighten a desktop darker than it, which the window cannot see.
+    /// How rough the spreading front is: a factor on the two delays above, 0 a smooth front, 1 the first
+    /// rounds' crumbling one, 2 twice as rough. Used clamped to 0..=2.
+    entry_roughness: f32 = 0.5;
+    // The entry's look: one curve of black per grain, from the desktop at its arrival to black.
+    /// Bits of opacity a grain can show, 1..=8: 1 is the desktop or black, only the density of black grains
+    /// growing; each bit more doubles the levels; 8 is every opacity a byte holds, smooth.
+    entry_bits: u32 = 1;
+    /// Seconds from a grain's arrival to black, the length of its one curve: the wider, the broader the band.
+    entry_curve_seconds: f32 = 4.5;
+    /// How late the curve speeds up: its opacity is 1 - (1 - x^bend)^2 at share x of the curve gone, so 1 starts
+    /// fast and lands slowly, and higher stays faint longer, then speeds up, then lands softly in black.
+    entry_bend: f32 = 2.5;
+    /// The grey (0..255) a grain passes through at half opacity, 0 at both ends; 0 is black only. Above 0 it can
+    /// lighten a desktop darker than it, which the window cannot see.
     entry_passage_grey: f32 = 0.0;
-    /// 0 descends smoothly; n > 0 descends in n levels spread by an ordered 4 x 4 dither: levels of grey in the
-    /// grey look, of opacity in the black look (1: each grain is the desktop or black).
-    entry_dither_steps: f32 = 0.0;
-    /// How long before the front a veil of black starts to dim the desktop; 0 is no veil. The entry starts this
-    /// long before the first front, so the veil too starts from the desktop.
-    entry_veil_seconds: f32 = 0.0;
-    /// Opacity the veil reaches just before the front (0..1).
-    entry_veil_alpha: f32 = 0.5;
     /// Fade-in time of the scene once everything is black.
     handover_seconds: f32 = 4.0;
     /// Vertical field of view of the fixed camera; wider marks depth more.
@@ -176,3 +160,23 @@ params! {
     /// Share of a trail, from its head, written as characters of code instead of direction marks.
     code_share: f32 = 0.0;
 }
+
+/// A setting of the entry a person moves by hand: a page shows it as a slider over this range, and the tests
+/// hold the entry's guarantees at both ends of it.
+pub struct Setting {
+    /// The `Params` field it moves.
+    pub name: &'static str,
+    pub min: f32,
+    pub max: f32,
+    pub step: f32,
+}
+
+/// The two main settings first (levels, then resolution), then the secondary ones.
+pub const ENTRY_SETTINGS: [Setting; 6] = [
+    Setting { name: "entry_bits", min: 1.0, max: 8.0, step: 1.0 },
+    Setting { name: "entry_grain_px", min: 1.0, max: 4.0, step: 1.0 },
+    Setting { name: "entry_curve_seconds", min: 2.0, max: 8.0, step: 0.25 },
+    Setting { name: "entry_bend", min: 1.0, max: 5.0, step: 0.1 },
+    Setting { name: "entry_passage_grey", min: 0.0, max: 64.0, step: 1.0 },
+    Setting { name: "entry_roughness", min: 0.0, max: 2.0, step: 0.05 },
+];
