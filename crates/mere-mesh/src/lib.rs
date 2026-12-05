@@ -5,7 +5,7 @@ use mere_math::Color;
 
 pub mod camera;
 
-pub use camera::Orbit;
+pub use camera::{Orbit, TILT_LIMIT};
 
 /// A point of a mesh. The texture coordinate is ignored by a material without an image.
 #[repr(C)]
