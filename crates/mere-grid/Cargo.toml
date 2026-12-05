@@ -1,5 +1,5 @@
 [package]
-name = "mere-board"
+name = "mere-grid"
 description = "A rectangular grid of values addressed by row and column, with the orthogonal neighbours of a cell."
 version.workspace = true
 edition.workspace = true

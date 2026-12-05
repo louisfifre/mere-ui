@@ -1,4 +1,4 @@
-use mere_board::{Cell, Grid, OutOfBounds};
+use mere_grid::{Cell, Grid, OutOfBounds};
 
 #[test]
 fn new_fills_every_cell_and_keeps_its_size() {
