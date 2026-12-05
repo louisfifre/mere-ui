@@ -96,6 +96,8 @@ pub struct Ui {
     pub(crate) grab: Option<f32>,
     /// What each scroll area measured in the LAST frame.
     pub(crate) scrolls: HashMap<Id, ScrollMetrics>,
+    /// Search lists whose chosen row must be brought into view once their rows are measured (their first frame).
+    pub(crate) reveal: HashSet<Id>,
     /// The caret of the focused text field as painted this frame: where the input method may write.
     pub(crate) spot: Option<Rect>,
     pub(crate) list: DrawList,
@@ -174,6 +176,7 @@ impl Ui {
             active: None,
             grab: None,
             scrolls: HashMap::new(),
+            reveal: HashSet::new(),
             spot: None,
             list: DrawList::default(),
             size: Vec2::new(0.0, 0.0),

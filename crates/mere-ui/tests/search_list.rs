@@ -182,3 +182,53 @@ fn the_list_scrolls_to_keep_the_chosen_row_in_view() {
     assert_eq!(m.chosen, Some(0));
     assert_eq!(m.y, 0.0);
 }
+
+fn rows_view(ui: &Ui) -> mere_math::Rect {
+    ui.rect(Id::ROOT.child("box").child("list").child("rows")).expect("laid out")
+}
+
+fn in_view(ui: &Ui, i: usize) -> bool {
+    let (v, r) = (rows_view(ui), ui.rect(row_id(i)).expect("laid out"));
+    r.y >= v.y - 1e-3 && r.y + r.h <= v.y + v.h + 1e-3
+}
+
+#[test]
+fn the_list_opens_scrolled_to_the_chosen_row() {
+    let names: Vec<String> = (0..30).map(|i| format!("Item {i:02}")).collect();
+    let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+    let list = items(&refs);
+    let mut ui = Ui::new(Theme::dark());
+    let mut m = Model::new();
+    m.chosen = Some(25);
+    let plain = SearchListOpts::default();
+    for _ in 0..3 {
+        frame(&mut ui, &mut m, &list, plain, 200.0);
+    }
+    assert!(m.y > 0.0);
+    assert!(in_view(&ui, 25), "the chosen row is in view at start");
+}
+
+#[test]
+fn rows_with_a_detail_line_are_kept_in_view() {
+    let names: Vec<String> = (0..30).map(|i| format!("Item {i:02}")).collect();
+    let list: Vec<SearchItem> = names.iter().map(|s| SearchItem { label: s.as_str(), detail: "detail" }).collect();
+    let mut ui = Ui::new(Theme::dark());
+    let mut m = Model::new();
+    let plain = SearchListOpts::default();
+    frame(&mut ui, &mut m, &list, SearchListOpts { focus: true, ..plain }, 200.0);
+    frame(&mut ui, &mut m, &list, plain, 200.0);
+    assert!(ui.rect(row_id(0)).expect("laid out").h > LIST_ROW, "a detail row is taller");
+    for _ in 0..12 {
+        key(&mut ui, Key::Down);
+        frame(&mut ui, &mut m, &list, plain, 200.0);
+        frame(&mut ui, &mut m, &list, plain, 200.0);
+        assert!(in_view(&ui, m.chosen.unwrap()), "row {:?} in view", m.chosen);
+    }
+    key(&mut ui, Key::End);
+    frame(&mut ui, &mut m, &list, plain, 200.0);
+    frame(&mut ui, &mut m, &list, plain, 200.0);
+    assert!(in_view(&ui, 29));
+    key(&mut ui, Key::Home);
+    frame(&mut ui, &mut m, &list, plain, 200.0);
+    assert_eq!(m.y, 0.0);
+}

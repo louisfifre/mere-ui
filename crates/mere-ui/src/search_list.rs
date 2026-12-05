@@ -9,7 +9,7 @@ use mere_layout::{Dim, Style};
 
 use crate::field::{FieldOpts, Typed};
 use crate::id::Id;
-use crate::row::{ImmediateRow, LIST_ROW};
+use crate::row::ImmediateRow;
 use crate::scroll::{ScrollOpts, scroll_style};
 use crate::text::{TextLook, Tone};
 use crate::tokens::GAP;
@@ -127,20 +127,27 @@ impl Ui {
             }
             self.typed = kept;
         }
-        if moved_by_key {
-            if on_row {
-                if let Some(c) = *chosen {
-                    self.give_focus(row_id(rows_id, c));
-                }
+        if moved_by_key && on_row {
+            if let Some(c) = *chosen {
+                self.give_focus(row_id(rows_id, c));
             }
-            if let (Some(c), Some(r)) = (*chosen, self.rect(rows_id)) {
-                if let Some(p) = matches.iter().position(|&m| m == c) {
-                    let top = p as f32 * LIST_ROW;
-                    let bottom = top + LIST_ROW;
+        }
+        // The chosen row is brought into view by its own measured place, so rows with a detail line (taller than
+        // `LIST_ROW`) count right; on the list's first frame nothing is measured yet, so it waits for the next one.
+        let measured = self.scrolls.get(&rows_id).copied();
+        if measured.is_none() && chosen.is_some() {
+            self.reveal.insert(rows_id);
+        }
+        if let (Some(m), Some(c)) = (measured, *chosen) {
+            let pending = self.reveal.remove(&rows_id);
+            if moved_by_key || pending {
+                if let Some(row) = self.rect(row_id(rows_id, c)) {
+                    let top = row.y - m.view.y + m.off;
+                    let bottom = top + row.h;
                     if top < *y {
                         *y = top;
-                    } else if bottom > *y + r.h {
-                        *y = bottom - r.h;
+                    } else if bottom > *y + m.view.h {
+                        *y = bottom - m.view.h;
                     }
                 }
             }
