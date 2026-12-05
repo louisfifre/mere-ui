@@ -1,0 +1,18 @@
+[package]
+name = "planet-view"
+description = "A window of the kit that turns a sphere coloured from one card of a JSON card file."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+mere-app.workspace = true
+mere-draw.workspace = true
+mere-log.workspace = true
+mere-math.workspace = true
+mere-mesh.workspace = true
+mere-png.workspace = true
+mere-ui.workspace = true
+mere-layout.workspace = true
+mere-win32.workspace = true
