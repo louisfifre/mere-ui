@@ -16,6 +16,8 @@ pub struct Orbit {
     pub max_distance: f32,
     /// How close it can come: the applications set it to what their data still shows as more than a blur.
     pub min_distance: f32,
+    pitch_min: f32,
+    pitch_max: f32,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -27,7 +29,9 @@ struct Pose {
 
 // Never quite level, so the ground is never seen exactly edge-on, and never past the zenith.
 const PITCH_MIN: f32 = 0.02;
-const PITCH_MAX: f32 = FRAC_PI_2 - 0.02;
+/// The steepest tilt either way, never quite the pole.
+pub const TILT_LIMIT: f32 = FRAC_PI_2 - 0.02;
+const PITCH_MAX: f32 = TILT_LIMIT;
 // OrbitControls (r150+, rotateSpeed 1): a drag of the window's whole height is one full turn.
 const FULL_TURN: f32 = std::f32::consts::TAU;
 // OrbitControls (zoomSpeed 1): each wheel notch scales the distance by this.
@@ -45,7 +49,7 @@ impl Orbit {
             pitch: (d.y / distance).asin().clamp(PITCH_MIN, PITCH_MAX),
             distance,
         };
-        Orbit { target, goal: pose, now: pose, fov_y: 50f32.to_radians(), near: 10.0, max_distance: distance * 2.0, min_distance: 40.0 }
+        Orbit { target, goal: pose, now: pose, fov_y: 50f32.to_radians(), near: 10.0, max_distance: distance * 2.0, min_distance: 40.0, pitch_min: PITCH_MIN, pitch_max: PITCH_MAX }
     }
 
     /// dx, dy in logical pixels; height is the window's logical height, which sets the angle of a pixel
@@ -53,7 +57,24 @@ impl Orbit {
     pub fn drag(&mut self, dx: f32, dy: f32, height: f32) {
         let per_pixel = FULL_TURN / height.max(1.0);
         self.goal.yaw -= dx * per_pixel;
-        self.goal.pitch = (self.goal.pitch + dy * per_pixel).clamp(PITCH_MIN, PITCH_MAX);
+        self.goal.pitch = (self.goal.pitch + dy * per_pixel).clamp(self.pitch_min, self.pitch_max);
+    }
+
+    /// Sets the lowest and highest pitch, in radians, each clamped to [-TILT_LIMIT, TILT_LIMIT], and `min`
+    /// no higher than `max` (a reversed pair is swapped); then brings the goal and current pitch into the range.
+    pub fn set_tilt(&mut self, min: f32, max: f32) {
+        let a = min.clamp(-TILT_LIMIT, TILT_LIMIT);
+        let b = max.clamp(-TILT_LIMIT, TILT_LIMIT);
+        let (lo, hi) = if a > b { (b, a) } else { (a, b) };
+        self.pitch_min = lo;
+        self.pitch_max = hi;
+        self.goal.pitch = self.goal.pitch.clamp(lo, hi);
+        self.now.pitch = self.now.pitch.clamp(lo, hi);
+    }
+
+    /// The lowest and highest pitch the camera may take.
+    pub fn tilt(&self) -> (f32, f32) {
+        (self.pitch_min, self.pitch_max)
     }
 
     /// One wheel notch is `delta` 1; positive comes closer.
@@ -84,12 +105,13 @@ impl Orbit {
     /// round the target, and when even straight above is too low, backs it away.
     pub fn keep_above(&mut self, floor: &dyn Fn(f32, f32) -> f32) {
         let target = self.target;
+        let pitch_max = self.pitch_max;
         let lift = |p: &mut Pose| {
             let at = |p: &Pose| target + Vec3::new(p.pitch.cos() * p.yaw.sin(), p.pitch.sin(), p.pitch.cos() * p.yaw.cos()) * p.distance;
             let eye = at(p);
             let need = floor(eye.x, eye.z) - target.y;
             if need > eye.y - target.y {
-                p.pitch = (need / p.distance).clamp(-1.0, 1.0).asin().clamp(p.pitch, PITCH_MAX);
+                p.pitch = (need / p.distance).clamp(-1.0, 1.0).asin().clamp(p.pitch, pitch_max);
                 // Straight above is the highest it can tilt: past that, the distance has to grow.
                 p.distance = p.distance.max(need / p.pitch.sin());
             }
@@ -144,5 +166,40 @@ mod tests {
             assert!(frames < 600, "never came to rest");
         }
         assert!(frames > 5);
+    }
+
+    fn dragged_down(o: &mut Orbit) {
+        o.drag(0.0, -800.0, 800.0);
+        while o.step(1.0 / 60.0) {}
+    }
+
+    #[test]
+    fn by_default_the_eye_stays_above_the_target() {
+        let mut o = Orbit::new(Vec3::default(), Vec3::new(0.0, 500.0, 500.0));
+        dragged_down(&mut o);
+        assert!(o.eye().y > o.target.y);
+    }
+
+    #[test]
+    fn with_the_tilt_opened_the_eye_goes_below_the_target() {
+        let mut o = Orbit::new(Vec3::default(), Vec3::new(0.0, 500.0, 500.0));
+        o.set_tilt(-TILT_LIMIT, TILT_LIMIT);
+        dragged_down(&mut o);
+        assert!(o.eye().y < o.target.y);
+    }
+
+    #[test]
+    fn set_tilt_clamps_and_orders() {
+        let mut o = Orbit::new(Vec3::default(), Vec3::new(0.0, 500.0, 500.0));
+        o.set_tilt(-5.0, 5.0);
+        assert_eq!(o.tilt(), (-TILT_LIMIT, TILT_LIMIT));
+        o.set_tilt(0.5, -0.5);
+        assert_eq!(o.tilt(), (-0.5, 0.5));
+    }
+
+    #[test]
+    fn default_tilt_is_the_former_range() {
+        let o = Orbit::new(Vec3::default(), Vec3::new(0.0, 500.0, 500.0));
+        assert_eq!(o.tilt(), (0.02, TILT_LIMIT));
     }
 }

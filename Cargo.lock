@@ -75,6 +75,7 @@ dependencies = [
  "mere-layout",
  "mere-log",
  "mere-math",
+ "mere-mesh",
  "mere-png",
  "mere-win32",
 ]
@@ -91,6 +92,36 @@ dependencies = [
  "mere-png",
  "mere-ui",
  "windows",
+]
+
+[[package]]
+name = "orbit-view"
+version = "0.23.0"
+dependencies = [
+ "mere-app",
+ "mere-draw",
+ "mere-layout",
+ "mere-log",
+ "mere-math",
+ "mere-mesh",
+ "mere-png",
+ "mere-ui",
+ "mere-win32",
+]
+
+[[package]]
+name = "planet-view"
+version = "0.23.0"
+dependencies = [
+ "mere-app",
+ "mere-draw",
+ "mere-layout",
+ "mere-log",
+ "mere-math",
+ "mere-mesh",
+ "mere-png",
+ "mere-ui",
+ "mere-win32",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@ mere-app.workspace = true
 mere-draw.workspace = true
 mere-log.workspace = true
 mere-math.workspace = true
+mere-mesh.workspace = true
 mere-layout.workspace = true
 
 [dev-dependencies]
