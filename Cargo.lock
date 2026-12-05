@@ -91,6 +91,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "orbit-view"
+version = "0.23.0"
+dependencies = [
+ "mere-app",
+ "mere-draw",
+ "mere-layout",
+ "mere-log",
+ "mere-math",
+ "mere-mesh",
+ "mere-png",
+ "mere-ui",
+ "mere-win32",
+]
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
