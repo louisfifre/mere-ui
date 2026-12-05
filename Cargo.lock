@@ -28,6 +28,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "mere-board"
+version = "0.23.0"
+
+[[package]]
 name = "mere-draw"
 version = "0.23.0"
 dependencies = [

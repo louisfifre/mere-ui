@@ -1,0 +1,9 @@
+[package]
+name = "mere-board"
+description = "A rectangular grid of values addressed by row and column, with the orthogonal neighbours of a cell."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
