@@ -1,0 +1,9 @@
+[package]
+name = "mere-json"
+description = "A JSON reader (RFC 8259) into a plain value tree, with no dependency."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]

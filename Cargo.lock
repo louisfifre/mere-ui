@@ -39,6 +39,10 @@ name = "mere-grid"
 version = "0.23.0"
 
 [[package]]
+name = "mere-json"
+version = "0.23.0"
+
+[[package]]
 name = "mere-layout"
 version = "0.23.0"
 dependencies = [
