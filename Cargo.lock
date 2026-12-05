@@ -71,6 +71,7 @@ dependencies = [
  "mere-layout",
  "mere-log",
  "mere-math",
+ "mere-mesh",
  "mere-png",
  "mere-win32",
 ]
