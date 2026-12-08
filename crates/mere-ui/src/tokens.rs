@@ -65,6 +65,11 @@ pub const SPACE_192: f32 = 192.0;
 pub const SPACE_256: f32 = 256.0;
 
 // Spacing roles: what a space is for. Insets are inside a control, from its frame to its word.
+// How a space is chosen: a padding inside a control is an INSET_*, a space between things of one group a GAP_*,
+// between sections SECTION, between regions REGION; a size is one of the sizes on the 4 px grid. A measure that none
+// of them stands for is a component measure below, named by its component, with why it has its value. No literal
+// measure lives outside this file (tests/measures.rs). Drawn geometry inside a Paint and font metrics are not measures
+// of the layout and stay where they are drawn.
 pub const INSET_HAIR: f32 = SPACE_2;
 pub const INSET_TIGHT: f32 = SPACE_4;
 pub const INSET: f32 = SPACE_8;
