@@ -98,6 +98,7 @@ Former name cell gives the stem and the others follow it.
 | `stage_template`, `StagePlan`, `StageResp` | A stage in the centre and up to two side panels, beside or stacked in a narrow window | — | chosen by the session | `main` + `complementary` landmarks | Material: navigation drawer + supporting pane; Fluent: Drawer |
 | `Part` | What the template asks the application to build: a side or the stage | — | chosen by the session | — | — |
 | `panel_scroll` | A panel's content as one scrolling whole | — | chosen by the session | `complementary` | — |
+| `point_list_edit`, `PointListEdit` | A canvas that edits points joined by segments, sorted by x, the two ends kept | — | chosen by the session | `slider` (one per point) | WAI-ARIA APG: multi-thumb slider |
 | `split_grip`, `GripResp`, `SPLIT_GRIP_W` | The grip in the gap between a panel and the stage that resizes the panel | — | chosen by the session | `separator` (focusable, with a value) | Fluent: Splitter; Material: — |
 
 ## Foundations: tokens, theme, text looks, ids, input
@@ -114,15 +115,19 @@ Former name cell gives the stem and the others follow it.
 | `Theme::faded`, `Theme::disabled_if`, `Theme::tint`, `mix` | A colour at an opacity over the ground; the disabled and tint colours | — | keep | — | — |
 | `TextLook`, `Tone` | A text's size, line, weight, tone and tracking; the tone Text, Muted or Warn | — | keep | — | Material: type scale; Fluent: typography ramp |
 | `ADVANCE_EM`, `ASCENT_EM`, `DESCENT_EM`, `XHEIGHT_EM`, `BODY_LINE` | Font metrics and the body line height | — | keep | — | — |
+| component measures `CHEVRON_*`, `TOGGLE_*`, `POINT_*` and the others of that kind | A measure of one component, named by it, with the reason of its value, when no scale step or role fits | — | keep | — | Carbon, Fluent: component-level tokens named by their component |
 | `Id`, `Id::ROOT`, `Id::child` | A widget's identity from its key path | — | keep | — | — |
 | `Input` | The pointer's state and its edges since the last frame | — | keep | — | — |
 | `Resp` | What the pointer did to a widget: hovered, held, clicked, pressed, rect | — | keep | — | — |
+| `Ui::right_pressed` | The pointer's right press over a widget's visible rect, under no overlay; it never makes the widget active | — | keep | — | — |
 | `Ui::new`, `begin_frame`, `end_frame`, `event`, `dump` | The frame cycle: build, feed events, lay out and paint, debug dump | — | keep | — | — |
 | `Ui::theme`, `set_theme`, `size`, `clock`, `set_clock` | The current theme, the window size, the application's time | — | keep | — | — |
 | `Ui::pointer`, `clicks`, `take_wheel`, `rect`, `focused`, `ime_spot`, `menu_open`, `want_redraw`, `set_clipboard`, `wake_in` | Reads of the input and the focus; the input method's spot; the clipboard; when to wake | — | keep | — | — |
 | `Ui::cursor`, `want_cursor` | The pointer's shape asked for in the frame | — | keep | — | — |
 | `MemoryClipboard` | A clipboard in memory, until the application gives the system's | — | keep | — | — |
 | `Slide`, `SLIDE_SECONDS`, `ease` | The page's 220 ms slide and its easing, with reduced motion | — | keep | — | Material, Fluent: motion tokens |
+
+Some values have two names: `SMALL_ICON` and `ICON_SMALL`, `GRIP` and `WINDOW_GRIP`, `CORNER` and `WINDOW_CORNER`. The module's public name (`SMALL_ICON` in `help`, `GRIP` and `CORNER` in `chrome`) is defined by the token (`ICON_SMALL`, `WINDOW_GRIP`, `WINDOW_CORNER`), so both name one value and a change is made in `tokens.rs` only.
 
 ## Utilities
 
