@@ -73,3 +73,4 @@ Built on the branch `feat/saver-window`, for the program `demos/saver`; not yet 
 - `mere-ui`: the point list editor, `Ui::right_pressed` and Delete in `CanvasKeys`; every measure of a widget moved into `tokens.rs`, held there by `tests/measures.rs`.
 - `mere-win32`: the integer scale, with no change of the contract (the frame's `scale` is N); a new public field of `Frame`, `pixel`; the overlay window, whose loop repeats the saver's.
 - `mere-measure`: a new crate, the sensor reader, with LibreHardwareMonitor and recorded traces as its sources.
+- After them: the series graph in `mere-ui` (`series_graph`), on the crisp line cut at the plot's edge (`crisp_polyline_in` in `mere-draw`); it takes plain numbers, and the widgets demo feeds it through `mere-measure`, which `mere-ui` never takes.
