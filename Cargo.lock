@@ -59,6 +59,14 @@ name = "mere-math"
 version = "0.25.0"
 
 [[package]]
+name = "mere-measure"
+version = "0.24.0"
+dependencies = [
+ "mere-json",
+ "mere-log",
+]
+
+[[package]]
 name = "mere-mesh"
 version = "0.25.0"
 dependencies = [

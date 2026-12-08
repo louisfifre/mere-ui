@@ -1,0 +1,11 @@
+[package]
+name = "mere-measure"
+description = "Sensor readings (temperatures, fans, voltages...) as one uniform list, whatever source gives them."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
+mere-json.workspace = true
+mere-log.workspace = true
