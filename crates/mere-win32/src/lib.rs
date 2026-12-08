@@ -34,3 +34,15 @@ pub fn shot(app: &mut dyn mere_app::App, width: u32, height: u32, scale: f32) ->
     app.frame(&mut r, 0.0);
     r.read_rgba()
 }
+
+/// Like `shot`, under the integer scale `pixel` (2, 3...): the frame the window shows with `Frame::pixel`,
+/// every logical pixel a square of `pixel` x `pixel` physical pixels.
+pub fn shot_pixel(app: &mut dyn mere_app::App, width: u32, height: u32, pixel: u32) -> windows::core::Result<Vec<u8>> {
+    let scale = pixel.max(1) as f32;
+    let mut r = Renderer::offscreen(width, height, scale)?;
+    r.set_pixel(pixel)?;
+    app.start(&mut r);
+    app.event(mere_app::Event::Resized { width_px: width, height_px: height, scale });
+    app.frame(&mut r, 0.0);
+    r.read_rgba()
+}

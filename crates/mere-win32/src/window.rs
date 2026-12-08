@@ -55,6 +55,9 @@ const MIN_WAKE_MS: u32 = 16;
 ///   a second launch of the program to find the first one and bring it forward.
 /// - `zoom`: how much larger than the system's display scale the window draws (1.25 draws everything a
 ///   quarter larger); 0, the default, means 1.
+/// - `pixel`: the integer scale, 0 (the default) for none. At N every logical pixel is shown as an N x N
+///   square of device pixels: the whole frame is drawn N times smaller and enlarged without blending, text
+///   and slopes included, so nothing is ever blurred. The scale is then N whatever the display's and `zoom`.
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
     pub own: bool,
@@ -63,11 +66,16 @@ pub struct Frame {
     pub place: Option<PathBuf>,
     pub hwnd_file: Option<PathBuf>,
     pub zoom: f32,
+    pub pixel: u32,
 }
 
 /// The pixels per device-independent pixel: the system's display scale times the frame's zoom, one value
-/// for events, renderer, pointer and sizes so that drawing and pointer stay aligned.
-fn zoomed(dpi: u32, zoom: f32) -> f32 {
+/// for events, renderer, pointer and sizes so that drawing and pointer stay aligned. An integer scale
+/// (`pixel` above 0) is that value alone.
+fn zoomed(dpi: u32, zoom: f32, pixel: u32) -> f32 {
+    if pixel > 0 {
+        return pixel as f32;
+    }
     dpi as f32 / 96.0 * if zoom > 0.0 { zoom } else { 1.0 }
 }
 
@@ -338,7 +346,7 @@ unsafe fn sync_ime(state: *mut State) {
         }
         (*state).ime_spot = spot;
         if let Some(s) = spot {
-            let px = spot_px(s, zoomed(GetDpiForWindow(hwnd), (*state).frame.zoom));
+            let px = spot_px(s, zoomed(GetDpiForWindow(hwnd), (*state).frame.zoom, (*state).frame.pixel));
             crate::ime::place(hwnd, px);
         }
     }
@@ -424,10 +432,10 @@ unsafe fn recover(state: *mut State) {
             return;
         }
         let hwnd = (*state).hwnd;
-        let (width, height, scale) = client_size(hwnd, (*state).frame.zoom);
+        let (width, height, scale) = client_size(hwnd, (*state).frame.zoom, (*state).frame.pixel);
         // The old swap chain still owns the window: it must be released before a new one can be made.
         (*state).renderer = None;
-        match Renderer::for_window(hwnd, width, height, scale) {
+        match Renderer::for_window(hwnd, width, height, scale).and_then(|mut r| r.set_pixel((*state).frame.pixel).map(|_| r)) {
             Ok(mut renderer) => {
                 observe!(Warn, "graphics device lost: renderer rebuilt at {width}x{height}, application restarted");
                 renderer.watch_occlusion(hwnd, WM_OCCLUSION);
@@ -684,7 +692,7 @@ pub fn run_with(title: &str, app: &mut dyn App, frame: Frame) -> Result<()> {
         // Size the client area to the start size on the screen the window landed on. The renderer does not
         // exist yet, so the WM_SIZE this sends is ignored.
         let dpi = GetDpiForWindow(hwnd);
-        let scale = zoomed(dpi, (*state).frame.zoom);
+        let scale = zoomed(dpi, (*state).frame.zoom, (*state).frame.pixel);
         let mut rect = RECT { left: 0, top: 0, right: (START_W * scale) as i32, bottom: (START_H * scale) as i32 };
         if (*state).frame.own {
             // Without a frame of the system's the window rectangle is the client area.
@@ -700,8 +708,9 @@ pub fn run_with(title: &str, app: &mut dyn App, frame: Frame) -> Result<()> {
         }
         SetWindowPos(hwnd, None, 0, 0, rect.right - rect.left, rect.bottom - rect.top, SWP_NOMOVE | SWP_NOZORDER)?;
 
-        let (width, height, scale) = client_size(hwnd, (*state).frame.zoom);
+        let (width, height, scale) = client_size(hwnd, (*state).frame.zoom, (*state).frame.pixel);
         let mut renderer = Renderer::for_window(hwnd, width, height, scale)?;
+        renderer.set_pixel((*state).frame.pixel)?;
         renderer.watch_occlusion(hwnd, WM_OCCLUSION);
         call_app(state, |app| app.start(&mut renderer));
         (*state).renderer = Some(renderer);
@@ -773,7 +782,7 @@ fn min_track(hwnd: HWND, frame: &Frame) -> Option<(i32, i32)> {
         return None;
     }
     let dpi = unsafe { GetDpiForWindow(hwnd) };
-    let s = zoomed(dpi, frame.zoom);
+    let s = zoomed(dpi, frame.zoom, frame.pixel);
     let mut rect = RECT { left: 0, top: 0, right: (frame.min.0 * s).ceil() as i32, bottom: (frame.min.1 * s).ceil() as i32 };
     if !frame.own {
         // The minimum is of the client area; the system's frame comes on top.
@@ -782,11 +791,11 @@ fn min_track(hwnd: HWND, frame: &Frame) -> Option<(i32, i32)> {
     Some((rect.right - rect.left, rect.bottom - rect.top))
 }
 /// The client area in physical pixels, and the physical pixels per device-independent pixel.
-fn client_size(hwnd: HWND, zoom: f32) -> (u32, u32, f32) {
+fn client_size(hwnd: HWND, zoom: f32, pixel: u32) -> (u32, u32, f32) {
     let mut rect = RECT::default();
     unsafe {
         let _ = GetClientRect(hwnd, &mut rect);
-        (rect.right.max(0) as u32, rect.bottom.max(0) as u32, zoomed(GetDpiForWindow(hwnd), zoom))
+        (rect.right.max(0) as u32, rect.bottom.max(0) as u32, zoomed(GetDpiForWindow(hwnd), zoom, pixel))
     }
 }
 
@@ -815,7 +824,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     // `state` stays a raw pointer: set by `run` for the window's life and cleared before it is freed. No
     // reference to it is held across a call that can re-enter this procedure.
     let zoom = unsafe { (*state).frame.zoom };
-    let scale = || zoomed(unsafe { GetDpiForWindow(hwnd) }, zoom);
+    let pixel = unsafe { (*state).frame.pixel };
+    let scale = || zoomed(unsafe { GetDpiForWindow(hwnd) }, zoom, pixel);
 
     unsafe {
         match msg {
@@ -1176,7 +1186,7 @@ unsafe fn resized(state: *mut State) {
             (*state).size_dirty = true;
             return;
         };
-        let (width, height, scale) = client_size(hwnd, (*state).frame.zoom);
+        let (width, height, scale) = client_size(hwnd, (*state).frame.zoom, (*state).frame.pixel);
         let result = renderer.resize(width, height, scale);
         (*state).renderer = Some(renderer);
         if let Err(e) = result {
@@ -1201,10 +1211,16 @@ mod tests {
 
     #[test]
     fn zoom_multiplies_the_display_scale_and_zero_means_one() {
-        assert_eq!(zoomed(96, 0.0), 1.0);
-        assert_eq!(zoomed(144, 0.0), 1.5);
-        assert_eq!(zoomed(96, 1.25), 1.25);
-        assert_eq!(zoomed(192, 1.5), 3.0);
+        assert_eq!(zoomed(96, 0.0, 0), 1.0);
+        assert_eq!(zoomed(144, 0.0, 0), 1.5);
+        assert_eq!(zoomed(96, 1.25, 0), 1.25);
+        assert_eq!(zoomed(192, 1.5, 0), 3.0);
+    }
+
+    #[test]
+    fn an_integer_scale_is_the_scale_whatever_the_display() {
+        assert_eq!(zoomed(144, 1.25, 2), 2.0);
+        assert_eq!(zoomed(96, 0.0, 3), 3.0);
     }
 
     #[test]

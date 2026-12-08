@@ -162,11 +162,112 @@ impl DrawList {
     pub fn shape(&mut self, rect: Rect, grid: f32, figures: Vec<Vec<Vec2>>, color: Color, crisp: bool) {
         self.cmds.push(Cmd::Shape { rect, grid, figures, color, crisp });
     }
+    /// A line one logical pixel wide through the points, with no antialiasing: the cells `crisp_cells` gives,
+    /// each a fill of a whole logical pixel, so that under an integer scale each is one sharp square. A run of
+    /// cells on one row is one fill.
+    pub fn crisp_polyline(&mut self, points: &[Vec2], color: Color) {
+        let cells = crisp_cells(points);
+        let mut i = 0;
+        while i < cells.len() {
+            let (x, y) = cells[i];
+            // A run goes one way along its row: left or right, never both.
+            let step = match cells.get(i + 1) {
+                Some(&(nx, ny)) if ny == y && (nx - x).abs() == 1 => nx - x,
+                _ => 0,
+            };
+            let mut n = 1;
+            while step != 0 && cells.get(i + n) == Some(&(x + step * n as i32, y)) {
+                n += 1;
+            }
+            let left = if step < 0 { x - (n as i32 - 1) } else { x };
+            self.fill(Rect::new(left as f32, y as f32, n as f32, 1.0), color);
+            i += n;
+        }
+    }
+}
+
+/// The logical pixels a crisp line through the points covers, in order, each once where two segments meet:
+/// the cell of a point is the pixel it falls in (its coordinates rounded down), and a segment steps from cell
+/// to cell as Bresenham's line does, one cell per step along its longer axis, so that a line of any slope is
+/// one pixel wide and has no gap. Fewer than two points give the one cell of the point, or none.
+pub fn crisp_cells(points: &[Vec2]) -> Vec<(i32, i32)> {
+    let cell = |p: &Vec2| (p.x.floor() as i32, p.y.floor() as i32);
+    let mut out = Vec::new();
+    let Some(first) = points.first() else { return out };
+    out.push(cell(first));
+    for pair in points.windows(2) {
+        let (mut x, mut y) = cell(&pair[0]);
+        let (x1, y1) = cell(&pair[1]);
+        let (dx, dy) = ((x1 - x).abs(), -(y1 - y).abs());
+        let (sx, sy) = (if x < x1 { 1 } else { -1 }, if y < y1 { 1 } else { -1 });
+        let mut err = dx + dy;
+        while (x, y) != (x1, y1) {
+            let e2 = 2 * err;
+            if e2 >= dy {
+                err += dy;
+                x += sx;
+            }
+            if e2 <= dx {
+                err += dx;
+                y += sy;
+            }
+            out.push((x, y));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Every cell touches the one before it, side or corner: no gap.
+    fn connected(cells: &[(i32, i32)]) -> bool {
+        cells.windows(2).all(|w| (w[1].0 - w[0].0).abs() <= 1 && (w[1].1 - w[0].1).abs() <= 1 && w[0] != w[1])
+    }
+
+    #[test]
+    fn a_crisp_line_of_any_slope_is_one_pixel_wide_and_whole() {
+        let v = |x, y| Vec2::new(x, y);
+        for (a, b) in [(v(2.0, 3.0), v(20.0, 3.0)), (v(4.5, 1.2), v(4.5, 17.9)), (v(0.0, 0.0), v(9.0, 9.0)), (v(1.0, 9.0), v(31.0, 1.0)), (v(30.0, 2.0), v(3.0, 15.0)), (v(5.0, 30.0), v(8.0, 1.0))] {
+            let cells = crisp_cells(&[a, b]);
+            let (w, h) = (((b.x.floor() - a.x.floor()).abs()) as usize, ((b.y.floor() - a.y.floor()).abs()) as usize);
+            // One cell per step along the longer axis, ends included: so one cell per column (or row).
+            assert_eq!(cells.len(), w.max(h) + 1, "{a:?} to {b:?}");
+            assert_eq!(cells[0], (a.x.floor() as i32, a.y.floor() as i32));
+            assert_eq!(*cells.last().unwrap(), (b.x.floor() as i32, b.y.floor() as i32));
+            assert!(connected(&cells), "{a:?} to {b:?}: {cells:?}");
+        }
+    }
+
+    #[test]
+    fn segments_of_a_crisp_line_share_their_joint_once() {
+        let cells = crisp_cells(&[Vec2::new(0.0, 0.0), Vec2::new(5.0, 0.0), Vec2::new(5.0, 4.0), Vec2::new(0.0, 9.0)]);
+        assert!(connected(&cells));
+        assert_eq!(cells.iter().filter(|c| **c == (5, 0)).count(), 1);
+        assert_eq!(cells.iter().filter(|c| **c == (5, 4)).count(), 1);
+        assert_eq!(crisp_cells(&[Vec2::new(3.7, 2.2)]), vec![(3, 2)]);
+        assert!(crisp_cells(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_crisp_polyline_fills_exactly_its_cells_with_whole_pixels() {
+        let points = [Vec2::new(1.0, 1.0), Vec2::new(12.0, 3.0), Vec2::new(2.0, 8.0), Vec2::new(2.0, 2.0)];
+        let mut list = DrawList::default();
+        list.crisp_polyline(&points, Color::hex(0xffffff));
+        let mut filled = std::collections::BTreeSet::new();
+        for cmd in &list.cmds {
+            let Cmd::Fill { rect, .. } = cmd else { panic!("a crisp line is fills only: {cmd:?}") };
+            assert_eq!((rect.x.fract(), rect.y.fract(), rect.w.fract(), rect.h), (0.0, 0.0, 0.0, 1.0), "{rect:?}");
+            for x in 0..rect.w as i32 {
+                filled.insert((rect.x as i32 + x, rect.y as i32));
+            }
+        }
+        let cells: std::collections::BTreeSet<_> = crisp_cells(&points).into_iter().collect();
+        assert_eq!(filled, cells);
+        // Runs along a row are merged: fewer fills than cells.
+        assert!(list.cmds.len() < cells.len());
+    }
 
     #[test]
     fn translated_moves_every_variant_and_keeps_the_rest() {
