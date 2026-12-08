@@ -65,6 +65,8 @@ fn clock_seed() -> u64 {
 }
 
 fn main() -> ExitCode {
+    // Held to the end of main, so that the last figures still queued reach the console and the file.
+    let _log = mere_log::flush_on_drop();
     mere_log::add_sink(mere_log::stderr_sink(Level::Info));
     let args: Vec<String> = std::env::args().skip(1).collect();
     let a = match parse(&args) {
