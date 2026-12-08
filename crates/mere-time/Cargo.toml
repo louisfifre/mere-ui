@@ -1,0 +1,9 @@
+[package]
+name = "mere-time"
+description = "Civil dates from Unix milliseconds: UTC, a given offset, ISO 8601 and RFC 5322, with no dependency."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
