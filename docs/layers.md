@@ -12,7 +12,7 @@ Row 0 is the bottom; a layer takes only from rows under it, and the next table s
 | 4 | `mere-ui` (component library), `mere-win32` (backend) |
 | 3 | `mere-app` (contract) |
 | 2 | `mere-mesh` (3D) |
-| 1 | `mere-draw` (2D drawing), `mere-layout` |
+| 1 | `mere-draw` (2D drawing), `mere-layout`, `mere-measure` (sensor readings) |
 | 0 | `mere-math`, `mere-time`, `mere-json`, `mere-grid`, `mere-log`, and `mere-png` apart, for picture tests |
 
 ## Each layer
@@ -24,12 +24,13 @@ Row 0 is the bottom; a layer takes only from rows under it, and the next table s
 | `mere-json` | JSON (RFC 8259) over a plain `Value` tree: the reader (`parse`, failing with `ParseError { what, byte }`), the writer (`write`, `write_pretty`, `write_into`; a whole number up to 2^53 written as an integer, else the shortest text that reads back to the same bits, a non-finite value as `null`), and `Encode`/`Decode` written by hand with `field` and `field_or`, a `DecodeError` naming its path (`$.places[2].name: expected a string`). | nothing | Derive macros, streaming, an integer beyond 2^53 (an application writes it as a decimal string), any system. |
 | `mere-grid` | A rectangular grid of values addressed by row and column, with the orthogonal neighbours of a cell. | nothing | What a value means, drawing, any system. |
 | `mere-log` | The one hub every runtime observation goes through: levels, records, sinks, `observe!`. | nothing | A sink tied to one program or one system; any other layer. |
-| `mere-draw` | 2D drawing as plain data: `DrawList` of `Cmd` (fill, frame, text, clip, image, disc, ring, polyline, shape), `Weight`, and `ImageId`, the handle of an uploaded image. | `mere-math` | 3D, components, layout, how a system paints. |
+| `mere-draw` | 2D drawing as plain data: `DrawList` of `Cmd` (fill, frame, text, clip, image, disc, ring, polyline, shape), `Weight`, and `ImageId`, the handle of an uploaded image, and the crisp polyline built from fills (`crisp_polyline`, `crisp_cells`). | `mere-math` | 3D, components, layout, how a system paints. |
 | `mere-mesh` | 3D: `Vertex`, `MeshId`, `Material` (an image or a flat translucent colour) and the orbit camera `Orbit`. | `mere-math`, `mere-draw` (for `ImageId` in `Material::Image`) | Components, the window, a shader of a system. |
 | `mere-app` | The contract between an application and a backend: `App`, `Gfx`, `Event` and the input types (`Key`, `Mods`, `Button`, `Ime`), the own frame's `Hit`, `Edge`, `Cursor`, `WindowRequest`, `Clipboard`, and `Launcher` (child processes, a folder shown or asked for). | `mere-math`, `mere-draw`, `mere-mesh` | Any system's name or code: a backend implements it. |
 | `mere-layout` | Pure layout: reduced flex and grid, absolute boxes, overflow, measured leaves, a debug dump. | `mere-math`, `mere-log` | Drawing, input, components. |
 | `mere-ui` | The component library: tokens and themes, the immediate-mode core (ids, pointer, keys, focus) and every component. | `mere-math`, `mere-log`, `mere-draw`, `mere-app`, `mere-layout` | 3D (an application draws it into the rect the library gives), any system. |
-| `mere-win32` | The Windows backend: the window and its own frame, Direct3D 11 for meshes, Direct2D and DirectWrite for drawing, offscreen pictures, the system's settings, the input method, the clipboard, the launcher. The only crate that names Windows and the only one with a third-party crate (`windows`). | `mere-math`, `mere-log`, `mere-draw`, `mere-mesh`, `mere-app` (and `mere-ui`, `mere-png` for its tests) | Components, layout, application logic. |
+| `mere-win32` | The Windows backend: the window and its own frame, Direct3D 11 for meshes, Direct2D and DirectWrite for drawing, offscreen pictures, the system's settings, the input method, the clipboard, the launcher, the integer scale (`Frame::pixel`), the overlay window. The only crate that names Windows and the only one with a third-party crate (`windows`). | `mere-math`, `mere-log`, `mere-draw`, `mere-mesh`, `mere-app` (and `mere-ui`, `mere-png` for its tests) | Components, layout, application logic. |
+| `mere-measure` | Sensor readings as one uniform list (`Reading`, `Kind` and its unit, the `Source` trait), read from LibreHardwareMonitor or a recorded trace. | `mere-json`, `mere-log` | Drawing, windows, any system's API (its only I/O is a TCP socket and files). |
 | `mere-png` | A PNG writer and a reader for the files it writes, for picture tests. | nothing | Any other layer. |
 
 `mere-base` held the first five layers in one crate until 0.17.0; at 0.18.0 it only re-exported them, while applications moved their imports, and it was removed at 0.19.0.
@@ -64,3 +65,10 @@ Built on the branch `feat/saver-window`, for the program `demos/saver`; not yet 
 - `mere-app`: `Gfx::upload_times` and `Gfx::draw_dissolve`, so a backend draws the dissolve; the reopening of R13 in `docs/design.md` says why it is a built-in shader.
 - `mere-win32`: the dissolve shader, `Renderer::for_composition` (per-pixel transparency through DirectComposition) and the saver window `run_saver` (over every display, topmost, pointer hidden, closed at the first raw input). The window kind is a function of the backend, as `run` and `run_with` are: the contract did not change for it, and the hidden pointer needed no `Cursor` of its own, since the saver window hides it always.
 - Not done: idle detection and what must keep the saver from starting (calls, video); a glyph atlas (one text command per lit cell holds the frame time while the scene keeps few cells lit: 2.6 ms a frame at 4K with about 60 lit cells, 91 ms for all 14,400, on this machine's card).
+
+## What the bricks of 2026-12-08 added
+
+- `mere-draw`: the crisp polyline, made of plain filled rects (`crisp_cells` steps from pixel to pixel), so no backend changed.
+- `mere-ui`: the point list editor, `Ui::right_pressed` and Delete in `CanvasKeys`; every measure of a widget moved into `tokens.rs`, held there by `tests/measures.rs`.
+- `mere-win32`: the integer scale, with no change of the contract (the frame's `scale` is N); a new public field of `Frame`, `pixel`; the overlay window, whose loop repeats the saver's.
+- `mere-measure`: a new crate, the sensor reader, with LibreHardwareMonitor and recorded traces as its sources.
