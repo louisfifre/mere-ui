@@ -21,5 +21,6 @@ fn json_rejects_malformed_text() {
     for bad in ["{} x", "\"open", "\"\\q\"", "[1,]", "{\"a\" 1}", "", "\"\\ud83d\"", "01x"] {
         assert!(mere_json::parse(bad).is_err(), "{bad:?} should fail");
     }
-    assert!(mere_json::parse("[1] 2").unwrap_err().contains("byte"));
+    let e = mere_json::parse("[1] 2").unwrap_err();
+    assert_eq!((e.what, e.byte), ("trailing characters", 4));
 }

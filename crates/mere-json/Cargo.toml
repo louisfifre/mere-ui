@@ -1,6 +1,6 @@
 [package]
 name = "mere-json"
-description = "A JSON reader (RFC 8259) into a plain value tree, with no dependency."
+description = "A JSON reader and writer (RFC 8259) over a plain value tree, with Encode and Decode, with no dependency."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

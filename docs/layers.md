@@ -13,7 +13,7 @@ Row 0 is the bottom; a layer takes only from rows under it, and the next table s
 | 3 | `mere-app` (contract) |
 | 2 | `mere-mesh` (3D) |
 | 1 | `mere-draw` (2D drawing), `mere-layout` |
-| 0 | `mere-math`, `mere-time`, `mere-log`, and `mere-png` apart, for picture tests |
+| 0 | `mere-math`, `mere-time`, `mere-json`, `mere-grid`, `mere-log`, and `mere-png` apart, for picture tests |
 
 ## Each layer
 
@@ -21,6 +21,8 @@ Row 0 is the bottom; a layer takes only from rows under it, and the next table s
 | --- | --- | --- | --- |
 | `mere-math` | The plain values every layer takes: `Vec2`, `Vec3`, `Rect`, `Mat4` (perspective, look-at) and `Color`. | nothing | Anything that draws, any state, any system. |
 | `mere-time` | Civil dates from Unix milliseconds: `Utc`, a fixed `Offset` given by the caller, weekdays, ISO 8601 and RFC 5322 written and read. | nothing | Reading the clock, a time-zone database, leap seconds, any system. |
+| `mere-json` | JSON (RFC 8259) over a plain `Value` tree: the reader (`parse`, failing with `ParseError { what, byte }`), the writer (`write`, `write_pretty`, `write_into`; a whole number up to 2^53 written as an integer, else the shortest text that reads back to the same bits, a non-finite value as `null`), and `Encode`/`Decode` written by hand with `field` and `field_or`, a `DecodeError` naming its path (`$.places[2].name: expected a string`). | nothing | Derive macros, streaming, an integer beyond 2^53 (an application writes it as a decimal string), any system. |
+| `mere-grid` | A rectangular grid of values addressed by row and column, with the orthogonal neighbours of a cell. | nothing | What a value means, drawing, any system. |
 | `mere-log` | The one hub every runtime observation goes through: levels, records, sinks, `observe!`. | nothing | A sink tied to one program or one system; any other layer. |
 | `mere-draw` | 2D drawing as plain data: `DrawList` of `Cmd` (fill, frame, text, clip, image, disc, ring, polyline, shape), `Weight`, and `ImageId`, the handle of an uploaded image. | `mere-math` | 3D, components, layout, how a system paints. |
 | `mere-mesh` | 3D: `Vertex`, `MeshId`, `Material` (an image or a flat translucent colour) and the orbit camera `Orbit`. | `mere-math`, `mere-draw` (for `ImageId` in `Material::Image`) | Components, the window, a shader of a system. |
