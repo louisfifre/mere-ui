@@ -223,6 +223,7 @@ dependencies = [
  "mere-layout",
  "mere-log",
  "mere-math",
+ "mere-measure",
  "mere-png",
  "mere-ui",
  "mere-win32",
