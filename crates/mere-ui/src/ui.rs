@@ -22,7 +22,7 @@ use crate::theme::Theme;
 pub struct CanvasKeys {
     /// The canvas has the keyboard.
     pub focused: bool,
-    /// The keys taken for it, in arrival order: arrows, Home, End and Enter.
+    /// The keys taken for it, in arrival order: arrows, Home, End, Enter and Delete.
     pub keys: Vec<(Key, Mods)>,
 }
 
@@ -356,7 +356,7 @@ impl Ui {
     }
 
     /// A `canvas` that takes the keyboard like any other control: a press on it focuses it, Tab walks through it, and
-    /// while it is focused the keys the application's own widget uses (arrows, Home, End, Enter) are handed to `draw`
+    /// while it is focused the keys the application's own widget uses (arrows, Home, End, Enter, Delete) are handed to `draw`
     /// and taken from the frame's typed keys, so no other widget reads them. A disabled one takes no focus. `draw` also
     /// learns whether it is focused, to paint the kit's focus ring (`Ui::focus_ring`).
     pub fn canvas_focus(&mut self, key: &str, style: Style, disabled: bool, draw: impl FnOnce(&mut Ui, &Resp, &CanvasKeys) -> Vec<Cmd>) -> Resp {
@@ -372,7 +372,7 @@ impl Ui {
                         self.tab = Some((id, m.shift));
                         kept.push(t);
                     }
-                    Typed::Key(k @ (Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End | Key::Enter), m) => keys.keys.push((k, m)),
+                    Typed::Key(k @ (Key::Left | Key::Right | Key::Up | Key::Down | Key::Home | Key::End | Key::Enter | Key::Delete), m) => keys.keys.push((k, m)),
                     other => kept.push(other),
                 }
             }
@@ -468,6 +468,16 @@ impl Ui {
     /// means something on the frame where a widget's `Resp::pressed` is true: a double click is `pressed` with 2.
     pub fn clicks(&self) -> u8 {
         self.input.clicks
+    }
+
+    /// Where the right button went down this frame, when that was over the visible part of widget `id` in the last
+    /// frame and under no overlay: a widget that removes or offers something on a right press asks here. It does
+    /// not make the widget active, so a left drag going on elsewhere is not disturbed.
+    pub fn right_pressed(&self, id: Id) -> Option<Vec2> {
+        let p = self.input.right_press?;
+        // As `covered`, but judged where the button went down.
+        let covered = self.lift_depth == 0 && self.lift_rects.iter().any(|r| r.contains(p));
+        (self.hits.get(&id).is_some_and(|r| r.contains(p)) && !covered).then_some(p)
     }
 
     /// The wheel notches of this frame (positive away from the user) and where the pointer was, when it was
