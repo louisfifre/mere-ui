@@ -17,3 +17,4 @@ mere-png.workspace = true
 mere-ui.workspace = true
 mere-layout.workspace = true
 mere-win32.workspace = true
+mere-words.workspace = true

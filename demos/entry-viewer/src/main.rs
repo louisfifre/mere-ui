@@ -12,7 +12,7 @@ use screensaver::variants::ENTRY_VARIANTS;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "usage: entry-viewer [--seed N] [--preset NAME] [--set NAME=VALUE]... [--screen WxH] [--desktop light|dark] [--view whole|grain] [--panel open|closed] [--light]\n       entry-viewer --shot PATH [--at S] [--width PX] [--height PX] [--scroll PX] [--help SETTING|preset|seed] [the options above]\n       entry-viewer --play [--seed N] [--set NAME=VALUE]...";
+const USAGE: &str = "usage: entry-viewer [--seed N] [--preset NAME] [--set NAME=VALUE]... [--screen WxH] [--desktop light|dark] [--view whole|grain] [--panel open|closed] [--light]\n       entry-viewer --shot PATH [--at S] [--width PX] [--height PX] [--scroll PX] [--help SETTING|preset|seed] [the options above]\n       entry-viewer --play [--seed N] [--set NAME=VALUE]... [--lang en|fr]";
 
 struct Play {
     seed: u64,
@@ -34,6 +34,7 @@ fn parse_play(args: &[String]) -> Result<Play, String> {
                 let x: f32 = x.parse().map_err(|_| format!("parameter `{n}`: `{x}` is not a number"))?;
                 params.set(n, x)?;
             }
+            "--lang" => parse_lang(&value()?)?,
             other => return Err(format!("unknown argument `{other}`")),
         }
     }
@@ -44,6 +45,13 @@ fn parse_play(args: &[String]) -> Result<Play, String> {
 fn clock_seed() -> u64 {
     let x = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
     (x ^ (x >> 33)).wrapping_mul(0xff51afd7ed558ccd)
+}
+
+/// Sets the language of every word from a `--lang` value; the parsers run before anything builds a word.
+fn parse_lang(code: &str) -> Result<(), String> {
+    let lang = mere_words::Lang::from_code(code).ok_or_else(|| format!("--lang is en or fr, got `{code}`"))?;
+    mere_words::set_lang(lang);
+    Ok(())
 }
 
 /// What the window and the picture share.
@@ -96,6 +104,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--height" => a.height = v.parse().map_err(|_| num("--height"))?,
             "--scroll" => a.scroll = v.parse().map_err(|_| num("--scroll"))?,
             "--help" => a.help = Some(v),
+            "--lang" => parse_lang(&v)?,
             "--seed" => a.seed = Some(v.parse().map_err(|_| num("--seed"))?),
             "--screen" => {
                 let (w, h) = v.split_once('x').ok_or_else(|| num("--screen (WxH)"))?;
@@ -190,7 +199,7 @@ fn run(a: Args) -> ExitCode {
     // The window draws its own bar (`viewer::bar`): the system's title bar is gone, its buttons are the kit's.
     let mut viewer = viewer.live(Box::new(mere_win32::SystemClipboard));
     let frame = mere_win32::Frame { own: true, min: MIN_SIZE, ..Default::default() };
-    match mere_win32::run_with(text::WINDOW_TITLE, &mut viewer, frame) {
+    match mere_win32::run_with(text::WINDOW_TITLE.text(), &mut viewer, frame) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             observe!(Error, "the window failed: {e}");
@@ -212,7 +221,7 @@ fn main() -> ExitCode {
         };
         observe!(Info, "seed {}: replay with --seed {}", play.seed, play.seed);
         let mut app = SaverApp::new(play.seed, play.params, Clock::Live(None), None);
-        let run = mere_win32::run_saver(text::WINDOW_TITLE, &mut app);
+        let run = mere_win32::run_saver(text::WINDOW_TITLE.text(), &mut app);
         observe!(Info, "{}", app.timing());
         return match run {
             Ok(()) => ExitCode::SUCCESS,

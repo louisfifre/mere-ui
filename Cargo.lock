@@ -14,6 +14,7 @@ dependencies = [
  "mere-png",
  "mere-ui",
  "mere-win32",
+ "mere-words",
  "saver",
  "screensaver",
 ]
@@ -109,6 +110,10 @@ dependencies = [
  "mere-ui",
  "windows",
 ]
+
+[[package]]
+name = "mere-words"
+version = "0.29.0"
 
 [[package]]
 name = "orbit-view"

@@ -155,6 +155,11 @@ impl Model {
             args.push("--set".into());
             args.push(format!("{f}={v}"));
         }
+        // Read here, not stored: the language is the process's, and a copied line must keep it.
+        if mere_words::lang() != mere_words::Lang::En {
+            args.push("--lang".into());
+            args.push(mere_words::lang().code().into());
+        }
         args
     }
 }
