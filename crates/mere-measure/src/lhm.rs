@@ -62,7 +62,7 @@ fn number(raw: &str) -> Option<f64> {
 }
 
 pub fn parse(text: &str) -> Result<Vec<Reading>, String> {
-    mere_json::parse(text).map(|tree| readings(&tree))
+    mere_json::parse(text).map(|tree| readings(&tree)).map_err(String::from)
 }
 
 pub struct Server {
