@@ -209,6 +209,7 @@ fn run(a: Args) -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    let _log = mere_log::flush_on_drop();
     mere_log::add_sink(mere_log::stderr_sink(Level::Info));
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("--play") {

@@ -40,6 +40,7 @@ fn usage() -> ! {
 }
 
 fn main() {
+    let _log = mere_log::flush_on_drop();
     log::add_sink(log::stderr_sink(log::Level::Info));
     let (mut light, mut shot, mut name) = (false, None, DEFAULT_CARD.to_string());
     let mut args = std::env::args().skip(1);

@@ -54,6 +54,10 @@ dependencies = [
 [[package]]
 name = "mere-log"
 version = "0.32.0"
+dependencies = [
+ "mere-json",
+ "mere-time",
+]
 
 [[package]]
 name = "mere-math"

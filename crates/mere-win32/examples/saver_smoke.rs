@@ -26,6 +26,7 @@ impl App for Clear {
 }
 
 fn main() -> windows::core::Result<()> {
+    let _log = mere_log::flush_on_drop();
     mere_log::add_sink(mere_log::stderr_sink(mere_log::Level::Info));
     mere_win32::run_saver("saver smoke", &mut Clear { frames: 0 })
 }

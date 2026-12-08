@@ -1,9 +1,11 @@
 [package]
 name = "mere-log"
-description = "The one hub every runtime observation goes through, with its sinks and the observe macro."
+description = "The one hub every runtime observation goes through: timed records, a worker thread, sinks, a rotating JSON Lines file."
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license = "GPL-3.0-only"
 
 [dependencies]
+mere-json = { workspace = true }
+mere-time = { workspace = true }

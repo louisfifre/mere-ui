@@ -155,6 +155,7 @@ fn run(a: &Args) -> Result<(), String> {
 }
 
 fn main() {
+    let _log = mere_log::flush_on_drop();
     mere_log::add_sink(mere_log::stderr_sink(Level::Info));
     let t0 = Instant::now();
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -165,11 +166,14 @@ fn main() {
                 observe!(Error, "{m}");
             }
             eprintln!("{USAGE}");
+            // `exit` skips the guard's drop: the error must reach the console first.
+            mere_log::flush();
             std::process::exit(if m.is_empty() { 2 } else { 1 });
         }
     };
     if let Err(m) = run(&a) {
         observe!(Error, "{m}");
+        mere_log::flush();
         std::process::exit(1);
     }
     observe!(Info, "done in {:.2} s", t0.elapsed().as_secs_f64());
