@@ -55,7 +55,6 @@ pub const SPACE_2: f32 = 2.0;
 pub const SPACE_4: f32 = 4.0;
 pub const SPACE_8: f32 = 8.0;
 pub const SPACE_12: f32 = 12.0;
-pub const SPACE_18: f32 = 18.0;
 pub const SPACE_24: f32 = 24.0;
 pub const SPACE_32: f32 = 32.0;
 pub const SPACE_48: f32 = 48.0;
