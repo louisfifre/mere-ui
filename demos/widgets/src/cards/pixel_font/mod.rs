@@ -1,8 +1,9 @@
 //! The Pixel font card: candidate monospace pixel fonts side by side at x1, x2 and x3, so that the maintainer
 //! chooses the kit's pixel font from the frame the window shows. It stands until that choice, and is no font engine:
 //! each font is a table of only the glyphs its lines need, cut from the font's own BDF bitmaps, and every lit pixel
-//! is a filled square of whole device pixels (a run of lit pixels one rect), so nothing passes through DirectWrite
-//! and nothing is smoothed. Each table keeps its font's licence beside it.
+//! is a filled square of whole device pixels (a run of lit pixels one rect), so nothing passes through the system's
+//! text renderer and nothing is smoothed. Each table keeps its font's licence beside it,
+//! and only fonts whose licence the kit's GPL-3.0-only can carry are candidates (Terminus, OFL-1.1, is not).
 //!
 //! One block per scale, `SPACE_96` apart; in a block the fonts stand one under the other, `SPACE_48` apart, each
 //! first naming itself in its own pixels (muted), then the same lines: a French and an English line of measures,
@@ -17,8 +18,6 @@ use super::Card;
 
 mod cozette;
 mod spleen_16;
-mod terminus_12;
-mod terminus_16;
 mod unifont;
 
 /// A monospace bitmap font cut to the card's glyphs: a `w` x `h` cell, each glyph one `u16` per row of the
@@ -37,8 +36,6 @@ impl PixelFont {
 
 /// The candidates, each with the line that names it (its cell and its licence).
 pub const FONTS: &[(&str, &PixelFont)] = &[
-    ("Terminus 8x16 · OFL-1.1", &terminus_16::FONT),
-    ("Terminus 6x12 · OFL-1.1", &terminus_12::FONT),
     ("Spleen 8x16 · BSD-2-Clause", &spleen_16::FONT),
     ("Cozette 6x13 · MIT", &cozette::FONT),
     ("Unifont 8x16 · GPL-2.0+ / OFL-1.1", &unifont::FONT),
