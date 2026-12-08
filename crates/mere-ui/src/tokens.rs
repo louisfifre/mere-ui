@@ -84,8 +84,60 @@ pub const CONTROL: f32 = 28.0;
 pub const ICON_SQUARE: f32 = 32.0;
 pub const CONTROL_LARGE: f32 = 36.0;
 pub const BAR: f32 = 40.0;
+/// A small icon's square (`help::SMALL_ICON`), drawn one pixel per unit.
+pub const ICON_SMALL: f32 = 12.0;
 /// The widest a tooltip grows, frame included, before its text wraps.
 pub const TIP_WIDTH: f32 = 384.0;
+
+// Component measures: a measure that belongs to one component and that no size or role above stands for. Each says
+// why it has its value; the component's module gives it its own name.
+
+/// `Paint::Chevron`'s rows: 8 px wide and 5 tall.
+pub const CHEVRON_W: f32 = 8.0;
+pub const CHEVRON_H: f32 = 5.0;
+/// The toggle's switch, 28 by 16, its square knob 8. 28 and a gap of 8 leave the word "off" in the 8 ch (57.6 px)
+/// of a setting's field column.
+pub const TOGGLE_W: f32 = 28.0;
+pub const TOGGLE_H: f32 = 16.0;
+pub const TOGGLE_KNOB: f32 = 8.0;
+/// The stop action's square, centred in its `CONTROL_LARGE` box.
+pub const STOP_SQUARE: f32 = 8.0;
+/// The single selector's dot, centred in its outline.
+pub const SELECTOR_DOT: f32 = 6.0;
+/// The slider thumb's radius: the toggle's knob belongs to another control.
+pub const SLIDER_THUMB_R: f32 = 6.0;
+/// The curve editor's handle radius, and how near a press must fall to a handle to take it.
+pub const CURVE_HANDLE_R: f32 = 5.0;
+pub const CURVE_GRAB: f32 = 10.0;
+/// The point list's points: a press within 8 px of one on either axis takes it, and a point is a 5 px square at rest
+/// and a 7 px one under the pointer or selected (half a side beyond its centre pixel: 2 and 3).
+pub const POINT_GRAB: f32 = 8.0;
+pub const POINT_HALF: f32 = 2.0;
+pub const POINT_HALF_LIT: f32 = 3.0;
+/// The scrollbar's thumb: 3 px wide so that the 1 px track runs in its middle column, never shorter than 16.
+pub const SCROLL_THUMB_W: f32 = 3.0;
+pub const SCROLL_THUMB_MIN: f32 = 16.0;
+/// A window with its own frame: the sizing bands along its sides are 5 px and its corners 8 x 8 (the launcher's
+/// `.grip`, lines 94-103). They are hit areas, never drawn.
+pub const WINDOW_GRIP: f32 = 5.0;
+pub const WINDOW_CORNER: f32 = 8.0;
+/// A list row's width and share columns at their least: 8 ch and 6 ch of the 12 px body (`min-width` in `ch`).
+pub const LIST_WIDTH_MIN: f32 = 57.6;
+pub const LIST_SHARE_MIN: f32 = 43.2;
+/// The same columns in a list's legend and part heads, whose `ch` is of the 11 px small text: 8 ch and 6 ch. The
+/// cells are right-aligned, so their right edges still meet the rows'.
+pub const LIST_HEAD_WIDTH_MIN: f32 = 52.8;
+pub const LIST_HEAD_SHARE_MIN: f32 = 39.6;
+/// The height of a trend row's plot slot.
+pub const TREND_PLOT_H: f32 = 32.0;
+/// A list line's new-version slot, wide enough for an arrow and a version of eight characters in the small look,
+/// and its action slot, wide enough for "Updating…" or a check and "Added".
+pub const LINE_NEW_W: f32 = 72.0;
+pub const LINE_ACTION_W: f32 = 64.0;
+/// The record browser's three panes: the groups and records at their width, the page at its least.
+pub const BROWSER_GROUPS_W: f32 = 240.0;
+pub const BROWSER_RECORDS_W: f32 = 340.0;
+pub const BROWSER_PAGE_MIN: f32 = 360.0;
 
 // Fades: a colour at this opacity over the ground (`Theme::faded`).
 /// A filled control under the pointer.

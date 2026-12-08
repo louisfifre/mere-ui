@@ -29,7 +29,7 @@ pub struct TabOpts {
 
 /// `.strip` (line 95).
 pub fn strip_style() -> Style {
-    Style { align_items: Align::Stretch, pad: Edges::new(0.0, 0.0, 0.0, 1.0), ..Style::default() }
+    Style { align_items: Align::Stretch, pad: Edges::new(0.0, 0.0, 0.0, FRAME), ..Style::default() }
 }
 
 /// `.choice` (line 147).
@@ -42,7 +42,7 @@ pub fn details_style() -> Style {
     Style {
         display: Display::Grid,
         cols: Tracks::new(&[Track::MinMaxFr0(1.0); 3]),
-        pad: Edges::new(0.0, 0.0, 0.0, 1.0),
+        pad: Edges::new(0.0, 0.0, 0.0, FRAME),
         gap: Vec2::new(GAP_TIGHT, GAP_TIGHT),
         // Every option as tall as the tallest, so one with a second line does not stand out of the row.
         align_items: Align::Stretch,

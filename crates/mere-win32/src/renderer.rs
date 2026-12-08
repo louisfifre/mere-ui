@@ -74,6 +74,10 @@ float4 ps_dissolve(float4 pos : SV_Position) : SV_Target {
     // Premultiplied, as the blend state expects.
     return float4(grey * a, grey * a, grey * a, a);
 }
+// The integer scale: each pixel of the small picture copied to a square of `pixel` target pixels, no blending.
+cbuffer Upscale : register(b2) { uint pixel; uint3 upscale_pad; };
+Texture2D<float4> small : register(t2);
+float4 ps_upscale(float4 pos : SV_Position) : SV_Target { return small.Load(int3(uint2(pos.xy) / pixel, 0)); }
 "#;
 
 #[repr(C)]
@@ -110,6 +114,9 @@ struct Mesh {
 
 /// Everything that lives as long as the picture's size: dropped and made again on a resize.
 struct Views {
+    // With an integer scale: the small picture as a texture to read and the target's own picture to write,
+    // for the copy that ends the frame. None without one, the picture then being the target itself.
+    upscale: Option<(ID3D11ShaderResourceView, ID3D11RenderTargetView)>,
     // The 3D pass draws into this: the multisampled image when samples > 1, else the picture itself.
     rtv: ID3D11RenderTargetView,
     // On the single-sample picture, for the dissolve, which is drawn after the resolve.
@@ -139,6 +146,9 @@ pub struct Renderer {
     width: u32,
     height: u32,
     scale: f32,
+    // The integer scale, 1 for none: everything is drawn on a picture this many times smaller, then each of
+    // its pixels copied to a square of pixel x pixel on the target.
+    pixel: u32,
     samples: u32,
     // True from `begin` until the 3D pass is resolved into the picture (a no-op without multisampling).
     unresolved: bool,
@@ -150,6 +160,8 @@ pub struct Renderer {
     ps_flat: ID3D11PixelShader,
     vs_full: ID3D11VertexShader,
     ps_dissolve: ID3D11PixelShader,
+    ps_upscale: ID3D11PixelShader,
+    upscale_constants: ID3D11Buffer,
     layout: ID3D11InputLayout,
     constants: ID3D11Buffer,
     dissolve_constants: ID3D11Buffer,
@@ -281,6 +293,8 @@ impl Renderer {
             device.CreateVertexShader(&compile(s!("vs_full"), s!("vs_5_0"))?, None, Some(&mut vs_full))?;
             let mut ps_dissolve = None;
             device.CreatePixelShader(&compile(s!("ps_dissolve"), s!("ps_5_0"))?, None, Some(&mut ps_dissolve))?;
+            let mut ps_upscale = None;
+            device.CreatePixelShader(&compile(s!("ps_upscale"), s!("ps_5_0"))?, None, Some(&mut ps_upscale))?;
 
             let elements = [
                 D3D11_INPUT_ELEMENT_DESC {
@@ -326,6 +340,17 @@ impl Renderer {
                 },
                 None,
                 Some(&mut dissolve_constants),
+            )?;
+            let mut upscale_constants = None;
+            device.CreateBuffer(
+                &D3D11_BUFFER_DESC {
+                    ByteWidth: 16,
+                    Usage: D3D11_USAGE_DEFAULT,
+                    BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+                    ..Default::default()
+                },
+                None,
+                Some(&mut upscale_constants),
             )?;
 
             let sampler = |filter| -> Result<ID3D11SamplerState> {
@@ -405,6 +430,7 @@ impl Renderer {
                 width,
                 height,
                 scale,
+                pixel: 1,
                 samples,
                 unresolved: false,
                 lost: false,
@@ -414,6 +440,8 @@ impl Renderer {
                 ps_flat: ps_flat.unwrap(),
                 vs_full: vs_full.unwrap(),
                 ps_dissolve: ps_dissolve.unwrap(),
+                ps_upscale: ps_upscale.unwrap(),
+                upscale_constants: upscale_constants.unwrap(),
                 layout: layout.unwrap(),
                 constants: constants.unwrap(),
                 dissolve_constants: dissolve_constants.unwrap(),
@@ -442,10 +470,69 @@ impl Renderer {
         }
     }
 
+    /// The size of the picture everything is drawn on: the target's, or under an integer scale the target's
+    /// divided by it, rounded up so that the copy covers the target's last row and column.
+    fn drawn(&self) -> (u32, u32) {
+        (self.width.div_ceil(self.pixel), self.height.div_ceil(self.pixel))
+    }
+
+    /// Pixels of the drawn picture per logical pixel: `scale`, divided by the integer scale.
+    fn drawn_scale(&self) -> f32 {
+        self.scale / self.pixel as f32
+    }
+
+    /// Sets the integer scale: at N (2, 3...) the whole frame is drawn N times smaller and each of its pixels
+    /// shown as a square of N x N target pixels, so that nothing is blurred; 0 and 1 draw at full size.
+    /// `scale` keeps its meaning (target pixels per logical pixel), so a pixel style passes N for both.
+    pub fn set_pixel(&mut self, pixel: u32) -> Result<()> {
+        let pixel = pixel.max(1);
+        if pixel == self.pixel || self.lost {
+            return Ok(());
+        }
+        unsafe {
+            self.d2d.SetTarget(None);
+            self.ctx.OMSetRenderTargets(None, None);
+        }
+        self.views = None;
+        self.pixel = pixel;
+        let made = self.make_views();
+        if let Err(e) = &made {
+            self.failed("make views", e);
+        }
+        made
+    }
+
     fn make_views(&mut self) -> Result<()> {
         unsafe {
-            let picture = self.picture()?;
-            let (w, h) = (self.width.max(1), self.height.max(1));
+            let target = self.picture()?;
+            let (w, h) = self.drawn();
+            let (w, h) = (w.max(1), h.max(1));
+            // With an integer scale the whole frame is drawn on a small picture of its own, read by the copy.
+            let (picture, upscale) = if self.pixel > 1 {
+                let mut t = None;
+                self.device.CreateTexture2D(
+                    &D3D11_TEXTURE2D_DESC {
+                        Width: w,
+                        Height: h,
+                        MipLevels: 1,
+                        ArraySize: 1,
+                        Format: PICTURE,
+                        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                        Usage: D3D11_USAGE_DEFAULT,
+                        BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
+                        ..Default::default()
+                    },
+                    None,
+                    Some(&mut t),
+                )?;
+                let small: ID3D11Texture2D = t.unwrap();
+                let (mut srv, mut rtv) = (None, None);
+                self.device.CreateShaderResourceView(&small, None, Some(&mut srv))?;
+                self.device.CreateRenderTargetView(&target, None, Some(&mut rtv))?;
+                (small, Some((srv.unwrap(), rtv.unwrap())))
+            } else {
+                (target, None)
+            };
             let ms = self.samples > 1;
 
             // With multisampling the 3D pass cannot draw on the picture (one sample a pixel): it gets an
@@ -496,7 +583,7 @@ impl Renderer {
             let mut dsv = None;
             self.device.CreateDepthStencilView(&depth.unwrap(), None, Some(&mut dsv))?;
 
-            let dpi = 96.0 * self.scale;
+            let dpi = 96.0 * self.drawn_scale();
             let bitmap = self.d2d.CreateBitmapFromDxgiSurface(
                 &picture.cast::<IDXGISurface>()?,
                 Some(&D2D1_BITMAP_PROPERTIES1 {
@@ -509,7 +596,7 @@ impl Renderer {
             )?;
             self.d2d.SetTarget(&bitmap);
             self.d2d.SetDpi(dpi, dpi);
-            self.views = Some(Views { rtv: rtv.unwrap(), picture_rtv: picture_rtv.unwrap(), dsv: dsv.unwrap(), picture, multisampled, _bitmap: bitmap });
+            self.views = Some(Views { upscale, rtv: rtv.unwrap(), picture_rtv: picture_rtv.unwrap(), dsv: dsv.unwrap(), picture, multisampled, _bitmap: bitmap });
         }
         Ok(())
     }
@@ -586,6 +673,38 @@ impl Renderer {
         self.unresolved = false;
         if let Some(Views { picture, multisampled: Some(ms), .. }) = &self.views {
             unsafe { self.ctx.ResolveSubresource(picture, 0, ms, 0, PICTURE) };
+        }
+    }
+
+    /// Under an integer scale, copies the small picture onto the target, each pixel a square.
+    fn upscale(&mut self) {
+        let Some(Views { upscale: Some((srv, rtv)), .. }) = &self.views else { return };
+        unsafe {
+            let c = &self.ctx;
+            c.OMSetRenderTargets(Some(&[Some(rtv.clone())]), None);
+            c.RSSetViewports(Some(&[D3D11_VIEWPORT {
+                TopLeftX: 0.0,
+                TopLeftY: 0.0,
+                Width: self.width as f32,
+                Height: self.height as f32,
+                MinDepth: 0.0,
+                MaxDepth: 1.0,
+            }]));
+            c.RSSetState(&self.raster);
+            c.IASetInputLayout(None);
+            c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            c.VSSetShader(&self.vs_full, None);
+            c.PSSetShader(&self.ps_upscale, None);
+            let constants = [self.pixel, 0, 0, 0];
+            c.UpdateSubresource(&self.upscale_constants, 0, None, constants.as_ptr() as *const _, 0, 0);
+            c.PSSetConstantBuffers(2, Some(&[Some(self.upscale_constants.clone())]));
+            c.PSSetShaderResources(2, Some(&[Some(srv.clone())]));
+            // A copy: the target takes the small picture's pixels as they are, alpha included.
+            c.OMSetBlendState(None, None, 0xFFFF_FFFF);
+            c.OMSetDepthStencilState(None, 0);
+            c.Draw(3, 0);
+            // The small picture is drawn on again next frame: it must not stay bound for reading.
+            c.PSSetShaderResources(2, Some(&[None]));
         }
     }
 
@@ -716,7 +835,7 @@ impl Renderer {
             return Ok(());
         };
         let Some(views) = &self.views else { return Ok(()) };
-        let s = self.scale;
+        let s = self.drawn_scale();
         unsafe {
             let c = &self.ctx;
             c.OMSetRenderTargets(Some(&[Some(views.rtv.clone())]), &views.dsv);
@@ -778,12 +897,13 @@ impl Renderer {
         // The rectangle clamped to the target; a width or height of 0 is the whole target. The vertex shader
         // spans the viewport, so the viewport is the rectangle and SV_Position stays in target pixels.
         let [rx, ry, rw, rh] = d.view.target;
+        let (dw, dh) = self.drawn();
         let (vx, vy, vw, vh) = if rw == 0 || rh == 0 {
-            (0, 0, self.width, self.height)
+            (0, 0, dw, dh)
         } else {
-            let x = rx.min(self.width);
-            let y = ry.min(self.height);
-            (x, y, rw.min(self.width - x), rh.min(self.height - y))
+            let x = rx.min(dw);
+            let y = ry.min(dh);
+            (x, y, rw.min(dw - x), rh.min(dh - y))
         };
         if vw == 0 || vh == 0 {
             return Ok(());
@@ -849,13 +969,13 @@ impl Renderer {
                     }
                     Cmd::Fill { rect, color } => {
                         self.brush.SetColor(&d2d_color(*color));
-                        self.d2d.FillRectangle(&d2d_rect(snap_fill(*rect, self.scale)), &self.brush);
+                        self.d2d.FillRectangle(&d2d_rect(snap_fill(*rect, self.drawn_scale())), &self.brush);
                     }
                     Cmd::Shape { rect, grid, figures, color, crisp } => {
                         if figures.is_empty() || *grid <= 0.0 {
                             continue;
                         }
-                        let s = self.scale;
+                        let s = self.drawn_scale();
                         let geometry = self.factory.CreatePathGeometry()?;
                         let sink = geometry.Open()?;
                         sink.SetFillMode(D2D1_FILL_MODE_WINDING);
@@ -900,10 +1020,11 @@ impl Renderer {
                         // blurred by coverage. A line of n device pixels centred on a pixel edge would
                         // straddle two pixels; centring it half a line inside the rectangle, whose edges
                         // are snapped to device pixels, lands it on whole pixels.
-                        let device_px = (width_px * self.scale).round().max(1.0);
-                        let wd = device_px / self.scale;
+                        let s = self.drawn_scale();
+                        let device_px = (width_px * s).round().max(1.0);
+                        let wd = device_px / s;
                         let half = wd / 2.0;
-                        let snapped = snap(*rect, self.scale);
+                        let snapped = snap(*rect, s);
                         let r = D2D_RECT_F {
                             left: snapped.x + half,
                             top: snapped.y + half,
@@ -1172,6 +1293,7 @@ impl Gfx for Renderer {
             return;
         }
         self.resolve();
+        self.upscale();
         let presented = match &self.target {
             // Waits for the next refresh of the screen: one frame a refresh at most, never torn. A success
             // code says the window is covered (`.ok()` would hide it).

@@ -11,7 +11,7 @@ use mere_ui::tokens::{FADE_DIM, FADE_DISABLED, FADE_LIT, FRAME, GAP_TIGHT, INSET
 use mere_ui::{TOGGLE_H, TOGGLE_W};
 use mere_ui::{
     ActionLook, ActionOpts, SplitOpts, FieldOpts, GUTTER, Icon, IconLook, IconOpts, Id, ImmediateRow, ListRow, MARK_SIZE, MenuOpts, NumberSpec, Trigger, SelectionRow, Selector,
-    SelectorOpts, RowOpts, ScrollOpts, THUMB_W, TextLook, Theme, Tone, Ui, scroll_style, text_width,
+    SelectorOpts, RowOpts, ScrollOpts, THUMB_W, TextLook, Theme, Tone, Ui, scroll_style, text_width, PointListEdit, point_list_edit,
 };
 use mere_win32::Renderer;
 
@@ -1541,4 +1541,249 @@ fn a_split_action_list_takes_the_rect_it_is_given_instead_of_the_button() {
         let list = sc.rect(out.list.unwrap());
         assert!((list.x - 140.0).abs() < 0.01 && (list.w - 200.0).abs() < 0.01, "the button's: {list:?}");
     });
+}
+
+// ---- point list editor ----
+
+const PCT: NumberSpec = NumberSpec { min: 0.0, max: 100.0, step: 1.0 };
+
+/// A fan's curve in a 200 x 100 editor at (20, 20), and what the editor remembers.
+struct Points {
+    points: Vec<[f64; 2]>,
+    edit: PointListEdit,
+}
+
+impl Points {
+    fn new() -> Points {
+        Points { points: vec![[0.0, 20.0], [40.0, 40.0], [60.0, 60.0], [100.0, 90.0]], edit: PointListEdit::default() }
+    }
+
+    fn frame(&mut self, sc: &mut Scene) -> (DrawList, Id) {
+        let mut id = None;
+        let list = sc.frame(|ui| {
+            ui.node("at", at(20.0, 20.0), |ui| id = Some(point_list_edit(ui, "fan", &mut self.points, PCT, PCT, Vec2::new(200.0, 100.0), &mut self.edit).id));
+        });
+        (list, id.unwrap())
+    }
+}
+
+/// The points' squares in the frame, in order: the fills taller than a segment's one pixel. Answers each one's rect.
+fn squares(list: &DrawList) -> Vec<Rect> {
+    list.cmds
+        .iter()
+        .filter_map(|c| match c {
+            Cmd::Fill { rect, .. } if rect.h > 1.0 && rect.w == rect.h => Some(*rect),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A scene with the editor laid out, and where each point's square is.
+fn points_scene(theme: Theme) -> (Scene, Points, Vec<Rect>) {
+    let mut sc = Scene::new(theme);
+    let mut p = Points::new();
+    p.frame(&mut sc);
+    let (list, _) = p.frame(&mut sc);
+    let sq = squares(&list);
+    (sc, p, sq)
+}
+
+#[test]
+fn a_dragged_point_follows_the_pointer_but_never_passes_its_neighbours_and_an_end_moves_only_up_and_down() {
+    let (mut sc, mut p, sq) = points_scene(Theme::dark());
+    let press = |sc: &mut Scene, at: Vec2| {
+        sc.pointer(at);
+        sc.ui.event(&Event::PointerDown { pos: at, button: Button::Left, clicks: 1 });
+    };
+    // The second point, dragged up and far to the right past the third.
+    press(&mut sc, centre(sq[1]));
+    p.frame(&mut sc);
+    sc.pointer(Vec2::new(centre(sq[3]).x, centre(sq[3]).y));
+    p.frame(&mut sc);
+    assert_eq!(p.points[1][0], p.points[2][0] - PCT.step, "held a step short of its neighbour");
+    assert_eq!(p.points[1][1], 90.0);
+    assert_eq!(p.edit.selected, 1);
+    sc.ui.event(&Event::PointerUp { pos: centre(sq[3]), button: Button::Left });
+    p.frame(&mut sc);
+    assert_eq!(p.edit.drag, None);
+    // The first point dragged right keeps its x.
+    press(&mut sc, centre(sq[0]));
+    p.frame(&mut sc);
+    sc.pointer(Vec2::new(centre(sq[0]).x + 30.0, centre(sq[0]).y - 40.0));
+    p.frame(&mut sc);
+    assert_eq!(p.points[0][0], 0.0);
+    assert!(p.points[0][1] > 20.0);
+}
+
+#[test]
+fn a_double_click_adds_a_point_on_the_background_and_removes_one_on_a_point_and_a_right_click_removes_too() {
+    let (mut sc, mut p, sq) = points_scene(Theme::dark());
+    // Halfway between the second and third points in x, well below the segment.
+    let gap = Vec2::new((centre(sq[1]).x + centre(sq[2]).x) / 2.0, centre(sq[0]).y + 5.0);
+    sc.click(gap, 1);
+    sc.ui.event(&Event::PointerDown { pos: gap, button: Button::Left, clicks: 2 });
+    sc.ui.event(&Event::PointerUp { pos: gap, button: Button::Left });
+    p.frame(&mut sc);
+    assert_eq!(p.points.len(), 5);
+    assert_eq!(p.points[2][0], 50.0, "put in its place by x");
+    assert_eq!(p.edit.selected, 2);
+    assert!(p.points.windows(2).all(|w| w[0][0] < w[1][0]));
+    // The added point removed by a double click on it.
+    let (list, _) = p.frame(&mut sc);
+    let added = centre(squares(&list)[2]);
+    sc.click(added, 1);
+    p.frame(&mut sc);
+    sc.click(added, 2);
+    p.frame(&mut sc);
+    assert_eq!(p.points.len(), 4);
+    // A right click removes an inner point, and leaves an end.
+    for at in [centre(sq[2]), centre(sq[3])] {
+        sc.pointer(at);
+        sc.ui.event(&Event::PointerDown { pos: at, button: Button::Right, clicks: 1 });
+        sc.ui.event(&Event::PointerUp { pos: at, button: Button::Right });
+        p.frame(&mut sc);
+    }
+    assert_eq!(p.points, vec![[0.0, 20.0], [40.0, 40.0], [100.0, 90.0]]);
+}
+
+#[test]
+fn the_keys_pick_a_point_move_it_by_a_step_or_ten_add_one_halfway_and_remove_it() {
+    let (mut sc, mut p, sq) = points_scene(Theme::dark());
+    // A press on the first point focuses the editor and selects it.
+    sc.click(centre(sq[0]), 1);
+    p.frame(&mut sc);
+    sc.key(Key::Right, CTRL, 1);
+    sc.key(Key::Up, NONE, 1);
+    sc.key(Key::Right, SHIFT, 1);
+    p.frame(&mut sc);
+    assert_eq!(p.edit.selected, 1);
+    assert_eq!(p.points[1], [50.0, 41.0]);
+    // Shift+Right once more would pass the third point: held a step short of it.
+    sc.key(Key::Right, SHIFT, 1);
+    p.frame(&mut sc);
+    assert_eq!(p.points[1][0], 59.0);
+    // Enter adds halfway along the segment after the selected point, and selects it; Delete removes it.
+    sc.key(Key::Home, NONE, 1);
+    sc.key(Key::Enter, NONE, 1);
+    p.frame(&mut sc);
+    assert_eq!(p.points[1], [30.0, 31.0]);
+    assert_eq!(p.edit.selected, 1);
+    sc.key(Key::Delete, NONE, 1);
+    p.frame(&mut sc);
+    assert_eq!(p.points.len(), 4);
+    assert_eq!(p.edit.selected, 0);
+    // An end is not removed, and its x does not move.
+    sc.key(Key::End, NONE, 1);
+    sc.key(Key::Delete, NONE, 1);
+    sc.key(Key::Left, NONE, 1);
+    p.frame(&mut sc);
+    assert_eq!(p.points.len(), 4);
+    assert_eq!(p.points[3], [100.0, 90.0]);
+}
+
+#[test]
+fn a_point_grows_under_the_pointer_and_the_segments_are_crisp() {
+    both(|t| {
+        let (mut sc, mut p, sq) = points_scene(t);
+        let (list, _) = p.frame(&mut sc);
+        let rest = squares(&list)[2];
+        sc.pointer(centre(sq[2]));
+        let (list, _) = p.frame(&mut sc);
+        let lit = squares(&list)[2];
+        assert!(lit.w > rest.w, "grown under the pointer: {rest:?} to {lit:?}");
+        let pic = sc.pic(&list);
+        pic.is(lit.x, lit.y, t.text, "the grown point's corner");
+        // The segments are whole pixels of the text colour, no antialiased grey: every pixel of their cells, outside
+        // the points' squares drawn over them, reads exactly the text colour.
+        let cells: Vec<Rect> = list
+            .cmds
+            .iter()
+            .filter_map(|c| match c {
+                Cmd::Fill { rect, .. } if rect.h == 1.0 => Some(*rect),
+                _ => None,
+            })
+            .collect();
+        assert!(!cells.is_empty());
+        let squares = squares(&list);
+        for r in cells {
+            assert_eq!((r.x.fract(), r.y.fract()), (0.0, 0.0), "on whole pixels: {r:?}");
+            for i in 0..r.w as usize {
+                let x = r.x + i as f32;
+                if !squares.iter().any(|s| s.contains(Vec2::new(x + 0.5, r.y + 0.5))) {
+                    pic.is(x, r.y, t.text, "a segment's pixel");
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn a_press_beside_a_point_selects_it_without_moving_it_and_a_drag_moves_it_by_the_pointer_s_move() {
+    let (mut sc, mut p, sq) = points_scene(Theme::dark());
+    let before = p.points[1];
+    // Within reach of the second point but 5 px right of and 4 px above its centre.
+    let beside = Vec2::new(centre(sq[1]).x + 5.0, centre(sq[1]).y - 4.0);
+    sc.pointer(beside);
+    sc.ui.event(&Event::PointerDown { pos: beside, button: Button::Left, clicks: 1 });
+    p.frame(&mut sc);
+    assert_eq!(p.edit.selected, 1);
+    assert_eq!(p.points[1], before, "a press alone moves nothing");
+    // Moved 20 px left: the point goes 20 px worth of x down from where it was, not to the pointer.
+    sc.pointer(Vec2::new(beside.x - 20.0, beside.y));
+    p.frame(&mut sc);
+    let (list, _) = p.frame(&mut sc);
+    let now = centre(squares(&list)[1]);
+    // Within one step of x (1.91 px here), the snapping's due.
+    assert!((now.x - (centre(sq[1]).x - 20.0)).abs() <= 2.0, "followed the move, not the pointer's spot: {now:?}");
+    assert!((p.points[1][1] - before[1]).abs() <= PCT.step, "the pointer did not move up or down");
+    sc.ui.event(&Event::PointerUp { pos: beside, button: Button::Left });
+    p.frame(&mut sc);
+}
+
+#[test]
+fn a_triple_press_on_the_background_keeps_the_point_its_double_press_added() {
+    let (mut sc, mut p, sq) = points_scene(Theme::dark());
+    let gap = Vec2::new((centre(sq[1]).x + centre(sq[2]).x) / 2.0, centre(sq[0]).y + 5.0);
+    for clicks in 1..=3 {
+        sc.click(gap, clicks);
+        p.frame(&mut sc);
+    }
+    assert_eq!(p.points.len(), 5);
+}
+
+#[test]
+fn enter_during_a_drag_keeps_the_held_point_held() {
+    let (mut sc, mut p, sq) = points_scene(Theme::dark());
+    // Selected the first point by keys, then hold the third with the pointer.
+    sc.click(centre(sq[0]), 1);
+    p.frame(&mut sc);
+    let held = p.points[2];
+    sc.pointer(centre(sq[2]));
+    sc.ui.event(&Event::PointerDown { pos: centre(sq[2]), button: Button::Left, clicks: 1 });
+    p.frame(&mut sc);
+    // Enter adds a point after the first one, before the held one.
+    sc.key(Key::Home, NONE, 1);
+    sc.key(Key::Enter, NONE, 1);
+    p.frame(&mut sc);
+    assert_eq!(p.points.len(), 5);
+    assert_eq!(p.edit.drag.map(|d| p.points[d]), Some(held), "the drag follows its point to its new place");
+}
+
+#[test]
+fn a_right_press_is_reported_only_over_its_widget() {
+    let mut sc = Scene::new(Theme::dark());
+    let build = |ui: &mut Ui| ui.canvas("c", Style { w: Dim::Px(50.0), h: Dim::Px(50.0), ..at(20.0, 20.0) }, |_, _| Vec::new()).id;
+    let mut id = None;
+    sc.frame(|ui| id = Some(build(ui)));
+    let id = id.unwrap();
+    for (pos, want) in [(Vec2::new(30.0, 30.0), true), (Vec2::new(150.0, 30.0), false)] {
+        sc.ui.event(&Event::PointerDown { pos, button: Button::Right, clicks: 1 });
+        let mut got = None;
+        sc.frame(|ui| {
+            build(ui);
+            got = Some(ui.right_pressed(id));
+        });
+        assert_eq!(got.unwrap().is_some(), want, "{pos:?}");
+        assert!(sc.ui.focused().is_none(), "a right press focuses nothing");
+    }
 }
