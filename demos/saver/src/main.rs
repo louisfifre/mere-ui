@@ -7,12 +7,13 @@ use screensaver::variants::entry_variant;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const USAGE: &str = "usage: saver [--seed N] [--set NAME=VALUE]... [--seconds S] [--shot PATH --at S [--width PX] [--height PX] [--desktop light|dark]]";
+const USAGE: &str = "usage: saver [--seed N] [--set NAME=VALUE]... [--seconds S] [--log DIR] [--shot PATH --at S [--width PX] [--height PX] [--desktop light|dark]]";
 
 struct Args {
     seed: Option<u64>,
     params: Params,
     seconds: Option<f64>,
+    log: Option<String>,
     shot: Option<String>,
     at: f64,
     width: u32,
@@ -23,7 +24,7 @@ struct Args {
 fn parse(args: &[String]) -> Result<Args, String> {
     // The look the maintainer kept; `--set` changes it from there.
     let look = entry_variant("one-bit-tight").expect("the kept look is in the table").params();
-    let mut a = Args { seed: None, params: look, seconds: None, shot: None, at: 0.0, width: 1920, height: 1080, desktop: Desktop::Light };
+    let mut a = Args { seed: None, params: look, seconds: None, log: None, shot: None, at: 0.0, width: 1920, height: 1080, desktop: Desktop::Light };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         let mut value = || it.next().cloned().ok_or_else(|| format!("{flag} needs a value"));
@@ -35,6 +36,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
                 let x: f32 = x.parse().map_err(|_| format!("parameter `{n}`: `{x}` is not a number"))?;
                 a.params.set(n, x)?;
             }
+            "--log" => a.log = Some(value()?),
             "--seconds" => a.seconds = Some(value()?.parse().map_err(|_| "bad --seconds".to_string())?),
             "--shot" => a.shot = Some(value()?),
             "--at" => a.at = value()?.parse().map_err(|_| "bad --at".to_string())?,
@@ -72,6 +74,13 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(dir) = &a.log {
+        mere_log::install_panic_hook();
+        match mere_log::jsonl_sink(std::path::Path::new(dir), "saver", Level::Info, 1 << 20, 3) {
+            Ok(sink) => mere_log::add_sink(sink),
+            Err(e) => eprintln!("cannot open the log in {dir}: {e}"),
+        }
+    }
     let seed = a.seed.unwrap_or_else(clock_seed);
     observe!(Info, "seed {seed}: replay with --seed {seed}");
 
