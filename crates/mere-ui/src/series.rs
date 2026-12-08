@@ -35,6 +35,7 @@ pub struct Series<'a> {
     pub range: Option<(f64, f64)>,
 }
 
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SeriesResp {
     /// The column holding the rows.
     pub id: Id,
