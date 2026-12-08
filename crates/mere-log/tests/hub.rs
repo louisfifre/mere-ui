@@ -16,8 +16,8 @@ fn messages(hub: &Hub, home: Option<&str>, text: &str) -> String {
     let got = collect(&h);
     h.emit(Level::Info, "t", format_args!("{text}"));
     h.flush();
-    let m = got.lock().unwrap()[0].message.clone();
-    m
+    let first = got.lock().unwrap().remove(0);
+    first.message
 }
 
 #[test]
