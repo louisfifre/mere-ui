@@ -1,5 +1,5 @@
 //! Cozette 6x13: only the glyphs the pixel-font card shows, taken from the font's BDF source
-//! (https://github.com/the-moonwitch/Cozette, latest release, cozette.bdf),
+//! (https://github.com/the-moonwitch/Cozette, release v.1.30.0, cozette.bdf),
 //! one row of the cell per `u16`, its leftmost pixel the highest bit (a pixel may stand past the cell).
 //!
 //! MIT License
