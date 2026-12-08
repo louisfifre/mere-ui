@@ -14,6 +14,7 @@ dependencies = [
  "mere-png",
  "mere-ui",
  "mere-win32",
+ "mere-words",
  "saver",
  "screensaver",
 ]

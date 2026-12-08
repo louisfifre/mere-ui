@@ -407,28 +407,28 @@ fn bar(ui: &mut Ui, s: &mut State) {
     s.bar = ui.node("bar", style, |ui| {
         let icon = &chrome_icons().panels[0][s.panel_open as usize];
         let r = ui.icon_action("panel", icon, IconLook::Caption, IconOpts::default());
-        ui.title(r.id, if s.panel_open { text::HIDE_PANEL } else { text::SHOW_PANEL });
+        ui.title(r.id, if s.panel_open { text::HIDE_PANEL.text() } else { text::SHOW_PANEL.text() });
         buttons.push(r.id);
         if r.clicked {
             s.panel_open = !s.panel_open;
             s.grip = None;
         }
         let mut dark = s.dark_desktop;
-        if switch(ui, "desktop", text::DARK_DESKTOP, &mut dark, &mut buttons) {
+        if switch(ui, "desktop", text::DARK_DESKTOP.text(), &mut dark, &mut buttons) {
             s.dark_desktop = dark;
         }
         let mut grain = matches!(s.kind, ViewKind::Grain { .. });
-        if switch(ui, "grain", text::REAL_GRAIN, &mut grain, &mut buttons) {
+        if switch(ui, "grain", text::REAL_GRAIN.text(), &mut grain, &mut buttons) {
             s.toggle_grain(None);
         }
         // The kit's one framed action that is not a state: it starts something, so it must read as a button.
-        let r = ui.action("full", text::PLAY_FULL_SCREEN, ActionLook::Primary);
+        let r = ui.action("full", text::PLAY_FULL_SCREEN.text(), ActionLook::Primary);
         buttons.push(r.id);
         if r.clicked {
             s.full_screen = true;
         }
         ui.node("space", Style { grow: 1.0, ..Style::default() }, |_| {});
-        let words = WindowWords { minimize: text::MINIMIZE, maximize: text::MAXIMIZE, restore: text::RESTORE, close: text::CLOSE };
+        let words = WindowWords { minimize: text::MINIMIZE.text(), maximize: text::MAXIMIZE.text(), restore: text::RESTORE.text(), close: text::CLOSE.text() };
         let w = ui.window_buttons("ends", s.maximized, words);
         buttons.extend(w.ids);
         if w.request.is_some() {
@@ -444,7 +444,7 @@ fn switch(ui: &mut Ui, key: &str, label: &str, on: &mut bool, buttons: &mut Vec<
     let mut pressed = false;
     ui.node(key, Style { align_items: Align::Center, gap: Vec2::new(GAP, 0.0), shrink: 0.0, ..Style::default() }, |ui| {
         ui.label(label, Tone::Text);
-        let r = ui.toggle("field", on, text::ON, text::OFF);
+        let r = ui.toggle("field", on, text::ON.text(), text::OFF.text());
         buttons.push(r.id);
         pressed = r.clicked;
     });
@@ -458,11 +458,11 @@ fn transport(ui: &mut Ui, s: &mut State) {
     s.transport = ui.overlay("transport", anchor, |ui| {
         let row = Style { gap: Vec2::new(GAP_WIDE, 0.0), align_items: Align::Center, shrink: 0.0, ..Style::default() };
         row_id = ui.node("row", row, |ui| {
-            let word = if s.playing { text::PAUSE } else { text::PLAY };
+            let word = if s.playing { text::PAUSE.text() } else { text::PLAY.text() };
             if ui.action("play", word, ActionLook::Primary).clicked {
                 s.toggle_play();
             }
-            if ui.action("replay", text::REPLAY, ActionLook::Plain).clicked {
+            if ui.action("replay", text::REPLAY.text(), ActionLook::Plain).clicked {
                 s.replay();
             }
             let end = s.end();
@@ -479,7 +479,7 @@ fn transport(ui: &mut Ui, s: &mut State) {
                 s.playing = false;
             }
             ui.text(&text::seconds(end), TextLook::body(Tone::Muted));
-            if ui.action("next", text::NEXT_SEED, ActionLook::Plain).clicked {
+            if ui.action("next", text::NEXT_SEED.text(), ActionLook::Plain).clicked {
                 s.next_seed();
             }
             let mark = Style { position: Position::Relative, w: Dim::Px(HELP_MARK_W), h: Dim::Px(body.line), shrink: 0.0, ..Style::default() };
@@ -491,7 +491,7 @@ fn transport(ui: &mut Ui, s: &mut State) {
         });
         if s.seed_help {
             let hint = text::seed_help(s.model.seed);
-            if ui.help_panel("seedHelp", row_id, HelpText { title: text::SEED, hint: &hint, facts: "" }).closed {
+            if ui.help_panel("seedHelp", row_id, HelpText { title: text::SEED.text(), hint: &hint, facts: "" }).closed {
                 s.seed_help = false;
             }
         }
@@ -543,9 +543,9 @@ fn stage(ui: &mut Ui, s: &mut State, caption: &str) {
     ui.node("lines", Style { column: true, ..line }, |ui| {
         ui.paragraph(caption, TextLook::small(Tone::Muted));
         if s.copied {
-            ui.paragraph(text::COPIED, TextLook::small(Tone::Text));
+            ui.paragraph(text::COPIED.text(), TextLook::small(Tone::Text));
         } else {
-            ui.paragraph(text::KEYS_HELP, TextLook::small(Tone::Muted));
+            ui.paragraph(text::KEYS_HELP.text(), TextLook::small(Tone::Muted));
         }
     });
 }
@@ -563,9 +563,9 @@ fn help_press(s: &mut State, which: usize, r: &ValueResp) {
 /// The preset: chosen in a select, its question in the help.
 fn presets(ui: &mut Ui, s: &mut State) {
     let mut open = s.folds[0];
-    ui.fold("presets", text::PRESETS, &mut open, |ui| {
+    ui.fold("presets", text::PRESETS.text(), &mut open, |ui| {
         let v = &ENTRY_VARIANTS[s.model.preset];
-        let label = if s.model.own_settings() { text::own_settings(v.name) } else { text::PRESET.to_string() };
+        let label = if s.model.own_settings() { text::own_settings(v.name) } else { text::PRESET.text().to_string() };
         let help = (s.help == Some(PRESET_HELP)).then_some(HelpText { title: v.name, hint: v.question, facts: "" });
         let row = ValueRow { label: &label, note: "", mark: text::HELP_MARK, width: s.row_w, control_w: CONTROL_W, gutter: 0.0 };
         let names: Vec<String> = ENTRY_VARIANTS.iter().map(|v| v.name.to_string()).collect();
@@ -626,7 +626,7 @@ fn panel(ui: &mut Ui, s: &mut State) {
     ui.panel_scroll("panel", &mut y, |ui| {
         presets(ui, s);
         let mut open = s.folds[1];
-        ui.fold("settings", text::SETTINGS, &mut open, |ui| {
+        ui.fold("settings", text::SETTINGS.text(), &mut open, |ui| {
             for (i, set) in ENTRY_SETTINGS.iter().enumerate() {
                 setting(ui, s, i, set);
             }
@@ -687,7 +687,7 @@ impl Viewer {
             });
             grip = resp.grips[0];
             if let Some(g) = grip {
-                ui.title(g.resp.id, text::RESIZE_PANEL);
+                ui.title(g.resp.id, text::RESIZE_PANEL.text());
             }
         });
         // A press takes hold of the panel's width, a double press gives back its first one; the hold ends with the press.

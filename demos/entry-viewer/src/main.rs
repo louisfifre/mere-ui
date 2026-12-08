@@ -190,7 +190,7 @@ fn run(a: Args) -> ExitCode {
     // The window draws its own bar (`viewer::bar`): the system's title bar is gone, its buttons are the kit's.
     let mut viewer = viewer.live(Box::new(mere_win32::SystemClipboard));
     let frame = mere_win32::Frame { own: true, min: MIN_SIZE, ..Default::default() };
-    match mere_win32::run_with(text::WINDOW_TITLE, &mut viewer, frame) {
+    match mere_win32::run_with(text::WINDOW_TITLE.text(), &mut viewer, frame) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             observe!(Error, "the window failed: {e}");
@@ -212,7 +212,7 @@ fn main() -> ExitCode {
         };
         observe!(Info, "seed {}: replay with --seed {}", play.seed, play.seed);
         let mut app = SaverApp::new(play.seed, play.params, Clock::Live(None), None);
-        let run = mere_win32::run_saver(text::WINDOW_TITLE, &mut app);
+        let run = mere_win32::run_saver(text::WINDOW_TITLE.text(), &mut app);
         observe!(Info, "{}", app.timing());
         return match run {
             Ok(()) => ExitCode::SUCCESS,
