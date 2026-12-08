@@ -20,11 +20,8 @@ use crate::number::NumberSpec;
 use crate::slider::slider_value;
 use crate::ui::{Resp, Ui};
 
-/// How near the pointer must be to a point to take it, in px on either axis.
-const GRAB: f32 = 8.0;
-/// Half a point's side beyond its centre pixel at rest, and grown: 5 px and 7 px squares.
-const HALF: f32 = 2.0;
-const HALF_LIT: f32 = 3.0;
+use crate::tokens::{FRAME, POINT_GRAB as GRAB, POINT_HALF as HALF, POINT_HALF_LIT as HALF_LIT};
+
 /// The plot is kept this far inside the canvas, so that a grown point at an end stays inside the focus ring.
 const PAD: f32 = HALF_LIT + 1.0;
 /// Steps an arrow moves with Shift held.
@@ -35,6 +32,10 @@ const BIG: f64 = 10.0;
 pub struct PointListEdit {
     /// The point the pointer holds, from a press on it until the button is up.
     pub drag: Option<usize>,
+    /// Where the press fell, and how far from the held point's pixel: the point follows the pointer's moves from
+    /// there, so that a press beside a point, or on it without a move, selects it without shifting it.
+    pub from: Vec2,
+    pub grab: Vec2,
     /// The point the keys act on; the application shows its numbers.
     pub selected: usize,
 }
@@ -132,9 +133,13 @@ pub fn point_list_edit(ui: &mut Ui, key: &str, points: &mut Vec<[f64; 2]>, x: Nu
         if resp.pressed {
             let near = pointer.and_then(|p| plot.nearest(points, p));
             state.drag = None;
-            match (near, ui.clicks() >= 2, pointer) {
+            // Exactly two: the backend counts a triple press as 3, and its third press must not undo the second's.
+            match (near, ui.clicks() == 2, pointer) {
                 (Some(i), true, _) => remove(points, i, state),
-                (Some(i), false, _) => {
+                (Some(i), false, Some(p)) => {
+                    let c = plot.cell(points[i]);
+                    state.from = p;
+                    state.grab = Vec2::new(p.x - c.x, p.y - c.y);
                     state.drag = Some(i);
                     state.selected = i;
                 }
@@ -143,7 +148,7 @@ pub fn point_list_edit(ui: &mut Ui, key: &str, points: &mut Vec<[f64; 2]>, x: Nu
                         state.selected = i;
                     }
                 }
-                (None, _, _) => {}
+                _ => {}
             }
         }
         if let Some(i) = ui.right_pressed(resp.id).and_then(local).and_then(|p| plot.nearest(points, p)) {
@@ -152,8 +157,8 @@ pub fn point_list_edit(ui: &mut Ui, key: &str, points: &mut Vec<[f64; 2]>, x: Nu
         if !resp.held {
             state.drag = None;
         }
-        if let (Some(i), Some(p)) = (state.drag, pointer) {
-            put(points, i, plot.value(p), &plot);
+        if let (Some(i), Some(p)) = (state.drag, pointer.filter(|&p| p != state.from)) {
+            put(points, i, plot.value(Vec2::new(p.x - state.grab.x, p.y - state.grab.y)), &plot);
         }
         state.selected = state.selected.min(points.len() - 1);
         for &(k, m) in &keys.keys {
@@ -178,6 +183,10 @@ pub fn point_list_edit(ui: &mut Ui, key: &str, points: &mut Vec<[f64; 2]>, x: Nu
                     let mid = [slider_value(x, share(x, (a[0] + b[0]) / 2.0)), slider_value(y, share(y, (a[1] + b[1]) / 2.0))];
                     if let Some(at) = insert(points, mid) {
                         state.selected = at;
+                        // The held point moved one place on if the new one went in before it.
+                        if let Some(d) = state.drag.filter(|&d| d >= at) {
+                            state.drag = Some(d + 1);
+                        }
                     }
                 }
                 Key::Delete => remove(points, i, state),
@@ -186,7 +195,7 @@ pub fn point_list_edit(ui: &mut Ui, key: &str, points: &mut Vec<[f64; 2]>, x: Nu
         }
 
         let lit = state.drag.or_else(|| if resp.hovered { pointer.and_then(|p| plot.nearest(points, p)) } else { None });
-        let mut list = DrawList { cmds: vec![Cmd::Frame { rect: Rect::new(0.0, 0.0, w, h), width_px: 1.0, color: line }] };
+        let mut list = DrawList { cmds: vec![Cmd::Frame { rect: Rect::new(0.0, 0.0, w, h), width_px: FRAME, color: line }] };
         let cells: Vec<Vec2> = points.iter().map(|&p| plot.cell(p)).collect();
         list.crisp_polyline(&cells.iter().map(|c| Vec2::new(c.x + 0.5, c.y + 0.5)).collect::<Vec<_>>(), text);
         for (i, c) in cells.iter().enumerate() {

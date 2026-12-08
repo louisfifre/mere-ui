@@ -1693,7 +1693,8 @@ fn a_point_grows_under_the_pointer_and_the_segments_are_crisp() {
         assert!(lit.w > rest.w, "grown under the pointer: {rest:?} to {lit:?}");
         let pic = sc.pic(&list);
         pic.is(lit.x, lit.y, t.text, "the grown point's corner");
-        // The pixels of the segments are the text colour or the ground: no antialiased grey.
+        // The segments are whole pixels of the text colour, no antialiased grey: every pixel of their cells, outside
+        // the points' squares drawn over them, reads exactly the text colour.
         let cells: Vec<Rect> = list
             .cmds
             .iter()
@@ -1703,10 +1704,69 @@ fn a_point_grows_under_the_pointer_and_the_segments_are_crisp() {
             })
             .collect();
         assert!(!cells.is_empty());
+        let squares = squares(&list);
         for r in cells {
             assert_eq!((r.x.fract(), r.y.fract()), (0.0, 0.0), "on whole pixels: {r:?}");
+            for i in 0..r.w as usize {
+                let x = r.x + i as f32;
+                if !squares.iter().any(|s| s.contains(Vec2::new(x + 0.5, r.y + 0.5))) {
+                    pic.is(x, r.y, t.text, "a segment's pixel");
+                }
+            }
         }
     });
+}
+
+#[test]
+fn a_press_beside_a_point_selects_it_without_moving_it_and_a_drag_moves_it_by_the_pointer_s_move() {
+    let (mut sc, mut p, sq) = points_scene(Theme::dark());
+    let before = p.points[1];
+    // Within reach of the second point but 5 px right of and 4 px above its centre.
+    let beside = Vec2::new(centre(sq[1]).x + 5.0, centre(sq[1]).y - 4.0);
+    sc.pointer(beside);
+    sc.ui.event(&Event::PointerDown { pos: beside, button: Button::Left, clicks: 1 });
+    p.frame(&mut sc);
+    assert_eq!(p.edit.selected, 1);
+    assert_eq!(p.points[1], before, "a press alone moves nothing");
+    // Moved 20 px left: the point goes 20 px worth of x down from where it was, not to the pointer.
+    sc.pointer(Vec2::new(beside.x - 20.0, beside.y));
+    p.frame(&mut sc);
+    let (list, _) = p.frame(&mut sc);
+    let now = centre(squares(&list)[1]);
+    // Within one step of x (1.91 px here), the snapping's due.
+    assert!((now.x - (centre(sq[1]).x - 20.0)).abs() <= 2.0, "followed the move, not the pointer's spot: {now:?}");
+    assert!((p.points[1][1] - before[1]).abs() <= PCT.step, "the pointer did not move up or down");
+    sc.ui.event(&Event::PointerUp { pos: beside, button: Button::Left });
+    p.frame(&mut sc);
+}
+
+#[test]
+fn a_triple_press_on_the_background_keeps_the_point_its_double_press_added() {
+    let (mut sc, mut p, sq) = points_scene(Theme::dark());
+    let gap = Vec2::new((centre(sq[1]).x + centre(sq[2]).x) / 2.0, centre(sq[0]).y + 5.0);
+    for clicks in 1..=3 {
+        sc.click(gap, clicks);
+        p.frame(&mut sc);
+    }
+    assert_eq!(p.points.len(), 5);
+}
+
+#[test]
+fn enter_during_a_drag_keeps_the_held_point_held() {
+    let (mut sc, mut p, sq) = points_scene(Theme::dark());
+    // Selected the first point by keys, then hold the third with the pointer.
+    sc.click(centre(sq[0]), 1);
+    p.frame(&mut sc);
+    let held = p.points[2];
+    sc.pointer(centre(sq[2]));
+    sc.ui.event(&Event::PointerDown { pos: centre(sq[2]), button: Button::Left, clicks: 1 });
+    p.frame(&mut sc);
+    // Enter adds a point after the first one, before the held one.
+    sc.key(Key::Home, NONE, 1);
+    sc.key(Key::Enter, NONE, 1);
+    p.frame(&mut sc);
+    assert_eq!(p.points.len(), 5);
+    assert_eq!(p.edit.drag.map(|d| p.points[d]), Some(held), "the drag follows its point to its new place");
 }
 
 #[test]

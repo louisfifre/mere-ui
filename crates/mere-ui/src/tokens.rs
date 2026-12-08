@@ -109,6 +109,11 @@ pub const SLIDER_THUMB_R: f32 = 6.0;
 /// The curve editor's handle radius, and how near a press must fall to a handle to take it.
 pub const CURVE_HANDLE_R: f32 = 5.0;
 pub const CURVE_GRAB: f32 = 10.0;
+/// The point list's points: a press within 8 px of one on either axis takes it, and a point is a 5 px square at rest
+/// and a 7 px one under the pointer or selected (half a side beyond its centre pixel: 2 and 3).
+pub const POINT_GRAB: f32 = 8.0;
+pub const POINT_HALF: f32 = 2.0;
+pub const POINT_HALF_LIT: f32 = 3.0;
 /// The scrollbar's thumb: 3 px wide so that the 1 px track runs in its middle column, never shorter than 16.
 pub const SCROLL_THUMB_W: f32 = 3.0;
 pub const SCROLL_THUMB_MIN: f32 = 16.0;
