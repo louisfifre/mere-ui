@@ -1,0 +1,9 @@
+[package]
+name = "mere-words"
+description = "Interface words under stable keys, in English and French, with arguments and plurals, with no dependency."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-only"
+
+[dependencies]
