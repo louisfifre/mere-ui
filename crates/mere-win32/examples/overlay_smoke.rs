@@ -44,6 +44,7 @@ impl App for Panel {
 }
 
 fn main() -> windows::core::Result<()> {
+    let _log = mere_log::flush_on_drop();
     mere_log::add_sink(mere_log::stderr_sink(mere_log::Level::Info));
     let seconds = std::env::args().nth(1).and_then(|a| a.parse().ok()).unwrap_or(10.0);
     let [left, top, ..] = mere_win32::primary_display().unwrap_or([0, 0, 0, 0]);

@@ -40,6 +40,7 @@ impl App for Sheet {
 }
 
 fn main() -> Result<(), String> {
+    let _log = mere_log::flush_on_drop();
     log::add_sink(log::stderr_sink(log::Level::Debug));
     mere_win32::run("mere window example", &mut Sheet).map_err(|e| e.to_string())
 }

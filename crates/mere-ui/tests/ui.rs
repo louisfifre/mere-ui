@@ -366,6 +366,7 @@ fn a_key_used_twice_is_reported() {
             ui.action("dup-probe", "B", ActionLook::Plain);
         });
     });
+    log::flush();
     assert!(SEEN.lock().unwrap().iter().any(|m| m.contains("dup-probe")));
 }
 
