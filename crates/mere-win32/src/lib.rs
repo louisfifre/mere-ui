@@ -3,11 +3,13 @@
 //! interface lies over the 3D without a copy. The picture is either a window's swap chain (two images
 //! taking turns on screen) or an offscreen texture read back for a PNG. `run_saver` opens the third kind
 //! of window, a screensaver's: over every display, transparent where the frame is, closed at the first input.
+//! `run_overlay` opens the fourth, an overlay's: above every window, transparent, the pointer going through it.
 
 mod clipboard;
 mod fonts;
 mod icon;
 mod ime;
+mod overlay;
 mod place;
 mod process;
 mod renderer;
@@ -17,6 +19,7 @@ mod window;
 
 pub use clipboard::SystemClipboard;
 pub use icon::Icon;
+pub use overlay::{primary_display, run_overlay};
 pub use place::Placement;
 pub use process::SystemLauncher;
 pub use renderer::Renderer;
