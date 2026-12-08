@@ -166,11 +166,14 @@ fn main() {
                 observe!(Error, "{m}");
             }
             eprintln!("{USAGE}");
+            // `exit` skips the guard's drop: the error must reach the console first.
+            mere_log::flush();
             std::process::exit(if m.is_empty() { 2 } else { 1 });
         }
     };
     if let Err(m) = run(&a) {
         observe!(Error, "{m}");
+        mere_log::flush();
         std::process::exit(1);
     }
     observe!(Info, "done in {:.2} s", t0.elapsed().as_secs_f64());
