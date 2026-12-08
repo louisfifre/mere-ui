@@ -103,7 +103,7 @@ impl Ui {
             ui.add_text(text, look_word, ink, false, Style::default());
             ui.close();
             if filled {
-                ui.add("rule", Style { w: Dim::Px(1.0), h: Dim::Px(CONTROL_LARGE), shrink: 0.0, ..Style::default() }, Paint::Box { fill: Some(t.ground), frame: None });
+                ui.add("rule", Style { w: Dim::Px(FRAME), h: Dim::Px(CONTROL_LARGE), shrink: 0.0, ..Style::default() }, Paint::Box { fill: Some(t.ground), frame: None });
             }
             let overlap = if filled { Margin::default() } else { Margin { left: Side::Px(-FRAME), ..Margin::default() } };
             let chevron_style = Style { w: Dim::Px(CONTROL_LARGE), h: Dim::Px(CONTROL_LARGE), shrink: 0.0, align_items: Align::Center, margin: overlap, ..Style::default() };

@@ -6,7 +6,7 @@ use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Align, Dim, Edges, Justify, Style};
 
 use crate::icon::{Icon, icon_shape};
-use crate::text::{TextLook, Tone};
+use crate::text::{BODY_LINE, TextLook, Tone};
 use crate::tokens::*;
 use crate::ui::{Paint, Resp, Ui};
 
@@ -47,15 +47,13 @@ pub struct ToggleOpts {
 impl Default for ToggleOpts {
     fn default() -> Self {
         // 3 above and below the 18 px line of the word make the 24 px of a compact control.
-        ToggleOpts { min_w: Dim::Auto, pad: Edges::vh(3.0, 0.0), disabled: false }
+        ToggleOpts { min_w: Dim::Auto, pad: Edges::vh((CONTROL_COMPACT - BODY_LINE) / 2.0, 0.0), disabled: false }
     }
 }
 
-/// The switch: a square-cornered frame, 28 by 16, whose square knob (8) sits 3 inside the frame's line. 28 and the
-/// 8 of the gap leave the word "off" in the 8ch (57.6 px) of a setting's field column.
-pub const TOGGLE_W: f32 = 28.0;
-pub const TOGGLE_H: f32 = 16.0;
-const KNOB: f32 = 8.0;
+/// The switch: a square-cornered frame whose square knob is centred on its height, as far from the end it rests at.
+pub use crate::tokens::{TOGGLE_H, TOGGLE_W};
+const KNOB: f32 = TOGGLE_KNOB;
 #[derive(Copy, Clone, Debug, Default)]
 pub struct ActionOpts {
     pub disabled: bool,
@@ -228,7 +226,7 @@ impl Ui {
         } else {
             (t.muted, t.edge)
         };
-        const SQUARE: f32 = 8.0;
+        const SQUARE: f32 = STOP_SQUARE;
         let at = (CONTROL_LARGE - SQUARE) / 2.0;
         let style = Style { w: Dim::Px(CONTROL_LARGE), h: Dim::Px(CONTROL_LARGE), shrink: 0.0, ..Style::default() };
         let cmds = vec![
@@ -293,7 +291,8 @@ impl Ui {
         } else {
             cmds.push(Cmd::Frame { rect: Rect::new(0.0, 0.0, TOGGLE_W, TOGGLE_H), width_px: FRAME, color: frame });
         }
-        let at = if on { TOGGLE_W - FRAME - 3.0 - KNOB } else { FRAME + 3.0 };
+        let inset = (TOGGLE_H - KNOB) / 2.0;
+        let at = if on { TOGGLE_W - inset - KNOB } else { inset };
         let knob_rect = Rect::new(at, (TOGGLE_H - KNOB) / 2.0, KNOB, KNOB);
         cmds.push(if on { Cmd::Fill { rect: knob_rect, color: knob } } else { Cmd::Frame { rect: knob_rect, width_px: FRAME, color: knob } });
         let sw = Style { w: Dim::Px(TOGGLE_W), h: Dim::Px(TOGGLE_H), shrink: 0.0, ..Style::default() };

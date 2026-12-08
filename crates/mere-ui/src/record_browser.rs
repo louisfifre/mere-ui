@@ -75,9 +75,9 @@ pub struct BrowserState {
     focus_pending: bool,
 }
 
-pub const GROUPS_W: f32 = 240.0;
-pub const RECORDS_W: f32 = 340.0;
-pub const PAGE_MIN: f32 = 360.0;
+pub const GROUPS_W: f32 = crate::tokens::BROWSER_GROUPS_W;
+pub const RECORDS_W: f32 = crate::tokens::BROWSER_RECORDS_W;
+pub const PAGE_MIN: f32 = crate::tokens::BROWSER_PAGE_MIN;
 /// Below this width the template shows one pane at a time.
 pub const WIDE_MIN: f32 = GROUPS_W + RECORDS_W + PAGE_MIN + 4.0 * GAP_WIDE;
 

@@ -10,7 +10,7 @@ use crate::icon::{Icon, icon_shape};
 use crate::id::Id;
 use crate::text::{TextLook, Tone};
 use crate::theme::mix;
-use crate::tokens::{CONTROL, FADE_LIT, FRAME, GAP, ICON, ICON_SQUARE, INSET, INSET_TIGHT, INSET_WIDE};
+use crate::tokens::{CONTROL, CONTROL_LARGE, FADE_LIT, FRAME, GAP, ICON, ICON_SQUARE, INSET, INSET_TIGHT, INSET_WIDE, SPACE_4, WINDOW_CORNER, WINDOW_GRIP};
 use crate::ui::{Paint, Resp, Ui};
 
 /// A tool action with its name (`Ui::tool_action`): `inset` inside the frame before the icon, `gap` between the
@@ -19,18 +19,18 @@ pub const TOOL_PAD_L: f32 = FRAME + INSET;
 pub const TOOL_GAP: f32 = GAP;
 pub const TOOL_PAD_R: f32 = FRAME + INSET_WIDE;
 /// The marker: a 4 px square, 4 px in from the action's top right corner.
-const MARKER: f32 = 4.0;
+const MARKER: f32 = SPACE_4;
 /// The icon-only tool action's width.
-const TOOL_W: f32 = 36.0;
+const TOOL_W: f32 = CONTROL_LARGE;
 
 /// How wide a tool action with this name is: what the bar measures before it builds.
 pub fn tool_action_width(label: &str) -> f32 {
     TOOL_PAD_L + ICON + TOOL_GAP + TextLook::body(Tone::Text).width(label) + TOOL_PAD_R
 }
 
-/// `.grip` bands along the sides are 5 px, and 8 x 8 boxes at the corners (launcher lines 94-103).
-pub const GRIP: f32 = 5.0;
-pub const CORNER: f32 = 8.0;
+/// The sizing bands along the sides and the boxes at the corners.
+pub const GRIP: f32 = WINDOW_GRIP;
+pub const CORNER: f32 = WINDOW_CORNER;
 
 /// Which edge of a `size` window the point falls on, if any. Corners first, then the four sides between them;
 /// a maximised window has no edge to pull.

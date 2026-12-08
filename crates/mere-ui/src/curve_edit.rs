@@ -11,8 +11,8 @@ use mere_math::{Rect, Vec2};
 use crate::ui::{Resp, Ui};
 
 /// How near a press must be to a handle to take it, in px.
-const GRAB: f32 = 10.0;
-const HANDLE_R: f32 = 5.0;
+const GRAB: f32 = crate::tokens::CURVE_GRAB;
+const HANDLE_R: f32 = crate::tokens::CURVE_HANDLE_R;
 const SAMPLES: usize = 48;
 const NUDGE: f64 = 0.01;
 

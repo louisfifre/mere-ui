@@ -20,10 +20,8 @@ use crate::tokens::{GAP, ICON, ICON_SQUARE, INSET_TIGHT, SPACE_48};
 use crate::ui::{Paint, Resp, Ui};
 use crate::widgets::{ActionLook, ActionOpts};
 
-/// The new version's slot: right-aligned, wide enough for an arrow and a version of eight characters in the small look.
-pub const LINE_NEW_W: f32 = 72.0;
-/// The action's slot: right-aligned, wide enough for "Updating\u{2026}" or a check and "Added".
-pub const LINE_ACTION_W: f32 = 64.0;
+/// The new version's slot and the action's slot, both right-aligned.
+pub use crate::tokens::{LINE_ACTION_W, LINE_NEW_W};
 /// The icon action's slot, as wide as a square: the bare action is pulled to its right edge.
 pub const LINE_END_W: f32 = ICON_SQUARE;
 

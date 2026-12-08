@@ -22,7 +22,7 @@ pub const MARK_SIZE: f32 = SWATCH;
 /// The check: 1 px squares inside the frame, the boards' 10 px glyph moved in by the frame.
 const CHECK: [(f32, f32); 7] = [(9.0, 3.0), (8.0, 4.0), (7.0, 5.0), (6.0, 6.0), (5.0, 7.0), (4.0, 6.0), (3.0, 5.0)];
 /// The selected single selector's dot: a disc this wide, centred in the outline, painted by the same rule as it.
-const DOT: f32 = 6.0;
+const DOT: f32 = crate::tokens::SELECTOR_DOT;
 
 /// The kind of choice a selector stands for.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]

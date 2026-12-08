@@ -151,7 +151,7 @@ pub struct Ui {
 }
 
 /// The size of `Paint::Chevron`: its rows below are 8 px wide and 5 tall.
-pub(crate) const CHEVRON: Vec2 = Vec2::new(8.0, 5.0);
+pub(crate) const CHEVRON: Vec2 = Vec2::new(crate::tokens::CHEVRON_W, crate::tokens::CHEVRON_H);
 
 /// How long the pointer rests on a titled widget before its tip shows (the browsers' own is about this).
 pub const TIP_DELAY: f64 = 0.5;
