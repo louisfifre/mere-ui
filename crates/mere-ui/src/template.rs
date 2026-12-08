@@ -28,7 +28,7 @@ use crate::ui::{Resp, Ui};
 
 /// The grip of a gap between a panel and the stage: as wide as a grip is, a line of 1 px in its middle drawn under
 /// the pointer (muted) and while held (text).
-pub const SPLIT_GRIP_W: f32 = 8.0;
+pub const SPLIT_GRIP_W: f32 = crate::tokens::SPACE_8;
 
 /// What the pointer did to a grip.
 #[derive(Copy, Clone, Debug)]

@@ -10,7 +10,7 @@ use mere_layout::{Align, Dim, Display, Edges, Justify, Style, Track, Tracks};
 use crate::id::Id;
 use crate::text::{TextLook, Tone};
 use crate::theme::mix;
-use crate::tokens::{FADE_DIM, FADE_LIT, GAP, GAP_WIDE, INSET_HAIR, INSET_TIGHT};
+use crate::tokens::{FADE_DIM, FADE_LIT, GAP, GAP_WIDE, INSET_HAIR, INSET_TIGHT, LIST_HEAD_SHARE_MIN, LIST_HEAD_WIDTH_MIN, LIST_SHARE_MIN, LIST_WIDTH_MIN, TREND_PLOT_H};
 use crate::ui::{Paint, Resp, Ui};
 
 pub struct ListRow<'a> {
@@ -49,10 +49,10 @@ pub struct PartOpts {
 /// and 6 ch of 12 px). A panel that holds list rows reads them to work out its natural width.
 pub const SWATCH_W: f32 = crate::tokens::SWATCH;
 pub const ROW_GAP: f32 = crate::tokens::GAP;
-pub const WIDTH_MIN: f32 = 57.6;
-pub const SHARE_MIN: f32 = 43.2;
+pub const WIDTH_MIN: f32 = LIST_WIDTH_MIN;
+pub const SHARE_MIN: f32 = LIST_SHARE_MIN;
 /// The height of a trend row's plot slot.
-pub const PLOT_H: f32 = 32.0;
+pub const PLOT_H: f32 = TREND_PLOT_H;
 
 /// `grid-template-columns: 12px minmax(0, 1fr) auto auto` (line 318).
 fn cols() -> Tracks {
@@ -133,10 +133,10 @@ impl Ui {
             ..grid(Edges::default())
         };
         self.open(key, id, style, Paint::None);
-        self.add("pad", Style { w: Dim::Px(12.0), ..Style::default() }, Paint::None);
+        self.add("pad", Style { w: Dim::Px(SWATCH_W), ..Style::default() }, Paint::None);
         self.add_ellipsis(name, look, color, opts.action && resp.hovered);
         self.add("gap", Style::default(), Paint::None);
-        self.cell("share", end_cell(39.6), share, look, color);
+        self.cell("share", end_cell(LIST_HEAD_SHARE_MIN), share, look, color);
         self.close();
         resp
     }
@@ -149,10 +149,10 @@ impl Ui {
         let t = *self.theme();
         let look = TextLook::small(Tone::Muted);
         self.open(key, id, grid(Edges::default()), Paint::None);
-        self.add("pad", Style { w: Dim::Px(12.0), ..Style::default() }, Paint::None);
+        self.add("pad", Style { w: Dim::Px(SWATCH_W), ..Style::default() }, Paint::None);
         self.add_text(column, look, t.muted, false, Style::default());
-        let w = self.cell("width", end_cell(52.8), width, look, t.muted);
-        let s = self.cell("share", end_cell(39.6), share, look, t.muted);
+        let w = self.cell("width", end_cell(LIST_HEAD_WIDTH_MIN), width, look, t.muted);
+        let s = self.cell("share", end_cell(LIST_HEAD_SHARE_MIN), share, look, t.muted);
         self.close();
         [w, s]
     }

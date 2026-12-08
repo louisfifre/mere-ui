@@ -12,8 +12,8 @@ use crate::number::NumberSpec;
 use crate::tokens::CONTROL_COMPACT;
 use crate::ui::{Resp, Ui};
 
-/// The thumb's radius. No token has this size: the toggle's knob is a different control.
-const THUMB_R: f32 = 6.0;
+/// The thumb's radius.
+const THUMB_R: f32 = crate::tokens::SLIDER_THUMB_R;
 
 /// Digits after the decimal point of `x` as it is written, at most 10 (number.rs keeps its own, private).
 fn decimals(x: f64) -> usize {

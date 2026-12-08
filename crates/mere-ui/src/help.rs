@@ -43,7 +43,7 @@ const MARK_IN: f32 = INSET_TIGHT;
 const CROSS: &str = "M2 2h1v1h-1zM9 2h1v1h-1zM3 3h1v1h-1zM8 3h1v1h-1zM4 4h1v1h-1zM7 4h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1z\
 M6 6h1v1h-1zM5 6h1v1h-1zM7 7h1v1h-1zM4 7h1v1h-1zM8 8h1v1h-1zM3 8h1v1h-1zM9 9h1v1h-1zM2 9h1v1h-1z";
 /// The side of a small icon's square.
-pub const SMALL_ICON: f32 = 12.0;
+pub const SMALL_ICON: f32 = crate::tokens::ICON_SMALL;
 
 fn cross_icon() -> &'static Icon {
     static ICON: OnceLock<Icon> = OnceLock::new();
