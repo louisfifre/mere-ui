@@ -99,6 +99,7 @@ Former name cell gives the stem and the others follow it.
 | `Part` | What the template asks the application to build: a side or the stage | — | chosen by the session | — | — |
 | `panel_scroll` | A panel's content as one scrolling whole | — | chosen by the session | `complementary` | — |
 | `point_list_edit`, `PointListEdit` | A canvas that edits points joined by segments, sorted by x, the two ends kept | — | chosen by the session | `slider` (one per point) | WAI-ARIA APG: multi-thumb slider |
+| `series_graph`, `Series`, `SeriesResp`, `series_lines` | Values over time: one row per series with its name, its value at the pointed instant and a crisp line plot | `trend` of the world preview's history | chosen by the session | `img` with a text alternative, later | Fluent: Sparkline; Carbon Charts: line chart |
 | `split_grip`, `GripResp`, `SPLIT_GRIP_W` | The grip in the gap between a panel and the stage that resizes the panel | — | chosen by the session | `separator` (focusable, with a value) | Fluent: Splitter; Material: — |
 
 ## Foundations: tokens, theme, text looks, ids, input

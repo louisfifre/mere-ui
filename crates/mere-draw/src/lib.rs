@@ -166,7 +166,16 @@ impl DrawList {
     /// each a fill of a whole logical pixel, so that under an integer scale each is one sharp square. A run of
     /// cells on one row is one fill.
     pub fn crisp_polyline(&mut self, points: &[Vec2], color: Color) {
-        let cells = crisp_cells(points);
+        self.fill_cells(&crisp_cells(points), color);
+    }
+    /// `crisp_polyline` cut to `bounds`: the cells outside it are not drawn. A plot whose values leave its range
+    /// (a fixed 0-100 % axis, a spike) is cut at the plot's edge instead of drawing over its neighbours.
+    pub fn crisp_polyline_in(&mut self, points: &[Vec2], bounds: Rect, color: Color) {
+        self.fill_cells(&crisp_cells_in(points, bounds), color);
+    }
+    // One place for the merging of runs: a run only joins cells that are exact neighbours on one row, so a gap
+    // left by clipping breaks it.
+    fn fill_cells(&mut self, cells: &[(i32, i32)], color: Color) {
         let mut i = 0;
         while i < cells.len() {
             let (x, y) = cells[i];
@@ -184,6 +193,17 @@ impl DrawList {
             i += n;
         }
     }
+}
+
+/// The cells of `crisp_cells` that lie inside `bounds`, in the same order: a cell (x, y) is inside when
+/// `floor(bounds.x) <= x < floor(bounds.x + bounds.w)`, and the same for y. A line is cut at the edge of its
+/// plot, where a value out of range would otherwise be drawn over the neighbours.
+pub fn crisp_cells_in(points: &[Vec2], bounds: Rect) -> Vec<(i32, i32)> {
+    let (x0, x1) = (bounds.x.floor() as i32, (bounds.x + bounds.w).floor() as i32);
+    let (y0, y1) = (bounds.y.floor() as i32, (bounds.y + bounds.h).floor() as i32);
+    let mut cells = crisp_cells(points);
+    cells.retain(|&(x, y)| x >= x0 && x < x1 && y >= y0 && y < y1);
+    cells
 }
 
 /// The logical pixels a crisp line through the points covers, in order, each once where two segments meet:
@@ -267,6 +287,36 @@ mod tests {
         assert_eq!(filled, cells);
         // Runs along a row are merged: fewer fills than cells.
         assert!(list.cmds.len() < cells.len());
+    }
+
+    #[test]
+    fn a_clipped_line_keeps_only_the_cells_inside_the_bounds() {
+        let v = |x, y| Vec2::new(x, y);
+        let points = [v(-6.5, 3.5), v(4.5, -9.5), v(14.5, 20.5), v(30.5, 6.5)];
+        let bounds = Rect::new(2.0, 1.0, 20.0, 12.0);
+        let mut list = DrawList::default();
+        list.crisp_polyline_in(&points, bounds, Color::hex(0xffffff));
+        let mut filled = std::collections::BTreeSet::new();
+        for cmd in &list.cmds {
+            let Cmd::Fill { rect, .. } = cmd else { panic!("{cmd:?}") };
+            for x in 0..rect.w as i32 {
+                filled.insert((rect.x as i32 + x, rect.y as i32));
+            }
+        }
+        assert!(!filled.is_empty());
+        assert!(filled.iter().all(|&(x, y)| (2..22).contains(&x) && (1..13).contains(&y)), "{filled:?}");
+        let inside: std::collections::BTreeSet<_> =
+            crisp_cells(&points).into_iter().filter(|&(x, y)| (2..22).contains(&x) && (1..13).contains(&y)).collect();
+        assert_eq!(filled, inside);
+    }
+
+    #[test]
+    fn bounds_that_hold_the_whole_line_change_nothing() {
+        let points = [Vec2::new(1.0, 1.0), Vec2::new(12.0, 3.0), Vec2::new(2.0, 8.0)];
+        let (mut a, mut b) = (DrawList::default(), DrawList::default());
+        a.crisp_polyline(&points, Color::hex(0xffffff));
+        b.crisp_polyline_in(&points, Rect::new(0.0, 0.0, 50.0, 50.0), Color::hex(0xffffff));
+        assert_eq!(format!("{:?}", a.cmds), format!("{:?}", b.cmds));
     }
 
     #[test]

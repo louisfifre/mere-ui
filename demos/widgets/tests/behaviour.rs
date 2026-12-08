@@ -11,7 +11,7 @@ use mere_ui::tokens::{FADE_DIM, FADE_DISABLED, FADE_LIT, FRAME, GAP_TIGHT, INSET
 use mere_ui::{TOGGLE_H, TOGGLE_W};
 use mere_ui::{
     ActionLook, ActionOpts, SplitOpts, FieldOpts, GUTTER, Icon, IconLook, IconOpts, Id, ImmediateRow, ListRow, MARK_SIZE, MenuOpts, NumberSpec, Trigger, SelectionRow, Selector,
-    SelectorOpts, RowOpts, ScrollOpts, THUMB_W, TextLook, Theme, Tone, Ui, scroll_style, text_width, PointListEdit, point_list_edit,
+    SelectorOpts, RowOpts, ScrollOpts, THUMB_W, TextLook, Theme, Tone, Ui, scroll_style, text_width, PointListEdit, point_list_edit, Series, series_graph,
 };
 use mere_win32::Renderer;
 
@@ -1786,4 +1786,109 @@ fn a_right_press_is_reported_only_over_its_widget() {
         assert_eq!(got.unwrap().is_some(), want, "{pos:?}");
         assert!(sc.ui.focused().is_none(), "a right press focuses nothing");
     }
+}
+
+// ---- the series graph ----
+
+const SERIES_LEN: usize = 21;
+const SERIES_W: f32 = 200.0;
+const DASH: &str = "\u{2014}";
+
+/// Three series of 21 values: a ramp up, a ramp down with a gap, a load on a fixed axis that leaves it.
+fn series_values() -> [Vec<Option<f64>>; 3] {
+    [
+        (0..SERIES_LEN).map(|i| Some(i as f64)).collect(),
+        (0..SERIES_LEN).map(|i| if (8..11).contains(&i) { None } else { Some(100.0 - 3.0 * i as f64) }).collect(),
+        (0..SERIES_LEN).map(|i| Some(if i % 5 == 0 { 140.0 } else { 20.0 + i as f64 })).collect(),
+    ]
+}
+
+fn series_build(ui: &mut Ui, values: &[Vec<Option<f64>>; 3]) -> mere_ui::SeriesResp {
+    let series = [
+        Series { name: "Ramp", unit: "RPM", decimals: 0, values: &values[0], range: None },
+        Series { name: "Down", unit: "", decimals: 1, values: &values[1], range: None },
+        Series { name: "Load", unit: "%", decimals: 0, values: &values[2], range: Some((0.0, 100.0)) },
+    ];
+    let mut resp = None;
+    ui.node("at", at(20.0, 20.0), |ui| resp = Some(series_graph(ui, "graph", &series, SERIES_W)));
+    resp.unwrap()
+}
+
+fn texts(list: &DrawList) -> Vec<String> {
+    list.cmds.iter().filter_map(|c| if let Cmd::Text { text, .. } = c { Some(text.clone()) } else { None }).collect()
+}
+
+#[test]
+fn the_pointer_picks_an_instant_and_every_row_reads_its_value() {
+    let values = series_values();
+    let mut sc = Scene::new(Theme::dark());
+    let mut resp = None;
+    let rest = sc.frame(|ui| resp = Some(series_build(ui, &values)));
+    let r = sc.rect(resp.unwrap().id);
+    assert_eq!(resp.unwrap().pointed, None);
+    let rest = texts(&rest);
+    assert!(rest.contains(&"20 RPM".to_string()) && rest.contains(&"40.0".to_string()) && rest.contains(&"140 %".to_string()), "{rest:?}");
+
+    for (share, want) in [(0.25f32, 5usize), (0.52, 10), (0.0, 0), (0.97, 19)] {
+        sc.pointer(Vec2::new(r.x + share * r.w, r.y + 10.0));
+        let list = sc.frame(|ui| resp = Some(series_build(ui, &values)));
+        assert_eq!(resp.unwrap().pointed, Some(want), "share {share}");
+        let t = texts(&list);
+        let down = values[1][want].map_or(DASH.to_string(), |v| format!("{v:.1}"));
+        for expect in [format!("{want} RPM"), down, format!("{} %", values[2][want].unwrap())] {
+            assert!(t.contains(&expect), "share {share}: {expect} in {t:?}");
+        }
+    }
+    // The last pixel column is the share just under 1: the last instant.
+    sc.pointer(Vec2::new(r.x + r.w - 0.5, r.y + 10.0));
+    sc.frame(|ui| resp = Some(series_build(ui, &values)));
+    assert_eq!(resp.unwrap().pointed, Some(20));
+    // Over the gap the value is missing: an em dash.
+    sc.pointer(Vec2::new(r.x + 0.45 * r.w, r.y + 10.0));
+    let list = sc.frame(|ui| resp = Some(series_build(ui, &values)));
+    assert_eq!(resp.unwrap().pointed, Some(9));
+    assert!(texts(&list).contains(&DASH.to_string()));
+    // Away again: the last values.
+    sc.pointer(Vec2::new(350.0, 250.0));
+    let list = sc.frame(|ui| resp = Some(series_build(ui, &values)));
+    assert_eq!(resp.unwrap().pointed, None);
+    assert!(texts(&list).contains(&"20 RPM".to_string()));
+}
+
+#[test]
+fn a_plot_has_only_the_ground_the_text_and_the_muted_colour() {
+    both(|theme| {
+        let values = series_values();
+        for pointed in [false, true] {
+            let mut sc = Scene::new(theme);
+            let mut resp = None;
+            sc.frame(|ui| resp = Some(series_build(ui, &values)));
+            let r = sc.rect(resp.unwrap().id);
+            if pointed {
+                sc.pointer(Vec2::new(r.x + 0.5 * r.w, r.y + 10.0));
+            }
+            let list = sc.frame(|ui| resp = Some(series_build(ui, &values)));
+            let r = sc.rect(resp.unwrap().id);
+            let pic = sc.pic(&list);
+            assert_eq!((r.x.fract(), r.y.fract()), (0.0, 0.0), "the graph stands on a whole pixel");
+            let row = (r.h - 2.0 * mere_ui::tokens::GAP) / 3.0;
+            let (mut lit, mut dim) = (0, 0);
+            for n in 0..3 {
+                let top = r.y + n as f32 * (row + mere_ui::tokens::GAP) + row - mere_ui::PLOT_H;
+                assert_eq!(top.fract(), 0.0, "the plot stands on a whole pixel");
+                for y in 0..mere_ui::PLOT_H as i32 {
+                    for x in 0..SERIES_W as i32 {
+                        let (px, py) = (r.x + x as f32, top + y as f32);
+                        let got = pic.at(px, py);
+                        let near = |c: Color| [c.r, c.g, c.b].map(|v| (v * 255.0).round() as i32).iter().zip(got).all(|(a, b)| (*a - b as i32).abs() <= 1);
+                        assert!(near(theme.ground) || near(theme.text) || near(theme.muted), "grey at ({px}, {py}): {got:?}");
+                        lit += near(theme.text) as usize;
+                        dim += (near(theme.muted) && !near(theme.text)) as usize;
+                    }
+                }
+            }
+            assert!(lit > 100, "the lines are drawn");
+            assert_eq!(dim > 0, pointed, "the now line shows only under the pointer");
+        }
+    });
 }
