@@ -47,6 +47,7 @@ pub mod list_row;
 pub mod menu;
 pub mod number_field;
 pub mod page_head;
+pub mod pixel_font;
 pub mod point_list;
 pub mod rule;
 pub mod scroll_area;
@@ -242,6 +243,7 @@ pub const CARDS: &[(&str, fn(Theme) -> Card)] = &[
     ("menu", menu::card),
     ("number-field", number_field::card),
     ("page-head", page_head::card),
+    ("pixel-font", pixel_font::card),
     ("point-list", point_list::card),
     ("rule", rule::card),
     ("scroll-area", scroll_area::card),
