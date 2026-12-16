@@ -1,4 +1,3 @@
-//! A reduced JSON reader: the card file is the only JSON the demo meets, so this holds just the grammar.
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
@@ -157,7 +156,6 @@ impl P<'_> {
                         b'"' | b'\\' | b'/' => e as char,
                         b'u' => {
                             let mut n = self.hex4()?;
-                            // A high surrogate takes its low half from the next escape.
                             if (0xd800..0xdc00).contains(&n) && self.s[self.i..].starts_with(b"\\u") {
                                 self.i += 2;
                                 let lo = self.hex4()?;
