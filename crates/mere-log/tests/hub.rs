@@ -47,7 +47,6 @@ fn records_arrive_in_order() {
     let got = collect(&h);
     for i in 0..10_000 {
         h.emit(Level::Info, "t", format_args!("{i}"));
-        // The queue holds 4096: pace the producer so that this test measures order, not loss.
         if i % 1000 == 999 {
             h.flush();
         }
