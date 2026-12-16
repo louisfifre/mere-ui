@@ -1,17 +1,12 @@
-//! Deflate (RFC 1951), one block with the fixed Huffman codes. LZ77 finds repeats through hash chains: the
-//! three bytes at each position are hashed, and `head`/`prev` link every earlier position with the same
-//! hash, newest first, so a search walks back only through candidates that can match.
 
 const WINDOW: usize = 32 * 1024;
 const MIN_MATCH: usize = 3;
 const MAX_MATCH: usize = 258;
-// How many candidates a search walks before taking the best so far: zlib's level 6 uses 128.
 const CHAIN: usize = 64;
 const HASH_BITS: u32 = 15;
 
 pub fn compress(data: &[u8]) -> Vec<u8> {
     let mut bits = Bits::default();
-    // BFINAL = 1 (last block), BTYPE = 01 (fixed codes).
     bits.put(1, 1);
     bits.put(1, 2);
 
@@ -50,7 +45,6 @@ pub fn compress(data: &[u8]) -> Vec<u8> {
                     }
                 }
                 let next = prev[c % WINDOW];
-                // A link older than the window, or one the ring has overwritten, ends the chain.
                 if next == u32::MAX || next as usize >= c {
                     break;
                 }
@@ -71,11 +65,10 @@ pub fn compress(data: &[u8]) -> Vec<u8> {
             i += 1;
         }
     }
-    put_literal(&mut bits, 256); // end of block
+    put_literal(&mut bits, 256);
     bits.finish()
 }
 
-// RFC 1951 §3.2.5: the first length or distance each code stands for, and how many extra bits follow it.
 pub(crate) const LENGTH_BASE: [u16; 29] =
     [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
 pub(crate) const LENGTH_EXTRA: [u8; 29] =
@@ -87,7 +80,6 @@ pub(crate) const DIST_BASE: [u16; 30] = [
 pub(crate) const DIST_EXTRA: [u8; 30] =
     [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
 
-/// The fixed literal/length code of a symbol 0..=287, as (code, bit count).
 fn fixed_code(symbol: u16) -> (u16, u8) {
     match symbol {
         0..=143 => (0x30 + symbol, 8),
@@ -114,8 +106,6 @@ fn put_distance(bits: &mut Bits, dist: usize) {
     bits.put((dist - DIST_BASE[k] as usize) as u32, DIST_EXTRA[k]);
 }
 
-/// Deflate packs bits from the least significant end of each byte; Huffman codes alone go in from their
-/// most significant bit, hence the two ways in.
 #[derive(Default)]
 struct Bits {
     out: Vec<u8>,
