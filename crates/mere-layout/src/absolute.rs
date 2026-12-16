@@ -1,7 +1,3 @@
-//! Absolutely positioned boxes (design.md section 3.3, "Absolute"), reduced to what the pages do: every
-//! absolute box is a direct child of a positioned box, so the containing block is the parent's padding box,
-//! which is its border box here since there are no borders. They are placed after the parent's own layout,
-//! never take part in measuring, and never move their in-flow siblings.
 
 use mere_math::Rect;
 
@@ -9,7 +5,6 @@ use crate::style::{Display, Position};
 use crate::tree::{NodeId, Req, Tree};
 
 impl Tree {
-    /// Places the absolute children of `id`, whose border box is `w` x `h`.
     pub(crate) fn place_absolute(&mut self, id: NodeId, w: f32, h: f32) {
         let kids: Vec<NodeId> = self.nodes[id.0]
             .children
@@ -45,7 +40,6 @@ impl Tree {
             } else if let (Some(a), Some(sh)) = (cs.aspect, styled_h) {
                 sh * a
             } else {
-                // Shrink-to-fit: the content's width, within the room between the insets.
                 let room = (w - l.unwrap_or(0.0) - r.unwrap_or(0.0) - ml - mr).max(0.0);
                 self.layout(kid, Req { kw: None, kh: None, aw: Some(room), ah: None }, false).w
             };
@@ -62,8 +56,6 @@ impl Tree {
             };
             let ch = clamp(ch, cs.min_h.resolve(Some(h)), cs.max_h.resolve(Some(h)));
 
-            // With neither side set, the box stays where it would have been in flow; the pages always set one,
-            // so that position is simplified to the padding start.
             let x = match (l, r) {
                 (Some(l), _) => l + ml,
                 (None, Some(r)) => w - r - mr - cw,
