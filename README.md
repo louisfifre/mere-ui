@@ -58,4 +58,4 @@ Windows only, and not on crates.io: the crates are consumed by git tag (outpost-
 
 ## Licence
 
-GPL-3.0-only, see `LICENSE`. IBM Plex Mono is under the SIL Open Font Licence (`fonts/OFL.txt`); the icon paths of the tests and the cards are drawn after Pixelarticons, under MIT (`THIRD-PARTY.md`).
+GPL-3.0-only, see `LICENSE`. IBM Plex Mono is under the SIL Open Font Licence (`fonts/OFL.txt`); the icon paths of the tests and the cards are drawn after Pixelarticons, under MIT (`NOTICE.md`).
