@@ -1,7 +1,3 @@
-//! The smallest way to try the overlay window: a translucent panel with a moving line in the primary
-//! display's top-left corner, above every window, that the pointer goes through. Click and type in the
-//! window under it to see that it keeps the focus. It closes after 10 seconds, or after the seconds given:
-//! cargo run -p mere-win32 --example overlay_smoke -- 30
 
 use mere_app::{App, Event, Gfx, WindowRequest};
 use mere_draw::DrawList;
@@ -22,7 +18,6 @@ impl App for Panel {
         let (w, h) = gfx.size_px();
         let s = gfx.scale();
         let (w, h) = (w as f32 / s, h as f32 / s);
-        // A ground of alpha 0: the desktop and the game show through everything the list leaves clear.
         gfx.begin(Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 });
         let mut list = DrawList::default();
         list.fill(Rect::new(0.0, 0.0, w, h), Color::hex(0x101418).with_alpha(0.6));

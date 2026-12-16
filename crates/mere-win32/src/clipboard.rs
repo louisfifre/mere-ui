@@ -1,4 +1,3 @@
-//! The system clipboard as text (CF_UNICODETEXT).
 
 use mere_app::Clipboard;
 use mere_log::observe;
@@ -9,16 +8,12 @@ use windows::Win32::System::Ole::CF_UNICODETEXT;
 
 use crate::window::clipboard_owner;
 
-/// The Windows clipboard. It holds nothing: every call opens the clipboard, does its work and closes it
-/// again, because another program may take it between two calls.
 pub struct SystemClipboard;
 
-/// Closes the clipboard on every way out of a call.
 struct Open;
 
 impl Open {
     fn new() -> Option<Open> {
-        // Without a window (tests) the owner is None; the documentation warns that setting may then fail.
         match unsafe { OpenClipboard(clipboard_owner()) } {
             Ok(()) => Some(Open),
             Err(e) => {
@@ -83,7 +78,7 @@ impl Clipboard for SystemClipboard {
                 return;
             };
             let _ = EmptyClipboard();
-            // On success the system owns the memory; on failure it is still ours to free.
+            // SetClipboardData: on success the system owns the memory; on failure it is still ours to free.
             if let Err(e) = SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(global.0))) {
                 let _ = GlobalFree(Some(global));
                 observe!(Warn, "clipboard: setting the text failed: {e}");

@@ -1,12 +1,3 @@
-//! The interface font, IBM Plex Mono, loaded from the repository's own files (`fonts/`) instead of the
-//! system's: the page uses the same glyphs, and a machine without the font draws the same picture.
-//!
-//! DirectWrite reads woff2 only through `UnpackFontFile`, which gives plain font bytes; those are handed
-//! to an in-memory loader and gathered in a font set, then a collection that text formats are made from.
-//!
-//! All three faces declare the family IBM Plex Mono, so the Pi face (arrows and signs) is found by glyph
-//! coverage inside that family: no custom font fallback is needed (checked by removing the Pi file, which
-//! changes the picture).
 
 use std::ffi::c_void;
 
@@ -14,9 +5,7 @@ use mere_log::observe;
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::Result;
 
-/// The family text is asked for. The collection holds it; the system does not need to.
 pub const FAMILY: &str = "IBM Plex Mono";
-/// What is drawn when the files cannot be loaded.
 pub const FALLBACK_FAMILY: &str = "Consolas";
 
 const LATIN1_REGULAR: &[u8] = include_bytes!("../../../fonts/IBMPlexMono-Regular-Latin1.woff2");
@@ -25,7 +14,6 @@ const PI_REGULAR: &[u8] = include_bytes!("../../../fonts/IBMPlexMono-Regular-Pi.
 
 pub struct Fonts {
     pub collection: IDWriteFontCollection1,
-    // The in-memory loader points into these bytes without copying them, so they live as long as the collection.
     _bytes: Vec<Vec<u8>>,
     _loader: IDWriteInMemoryFontFileLoader,
 }
@@ -37,7 +25,6 @@ fn unpack(factory: &IDWriteFactory5, woff2: &[u8]) -> Result<Vec<u8>> {
         let mut start: *mut c_void = std::ptr::null_mut();
         let mut context: *mut c_void = std::ptr::null_mut();
         stream.ReadFileFragment(&mut start, 0, size, &mut context)?;
-        // Copied out: the stream's memory is only valid until the fragment is released.
         let bytes = std::slice::from_raw_parts(start as *const u8, size as usize).to_vec();
         stream.ReleaseFileFragment(context);
         Ok(bytes)
@@ -68,7 +55,6 @@ pub fn load(factory: &IDWriteFactory5) -> Result<Fonts> {
         for (name, woff2) in [("regular", LATIN1_REGULAR), ("semibold", LATIN1_SEMIBOLD), ("pi", PI_REGULAR)] {
             let raw = unpack(factory, woff2)?;
             observe!(Info, "font {name}: {} bytes woff2, {} bytes unpacked", woff2.len(), raw.len());
-            // Heap buffers do not move when the Vec of them grows, so the pointer given to the loader stays valid.
             let file = loader.CreateInMemoryFontFileReference(factory, raw.as_ptr() as *const c_void, raw.len() as u32, None)?;
             builder.AddFontFile(&file)?;
             bytes.push(raw);

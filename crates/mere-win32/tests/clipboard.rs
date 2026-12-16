@@ -1,5 +1,3 @@
-//! The system clipboard round trip. Ignored by default because it overwrites the user's real clipboard
-//! (the saved text is put back afterwards): run it by hand with `-- --ignored`.
 
 use mere_app::Clipboard;
 use mere_win32::SystemClipboard;

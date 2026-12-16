@@ -1,5 +1,3 @@
-//! The pixel style: a crisp line has no grey fringe, and under an integer scale every logical pixel of the
-//! whole frame (crisp line, antialiased disc, text) is one square of N x N physical pixels.
 
 use mere_app::{App, Event, Gfx};
 use mere_draw::DrawList;
@@ -21,7 +19,6 @@ impl App for Plot {
         gfx.begin(Color::hex(GROUND));
         let mut list = DrawList::default();
         let v = Vec2::new;
-        // A small series: flat, shallow, steep, falling, then a 1-in-3 slope.
         list.crisp_polyline(&[v(2.0, 30.0), v(10.0, 30.0), v(20.0, 24.0), v(24.0, 6.0), v(34.0, 20.0), v(62.0, 11.0)], Color::hex(INK));
         list.disc(v(50.0, 31.0), 5.5, Color::hex(0x60a0e8));
         list.text(v(2.0, 1.0), "x", 10.0, Color::hex(0xffffff));
@@ -43,7 +40,6 @@ fn save(name: &str, w: u32, h: u32, rgba: &[u8]) {
 
 #[test]
 fn a_crisp_line_has_only_its_own_colour() {
-    // Drawn alone, so that the disc's and the text's antialiasing cannot be mistaken for the line's.
     struct Line;
     impl App for Line {
         fn start(&mut self, _: &mut dyn Gfx) {}
@@ -79,7 +75,6 @@ fn an_integer_scale_makes_every_pixel_a_square() {
         let (w, h) = (W * n, H * n);
         let big = mere_win32::shot_pixel(&mut Plot, w, h, n).expect("offscreen frame");
         save(&format!("crisp_x{n}.png"), w, h, &big);
-        // Each physical pixel is the logical pixel it belongs to, exactly: no blend between squares.
         for y in 0..h {
             for x in 0..w {
                 let (a, b) = (rgb(&big, w, x, y), rgb(&one, W, x / n, y / n));
@@ -105,7 +100,6 @@ fn an_integer_scale_reports_the_scale_and_the_full_size() {
         }
     }
     let mut p = Probe(None);
-    // A size that does not divide: the last partial square is still drawn.
     let rgba = mere_win32::shot_pixel(&mut p, 101, 50, 3).expect("offscreen frame");
     assert_eq!(p.0, Some(((101, 50), 3.0)));
     assert_eq!(rgb(&rgba, 101, 100, 49), GROUND);

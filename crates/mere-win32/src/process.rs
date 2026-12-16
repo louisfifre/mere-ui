@@ -1,6 +1,3 @@
-//! `mere_app::Launcher` for Windows. Processes with the standard library only: the flags and `taskkill.exe` do what
-//! a binding to the job-object API would, with no new system feature to link. The folder dialog is the shell's own
-//! (`IFileOpenDialog` with `FOS_PICKFOLDERS`), the one every Windows program shows.
 
 use std::io;
 use std::os::windows::process::CommandExt;
@@ -15,7 +12,6 @@ use windows::core::{HRESULT, HSTRING};
 
 use crate::window::clipboard_owner;
 
-/// `CREATE_NO_WINDOW`: a console program gets no console window.
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub struct SystemLauncher;
@@ -25,8 +21,6 @@ impl Launcher for SystemLauncher {
         cmd.creation_flags(CREATE_NO_WINDOW).spawn()
     }
 
-    /// `taskkill /T` walks the tree of the child's descendants; /F because a generator does not answer a polite
-    /// request while it waits for its game server.
     fn stop(&self, child: &mut Child) -> io::Result<()> {
         let status = Command::new("taskkill.exe")
             .args(["/PID", &child.id().to_string(), "/T", "/F"])
@@ -41,17 +35,12 @@ impl Launcher for SystemLauncher {
         Err(io::Error::other(format!("taskkill ended with {status}")))
     }
 
-    /// Explorer's exit code means nothing (it answers 1 when it succeeds), so it is not waited for.
     fn open_folder(&self, path: &Path) -> io::Result<()> {
         Command::new("explorer.exe").arg(path).spawn().map(|_| ())
     }
 
-    /// Modal over the window `run` made (its handle is kept for the clipboard): the window's loop waits while the
-    /// dialog runs its own.
     fn choose_folder(&self, title: &str) -> io::Result<Option<PathBuf>> {
         let err = |e: windows::core::Error| io::Error::other(e.to_string());
-        // The dialog is a COM object of the calling thread's apartment. A thread already in COM in another mode keeps
-        // it; only an initialisation made here is undone here.
         let init = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
         let ours = init.is_ok();
         if !ours && init != RPC_E_CHANGED_MODE {

@@ -1,4 +1,3 @@
-//! The interface font: IBM Plex Mono from the repository's files, Pi glyphs included, at scale 1 and 2.
 
 use mere_app::{App, Event, Gfx};
 use mere_draw::DrawList;

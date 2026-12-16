@@ -1,9 +1,3 @@
-//! The input method (IME, IMM32): the composition turned into `Ime` events, and the place of the candidate
-//! window. This module is the only one that names IMM.
-//!
-//! Words: the composition (preedit) is the text the input method is still building; a commit is the finished
-//! text; the candidate window is the system's list of conversions, which the input method draws and we only
-//! place. TSF (the newer text services) is not used: IMM32 still serves every desktop input method.
 
 use mere_app::Ime;
 use mere_log::observe;
@@ -18,9 +12,6 @@ pub(crate) fn decode(units: &[u16]) -> String {
     String::from_utf16_lossy(units)
 }
 
-/// The number of chars before UTF-16 index `unit`, clamped to the text: the input method counts its caret in
-/// UTF-16 units, the field in chars. A surrogate pair counts as one char, and an index inside a pair counts
-/// the pair as not yet passed.
 pub(crate) fn char_cursor(units: &[u16], unit: i32) -> usize {
     let unit = unit.clamp(0, units.len() as i32) as usize;
     char::decode_utf16(units.iter().copied()).scan(0usize, |at, r| {
@@ -32,10 +23,6 @@ pub(crate) fn char_cursor(units: &[u16], unit: i32) -> usize {
     .count()
 }
 
-/// The events of one `WM_IME_COMPOSITION`, in the order the field must see them: the commit first, then the
-/// composition that goes on (an input method may finish one phrase and start the next in one message). An
-/// update is sent whenever the composition string was asked for, even an empty one: that is how a cancel
-/// reaches the field. With neither (lparam 0, the composition was cleared) the update is empty.
 pub(crate) fn composition_events(result: Option<&[u16]>, comp: Option<&[u16]>, cursor_units: i32) -> Vec<Ime> {
     let mut out = Vec::new();
     if let Some(r) = result.filter(|r| !r.is_empty()) {
@@ -49,7 +36,6 @@ pub(crate) fn composition_events(result: Option<&[u16]>, comp: Option<&[u16]>, c
     out
 }
 
-/// One string of the composition, as UTF-16 units. The first call gives the length in bytes.
 unsafe fn read(himc: HIMC, kind: IME_COMPOSITION_STRING) -> Vec<u16> {
     unsafe {
         let bytes = ImmGetCompositionStringW(himc, kind, None, 0);
@@ -63,7 +49,6 @@ unsafe fn read(himc: HIMC, kind: IME_COMPOSITION_STRING) -> Vec<u16> {
     }
 }
 
-/// The events for a `WM_IME_COMPOSITION` whose flags are `lparam`.
 pub(crate) unsafe fn on_composition(hwnd: HWND, lparam: isize) -> Vec<Ime> {
     unsafe {
         let flags = lparam as u32;
@@ -72,7 +57,6 @@ pub(crate) unsafe fn on_composition(hwnd: HWND, lparam: isize) -> Vec<Ime> {
         }
         let (has_result, has_comp) = (flags & GCS_RESULTSTR.0 != 0, flags & GCS_COMPSTR.0 != 0);
         if !has_result && !has_comp {
-            // Only attributes or the caret moved: the string is the same.
             return Vec::new();
         }
         let himc = ImmGetContext(hwnd);
@@ -88,18 +72,12 @@ pub(crate) unsafe fn on_composition(hwnd: HWND, lparam: isize) -> Vec<Ime> {
     }
 }
 
-/// Gives the window its default input context back (on), or removes it (off): with none associated, the
-/// input method does nothing for this window and its indicator shows it off.
 pub(crate) unsafe fn set_enabled(hwnd: HWND, on: bool) {
     unsafe {
         let _ = ImmAssociateContextEx(hwnd, HIMC::default(), if on { IACE_DEFAULT } else { 0 });
     }
 }
 
-/// Tells the input method where the caret is, in client pixels. The system's composition window is hidden
-/// (we draw the composition ourselves), but its position is still what some input methods anchor to. The
-/// candidate list goes under the caret, excluding the caret's own box: CFS_EXCLUDE keeps it from covering the
-/// line being typed.
 pub(crate) unsafe fn place(hwnd: HWND, spot_px: RECT) {
     unsafe {
         let himc = ImmGetContext(hwnd);
@@ -114,7 +92,6 @@ pub(crate) unsafe fn place(hwnd: HWND, spot_px: RECT) {
     }
 }
 
-/// Drops the composition in progress, with no commit.
 pub(crate) unsafe fn cancel(hwnd: HWND) {
     unsafe {
         let himc = ImmGetContext(hwnd);
@@ -136,11 +113,9 @@ mod tests {
 
     #[test]
     fn the_cursor_counts_a_surrogate_pair_as_one_char() {
-        // U+2000B is two units; "a" is one.
         let units = u("\u{2000B}a");
         assert_eq!(units.len(), 3);
         assert_eq!(char_cursor(&units, 0), 0);
-        // Inside the pair: never a panic, and the pair is not yet passed.
         assert_eq!(char_cursor(&units, 1), 0);
         assert_eq!(char_cursor(&units, 2), 1);
         assert_eq!(char_cursor(&units, 3), 2);
