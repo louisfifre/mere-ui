@@ -1,8 +1,3 @@
-//! The shape of the entry on a whole screen: one piece from one place, and, for the blob, black behind its band.
-//!
-//! Both are judged on blocks of 4 x 4 grains, the dither's own block, whose mean opacity is what the eye reads of
-//! them at one bit (`tests/entry.rs` holds the block within 1/32 of the curve). A block is covered when its mean
-//! opacity is a half or more.
 
 use screensaver::variants::entry_variant;
 use screensaver::{Entry, Shade};
@@ -10,16 +5,13 @@ use std::collections::VecDeque;
 
 const W: u32 = 1920;
 const H: u32 = 1080;
-/// Seeds and moments judged: shares of each entry's time.
 const SEEDS: std::ops::Range<u64> = 0..6;
 const MOMENTS: [f64; 9] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
 
-/// Blocks of 4 x 4 grains across and down, and the side of one in device pixels.
 fn blocks(e: &Entry) -> (usize, usize, f32) {
     ((e.cols / 4) as usize, (e.rows / 4) as usize, 4.0 * e.grain as f32)
 }
 
-/// The mean opacity of each block at `t`, row-major.
 fn means(e: &Entry, t: f64) -> Vec<f32> {
     let (bw, bh, _) = blocks(e);
     let mut m = vec![0.0f32; bw * bh];
@@ -37,8 +29,6 @@ fn means(e: &Entry, t: f64) -> Vec<f32> {
     m
 }
 
-/// The connected parts of the blocks where `inside` holds, 8-connected (`diagonal`) or 4-connected: a label per
-/// block (0 outside) and the size of each part.
 fn parts(inside: &[bool], bw: usize, bh: usize, diagonal: bool) -> (Vec<usize>, Vec<usize>) {
     let mut label = vec![0usize; inside.len()];
     let mut sizes = vec![0usize];
@@ -69,7 +59,6 @@ fn parts(inside: &[bool], bw: usize, bh: usize, diagonal: bool) -> (Vec<usize>, 
     (label, sizes)
 }
 
-/// For each block, how many blocks away (in the most of the two directions) the nearest block of `from` is.
 fn distance(from: &[bool], bw: usize, bh: usize) -> Vec<u32> {
     let mut d = vec![u32::MAX; from.len()];
     let mut queue: VecDeque<usize> = (0..from.len()).filter(|&i| from[i]).collect();
@@ -95,14 +84,10 @@ fn distance(from: &[bool], bw: usize, bh: usize) -> Vec<u32> {
     d
 }
 
-/// The farthest, in device pixels, that a black crumb (a covered block apart from the main black shape) and a
-/// desktop pocket (an uncovered block apart from the main stretch of desktop) stand from that main part; 0 when
-/// both are one piece.
 fn farthest_strays(e: &Entry, t: f64) -> [f32; 2] {
     let (bw, bh, px) = blocks(e);
     let m = means(e, t);
     let mut worst = [0.0f32; 2];
-    // Black parts touch by a corner (8-connected), desktop parts only by a side, so that the two never cross.
     for (k, (covered, diagonal)) in [(true, true), (false, false)].into_iter().enumerate() {
         let inside: Vec<bool> = m.iter().map(|&a| (a >= 0.5) == covered).collect();
         let (label, sizes) = parts(&inside, bw, bh, diagonal);
@@ -122,18 +107,12 @@ fn farthest_strays(e: &Entry, t: f64) -> [f32; 2] {
 
 #[test]
 fn the_black_is_one_piece_from_one_place() {
-    // At nine moments of each entry, for six seeds, at 1920 x 1080: the covered blocks form one shape, and the
-    // desktop one stretch. A crumb of black ahead of the edge, or a pocket of desktop behind it, is allowed only
-    // within the edge's own ragged band, at most so many device pixels from the main part: what the roughness is
-    // set to do (one-bit keeps the crumbling edge the maintainer approved). The circuit is held to one black
-    // piece; its pockets, the squares its fast lanes run around and fill later, are its look and are only
-    // measured. Figures of 2026-12-01 in the comments; the test prints them.
     for (name, crumbs, pockets) in [
-        ("one-bit", 64.0, 256.0),       // 48 and 240
-        ("blob", 0.0, 64.0),            // 0 and 56: one black piece, the pockets inside its band
-        ("circuit", 0.0, f32::INFINITY), // 0 and 1144
-        ("pressure", 64.0, 768.0),     // 40 and 680: one-bit's crumbs rule; its pockets: desktop the edge leaves behind it near the end (seed 2 at 90 %), then eaten from every side
-        ("circuit-solid", 16.0, f32::INFINITY), // 16 and 1080: one block of crumb, see the filled circuit's test; pockets only measured
+        ("one-bit", 64.0, 256.0),
+        ("blob", 0.0, 64.0),
+        ("circuit", 0.0, f32::INFINITY),
+        ("pressure", 64.0, 768.0),
+        ("circuit-solid", 16.0, f32::INFINITY),
     ] {
         let p = entry_variant(name).unwrap().params();
         let mut worst = [0.0f32; 2];
@@ -150,10 +129,6 @@ fn the_black_is_one_piece_from_one_place() {
     }
 }
 
-/// How deep behind the untouched desktop a grain that is not black stands, at most, in device pixels: the width
-/// of the band of grain. A block is untouched when the front has reached none of its grains. The blocks along the
-/// screen's border count as untouched too, for the desktop beyond it: where the edge leaves the screen at a slant,
-/// the last grains it reached lie in a long sliver along the border whose untouched side is off the screen.
 fn band_width(e: &Entry, t: f64) -> f32 {
     let (bw, bh, px) = blocks(e);
     let untouched: Vec<bool> = (0..bw * bh)
@@ -173,10 +148,6 @@ fn band_width(e: &Entry, t: f64) -> f32 {
 
 #[test]
 fn behind_the_blobs_band_black_is_black() {
-    // Every grain that still shows some desktop stands within a band of the untouched desktop, so that behind it
-    // the black is whole, with no light grain left. The band is the darkening's time times the front's speed, its
-    // ragged edge added: 112 px at most on 2026-12-01 at 1920 x 1080, about twice that at 4K. One-bit's, three
-    // seconds long, is printed beside it (536 px).
     let bound = 128.0;
     for name in ["blob", "one-bit"] {
         let p = entry_variant(name).unwrap().params();
@@ -194,7 +165,6 @@ fn behind_the_blobs_band_black_is_black() {
     }
 }
 
-/// The closed pockets of desktop of `min_px2` device pixels squared or more at `t`: the blocks of each.
 fn closed_pockets(e: &Entry, t: f64, min_px2: f32) -> Vec<Vec<usize>> {
     let (bw, bh, px) = blocks(e);
     let inside: Vec<bool> = means(e, t).iter().map(|&a| a < 0.5).collect();
@@ -212,14 +182,10 @@ fn closed_pockets(e: &Entry, t: f64, min_px2: f32) -> Vec<Vec<usize>> {
         .collect()
 }
 
-/// How long after a pocket closes its blocks must all be black.
 const LAST: f64 = 0.2;
 
 #[test]
 fn a_closed_pocket_of_the_solid_circuit_is_gone_within_a_fifth_of_a_second() {
-    // A pocket the black has closed in is eaten from its rim within milliseconds, but its grains then darken over
-    // the preset's darkening time, so for an instant it still reads as desktop. The guarantee: at forty evenly
-    // spaced moments, for two seeds, every pocket of 64 x 64 px or more is black, block by block, LAST later.
     let p = entry_variant("circuit-solid").unwrap().params();
     for seed in [1, 2] {
         let e = Entry::new(seed, &p, W, H);

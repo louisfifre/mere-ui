@@ -2,11 +2,8 @@ use screensaver::scene::CODE_GLYPHS;
 use screensaver::variants::VARIANTS;
 use screensaver::{Frame, Saver, variants::Variant};
 
-/// Share of lit cells in any frame of the scene.
 const LIT_SHARE_MAX: f64 = 0.05;
-/// Longest time one cell stays lit without a break.
 const LIT_SECONDS_MAX: f64 = 4.0;
-/// Seeds each variant is run on.
 const SEEDS: std::ops::Range<u64> = 0..4;
 
 fn scene_frames(v: &Variant, seed: u64) -> impl Iterator<Item = Frame> {

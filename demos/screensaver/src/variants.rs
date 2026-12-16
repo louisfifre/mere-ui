@@ -1,16 +1,9 @@
-//! Named looks of the scene and of the entry: each changes a few parameters of the reference to answer one question.
-//! A scene variant changes no parameter of the entry. An entry variant sets every setting of the entry a person
-//! can move, so that it looks right without touching a slider, plus the spread's style; it never changes where
-//! the seed places the starts.
 
 use crate::params::Params;
 
 pub struct Variant {
-    /// Kebab-case and stable: a program or a test names a variant by it.
     pub name: &'static str,
-    /// The one question this variant answers.
     pub question: &'static str,
-    /// Parameters changed from the defaults, by name.
     pub sets: &'static [(&'static str, f32)],
 }
 
@@ -43,8 +36,6 @@ pub const VARIANTS: [Variant; 6] = [
     },
 ];
 
-// Each entry variant sets every setting a person can move (`ENTRY_SETTINGS`) and the spread's style, in that
-// order, then what its own spread needs.
 const ONE_BIT: &[(&str, f32)] = &[
     ("entry_style", 0.0),
     ("entry_bits", 1.0),
@@ -176,10 +167,6 @@ const PRESSURE: &[(&str, f32)] = &[
     ("entry_coarse_px", 16.0),
 ];
 
-// The maintainer's own look, tuned in the entry viewer on 2026-12-01 and kept ("my preset was good, we keep that
-// one"): one-bit with a short spread that leaves slowly and a short darkening that holds the grain light, then ends
-// it at once. The numbers were read from the maintainer's screenshot of the viewer; both curves were measured on
-// that picture from the places of their handles, to about 0.02.
 const ONE_BIT_TIGHT: &[(&str, f32)] = &[
     ("entry_style", 0.0),
     ("entry_bits", 1.0),
@@ -203,8 +190,6 @@ const ONE_BIT_TIGHT: &[(&str, f32)] = &[
     ("entry_circuit_fill", 0.0),
 ];
 
-/// The entry's variants, each a starting point a person can then move: every setting of `ENTRY_SETTINGS` and
-/// the style are set, so that the look does not depend on the defaults.
 pub const ENTRY_VARIANTS: [Variant; 6] = [
     Variant {
         name: "one-bit",
@@ -239,14 +224,12 @@ pub const ENTRY_VARIANTS: [Variant; 6] = [
 ];
 
 impl Variant {
-    /// The default parameters with this variant's changes; panics on an unknown name, which a test catches.
     pub fn params(&self) -> Params {
         let mut p = Params::default();
         self.apply(&mut p).unwrap_or_else(|e| panic!("{e}"));
         p
     }
 
-    /// This variant's changes over `p`: how a scene variant and an entry variant are put together.
     pub fn apply(&self, p: &mut Params) -> Result<(), String> {
         for (name, value) in self.sets {
             p.set(name, *value).map_err(|e| format!("variant {}: {e}", self.name))?;

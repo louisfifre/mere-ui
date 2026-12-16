@@ -1,4 +1,3 @@
-//! The circuit's hole filling: a pocket of desktop the black has closed in is eaten from its rim.
 
 use screensaver::variants::entry_variant;
 use screensaver::{Entry, Params};
@@ -17,7 +16,6 @@ fn no_fill_leaves_the_spreads_own_map() {
     for fill in [0.0, -1.0] {
         let e = Entry::new(3, &circuit(fill), W, H);
         assert!(e.pace.fill_map.is_empty(), "fill {fill}");
-        // Every grain of one circuit square reads the spread's own map (at roughness 0 the arrival is the map).
         let mut p = circuit(fill);
         p.set("entry_roughness", 0.0).unwrap();
         let e = Entry::new(3, &p, W, H);
@@ -30,7 +28,6 @@ fn no_fill_leaves_the_spreads_own_map() {
             assert!((t - want).abs() < 1e-3, "grain {i}: {t} against {want}");
         }
     }
-    // The other styles have none whatever the setting.
     for style in [0.0, 2.0] {
         let mut p = circuit(4.0);
         p.set("entry_style", style).unwrap();
@@ -53,7 +50,6 @@ fn a_fill_only_brings_squares_forward_and_never_moves_the_start() {
                 assert_eq!(fill[i], 0);
             }
         }
-        // Faster fills never turn a square later.
         let faster = Entry::new(seed, &circuit(8.0), W, H);
         assert!(faster.pace.fill_map.iter().zip(fill).all(|(a, b)| a <= b), "seed {seed}");
     }

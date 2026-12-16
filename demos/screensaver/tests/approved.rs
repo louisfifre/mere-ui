@@ -1,11 +1,7 @@
-//! The approved entry presets, held pixel for pixel: a hash over every arrival and over every shade painted at a
-//! quarter, a half and three quarters of the entry. Whatever a later round adds, with its new settings at their
-//! neutral value these hashes must not move.
 
 use screensaver::variants::entry_variant;
 use screensaver::{Entry, Shade};
 
-/// FNV-1a, 64 bits.
 struct Fnv(u64);
 
 impl Fnv {
@@ -36,8 +32,6 @@ fn fingerprint(name: &str, seed: u64) -> u64 {
     h.0
 }
 
-// The first six taken at ce6b96b, before the grain pattern, the hole filling and the pressure style; the last two
-// when the maintainer kept `one-bit-tight`, on 2026-12-01.
 const EXPECTED: [(&str, u64, u64); 8] = [
     ("one-bit", 1, 0x80fa9c833698bbd5),
     ("one-bit", 2, 0x4d905b5e2e334f60),
