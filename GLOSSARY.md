@@ -33,7 +33,7 @@ The project's words, each confirmed with the maintainer. Name things this way in
 
 ## Words chosen by the session
 
-Words the atomic rebuild of the kit introduced. The maintainer left their choice to the rebuilding session on 2026-11-23; each is chosen by the session and applied in the code, and `docs/naming.md` gives the usual name beside it.
+Words the atomic rebuild of the kit introduced.
 
 - **action**: what runs something when pressed (Generate preview, Browse…, the stop square), in any look; named apart from an option, which selects something. Chosen by the session. Rejected: button (a physical object).
 

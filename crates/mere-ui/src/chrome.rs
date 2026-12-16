@@ -191,7 +191,7 @@ impl Ui {
     }
 }
 
-// Icons drawn after Pixelarticons (MIT): see THIRD-PARTY.md.
+// Icons drawn after Pixelarticons (MIT): see NOTICE.md.
 pub const MINIMIZE: &str = "M5 11h14v2H5z";
 pub const MAXIMIZE: &str = "M4 4h16v2H4zm0 14h16v2H4zM4 6h2v12H4zm14 0h2v12h-2z";
 pub const RESTORE: &str = "M8 4h12v2H8zm10 2h2v8h-2zm-2 6h2v2h-2zM8 6h2v2H8zM4 8h12v2H4zm0 10h12v2H4zM4 10h2v8H4zm10 0h2v8h-2z";

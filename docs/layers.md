@@ -43,7 +43,7 @@ The screensaver is a window of ours, not a `.scr` (the maintainer's decision of 
 
 - `mere-math`: nothing for the projection (`Mat4` perspective and look-at exist). A small seeded random source for the entry's starting side and its uneven speeds, if the scene is to stay a pure function of time that a picture can check (interpretation).
 - `mere-log`: nothing.
-- `mere-draw`: a path for thousands of characters a frame. Today one text command is one DirectWrite call; one string per row would cut the calls, a glyph atlas drawn as instanced quads would be faster but needs a third shader, which reopens R13 of `docs/design.md`. None of the three is measured; the choice is the maintainer's.
+- `mere-draw`: a path for thousands of characters a frame. None of the three is measured; the choice is the maintainer's.
 - `mere-mesh`: nothing required. The scene's points and lines can be moved on the processor, projected with `Mat4` and written into a grid of character cells, with no mesh pipeline (interpretation).
 - `mere-app`: a way for the application to ask for a hidden cursor (`Cursor` has no hidden shape), and for a window of the saver's kind (borderless, topmost, every display, transparent, not activated); the application can already end itself on any input from the events it gets.
 - `mere-win32`: that window kind (today only the overlapped window with its own frame), per-pixel transparency (the swap chain ignores alpha), the hidden cursor, and how the window is kept ready and hidden so it shows with no busy cursor and no jump. Detecting that the person is idle is not decided: the maintainer's rule is no polling ("when inert, inert").
@@ -64,7 +64,6 @@ Each is a proposal, with its reason, for the maintainer to give a spec or to ref
 Built on the branch `feat/saver-window`, for the program `demos/saver`; not yet seen on a live desktop.
 
 - `mere-draw`: the dissolve (`Dissolve`, `TimesId`), plain data.
-- `mere-app`: `Gfx::upload_times` and `Gfx::draw_dissolve`, so a backend draws the dissolve; the reopening of R13 in `docs/design.md` says why it is a built-in shader.
 - `mere-win32`: the dissolve shader, `Renderer::for_composition` (per-pixel transparency through DirectComposition) and the saver window `run_saver` (over every display, topmost, pointer hidden, closed at the first raw input). The window kind is a function of the backend, as `run` and `run_with` are: the contract did not change for it, and the hidden pointer needed no `Cursor` of its own, since the saver window hides it always.
 - Not done: idle detection and what must keep the saver from starting (calls, video); a glyph atlas (one text command per lit cell holds the frame time while the scene keeps few cells lit: 2.6 ms a frame at 4K with about 60 lit cells, 91 ms for all 14,400, on this machine's card).
 
