@@ -1,6 +1,3 @@
-//! The pieces step 18 added to the list: hover areas, part heads, round mark swatches, the pick links and
-//! the plotted trend row (preview.html lines 310-317, 328-335, 341-348). No GPU: each check reads the draw
-//! list or the last frame's rects.
 
 use mere_app::{Button, Event};
 use mere_draw::{Cmd, DrawList};
@@ -39,7 +36,6 @@ fn fills(l: &DrawList) -> Vec<(Rect, Color)> {
     l.cmds.iter().filter_map(|c| if let Cmd::Fill { rect, color } = c { Some((*rect, *color)) } else { None }).collect()
 }
 
-// U1
 #[test]
 fn hover_area_tells_its_body_where_the_pointer_is_across_it() {
     let mut ui = Ui::new(Theme::dark());
@@ -77,12 +73,10 @@ fn part_frame(ui: &mut Ui, opts: PartOpts) -> (Resp, DrawList) {
     (resp.unwrap(), list)
 }
 
-// U2
 #[test]
 fn list_part_pads_colours_and_clicks_as_the_part_rule() {
     let t = Theme::dark();
     let mut ui = Ui::new(t);
-    // Not first: 12 above, 4 below, one 16.5 line.
     part_frame(&mut ui, PartOpts { action: true, ..PartOpts::default() });
     let (r, _) = part_frame(&mut ui, PartOpts { action: true, ..PartOpts::default() });
     near(r.rect.unwrap().h, 12.0 + 16.5 + 4.0);
@@ -100,11 +94,9 @@ fn list_part_pads_colours_and_clicks_as_the_part_rule() {
     });
     let (at, color) = name.expect("the name is drawn");
     assert_eq!(color, t.text, "a pressed part reads in the text colour");
-    // 20 + 12 + 8 across; 2 down, then the half leading of a 16.5 line over 11 px.
     near(at.x, 40.0);
     assert!(at.y >= 22.0 && at.y < 24.0, "content starts 2 px down, got {}", at.y);
 
-    // A note is never clicked; a button is.
     let mut ui = Ui::new(t);
     let note = PartOpts { action: false, ..PartOpts::default() };
     part_frame(&mut ui, note);
@@ -126,7 +118,6 @@ fn list_part_pads_colours_and_clicks_as_the_part_rule() {
     assert!(r.clicked, "a button part takes the click");
 }
 
-// U3
 #[test]
 fn a_mark_swatch_is_a_disc_in_a_ring() {
     let mut ui = Ui::new(Theme::dark());
@@ -139,7 +130,6 @@ fn a_mark_swatch_is_a_disc_in_a_ring() {
         });
         list = ui.end_frame().clone();
     }
-    // Row padding 4, the 12 px swatch centred in the 18 px line: its centre is 13 px down and 6 across.
     let centre = Vec2::new(26.0, 33.0);
     let disc = list.cmds.iter().find_map(|c| match c {
         Cmd::Disc { center, radius, .. } => Some((*center, *radius)),
@@ -164,7 +154,6 @@ fn pick_frame(ui: &mut Ui, look: ActionLook) -> DrawList {
     ui.end_frame().clone()
 }
 
-// U4
 #[test]
 fn pick_strikes_on_hover_and_pick_none_is_underlined_at_rest() {
     let t = Theme::dark();
@@ -190,7 +179,6 @@ fn pick_strikes_on_hover_and_pick_none_is_underlined_at_rest() {
     assert_eq!(rule(&hot).len(), 1, "and gains no strike on hover");
 }
 
-// U5
 #[test]
 fn a_trend_row_draws_its_plot_at_the_slot() {
     let mut ui = Ui::new(Theme::dark());

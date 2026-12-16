@@ -1,23 +1,3 @@
-//! The help of a row: a mark after the row's label that opens a panel over the row, and the panel, which stays open
-//! until its cross closes it and moves nothing.
-//!
-//! The application keeps which help is open and builds, inside one `help_anchor` box, the row and then, while it is
-//! open, the panel:
-//!
-//! ```ignore
-//! ui.node("place", help_anchor(), |ui| {
-//!     let row = ui.hover_area("row", row_style, |ui, over| {
-//!         let (label, mark) = help_label("Label", room);
-//!         ui.node("name", Style { position: Position::Relative, ..Style::default() }, |ui| {
-//!             ui.node("label", label, |ui| ui.paragraph("Label", TextLook::body(Tone::Text)));
-//!             if ui.help_mark("?", mark, over.is_some(), open).clicked { open = !open; }
-//!         });
-//!     });
-//!     if open && ui.help_panel("help", row, HelpText { title: "Label", hint: "What it does.", facts: "" }).closed {
-//!         open = false;
-//!     }
-//! });
-//! ```
 
 use std::sync::OnceLock;
 
@@ -33,16 +13,11 @@ use crate::text::{TextLook, Tone, half_leading, wrap_lines};
 use crate::tokens::{FRAME, GAP, GAP_TIGHT, ICON, INSET, INSET_TIGHT};
 use crate::ui::{Resp, Ui};
 
-/// The hit box of the mark after a label, and of a small icon: a few pixels each side of the glyph to aim at. A label's
-/// room is measured without it, so that the mark always fits after the last word.
 pub const HELP_MARK_W: f32 = ICON;
-/// How far in the mark's glyph sits.
 const MARK_IN: f32 = INSET_TIGHT;
 
-/// The close cross: an X of 8 pixels in a 12 pixel square, one pixel per unit, so that it stays sharp.
 const CROSS: &str = "M2 2h1v1h-1zM9 2h1v1h-1zM3 3h1v1h-1zM8 3h1v1h-1zM4 4h1v1h-1zM7 4h1v1h-1zM5 5h1v1h-1zM6 5h1v1h-1z\
 M6 6h1v1h-1zM5 6h1v1h-1zM7 7h1v1h-1zM4 7h1v1h-1zM8 8h1v1h-1zM3 8h1v1h-1zM9 9h1v1h-1zM2 9h1v1h-1z";
-/// The side of a small icon's square.
 pub const SMALL_ICON: f32 = crate::tokens::ICON_SMALL;
 
 fn cross_icon() -> &'static Icon {
@@ -55,7 +30,6 @@ fn cross_icon() -> &'static Icon {
     })
 }
 
-/// What a help says: the title (the row's label), the hint under it, and a last smaller line of facts, empty for none.
 #[derive(Copy, Clone, Debug)]
 pub struct HelpText<'a> {
     pub title: &'a str,
@@ -63,27 +37,20 @@ pub struct HelpText<'a> {
     pub facts: &'a str,
 }
 
-/// The panel's parts, and whether its cross was clicked in this frame.
 #[derive(Copy, Clone, Debug)]
 pub struct HelpResp {
     pub panel: Id,
     pub title: Id,
     pub close: Id,
     pub hint: Id,
-    /// None when the help has no facts.
     pub facts: Option<Id>,
     pub closed: bool,
 }
 
-/// What holds a row and the help that opens over it: the help is placed against this box and takes no room in it,
-/// so opening it moves nothing.
 pub fn help_anchor() -> Style {
     Style { column: true, shrink: 0.0, position: Position::Relative, ..Style::default() }
 }
 
-/// The box of a row's label and where its mark goes. The label wraps in `room` and its box is held to its widest
-/// line (a shrunk box would keep the whole room and leave a gap); the mark follows the end of the last line, as a
-/// word would. `room` is what the label has without the mark (`HELP_MARK_W` and the gap before it), so it always fits.
 pub fn help_label(label: &str, room: f32) -> (Style, Vec2) {
     let body = TextLook::body(Tone::Text);
     let lines = wrap_lines(label, body, room);
@@ -94,10 +61,6 @@ pub fn help_label(label: &str, room: f32) -> (Style, Vec2) {
 }
 
 impl Ui {
-    /// The mark after a row's label (`mark`, the application's own glyph: a "?"): hidden until the pointer is on its
-    /// row (`row`), then muted; in the text colour under the pointer and while its help is open, with the hand of what
-    /// can be clicked. `at` is its place in the label's box (`help_label`), which is a positioned box. Hidden, it keeps
-    /// its place, so nothing moves. A click is the application's to act on: it opens the help, or closes the open one.
     pub fn help_mark(&mut self, mark: &str, at: Vec2, row: bool, open: bool) -> Resp {
         let look = TextLook::body(Tone::Muted);
         let t = *self.theme();
@@ -121,9 +84,6 @@ impl Ui {
         })
     }
 
-    /// A small icon to click beside a text (the cross that closes a help, an arrow that puts a group back): as wide as
-    /// a help mark and `line` tall (the line of the text it sits beside, so that it adds no height), the icon centred
-    /// in a `SMALL_ICON` square on whole pixels, muted, in the text colour under the pointer.
     pub fn small_icon(&mut self, key: &str, icon: &Icon, line: f32, margin: Margin) -> Resp {
         let t = *self.theme();
         let style = Style { w: Dim::Px(HELP_MARK_W), h: Dim::Px(line), shrink: 0.0, margin, ..Style::default() };
@@ -137,19 +97,11 @@ impl Ui {
         })
     }
 
-    /// A help open over its row until it is closed: a framed box on the ground colour that covers the row and what
-    /// follows it without moving anything (`Ui::overlay`), built after the row inside the row's `help_anchor`. Its top
-    /// is the row's top, so that the cross is at the end of the line whose mark opened it; only a panel that would
-    /// pass the window's bottom is raised, by what it passes. The title has the close cross on its first line at the
-    /// top right and wraps in the room the cross leaves; the hint and the facts take the panel's whole width under
-    /// them. `row` is the row's id: the panel is placed on where the row stood in the last frame, which is where its
-    /// mark was clicked.
     pub fn help_panel(&mut self, key: &str, row: Id, text: HelpText) -> HelpResp {
         let title_look = TextLook { weight: Weight::SemiBold, ..TextLook::body(Tone::Text) };
         let hint_look = TextLook::body(Tone::Muted);
         let facts_look = TextLook::small(Tone::Muted);
         let pad = FRAME + INSET;
-        // The height is counted here, as the layout does not give it before the panel is laid out.
         let raise = self.rect(row).map_or(0.0, |r| {
             let inner = r.w - 2.0 * pad;
             let lines = |s: &str, look: TextLook, w: f32| wrap_lines(s, look, w).len().max(1) as f32 * look.line;

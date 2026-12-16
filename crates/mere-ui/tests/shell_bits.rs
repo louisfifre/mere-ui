@@ -1,6 +1,3 @@
-//! What the world preview's shell needed of the kit, without a GPU: wrapped text, the filled box, the compact select,
-//! the `small` and `label` looks, and the detail tab without its second line. Numbers come from the page's
-//! CSS (preview.html lines 105, 109, 123, 127, 195-200, 580) and each is derived in its comment.
 
 use mere_app::{Button, Event};
 use mere_draw::{Cmd, DrawList};
@@ -13,7 +10,6 @@ use mere_ui::{Resp, SelectOpts, TabOpts, TextLook, Theme, Tone, Ui, wrap_lines, 
 fn n1b_a_lead_is_taken_off_the_first_line_only() {
     let small = TextLook::small(Tone::Text);
     let step = mere_ui::ADVANCE_EM * small.size;
-    // 10 cells wide, 4 taken by the lead: the long word fills the first line's 6 cells, then whole lines of 10.
     let lines = wrap_lines_after("abcdefghijklmnopqrstuvwxyz", small, 10.0 * step, 4.0 * step);
     assert_eq!(lines, ["abcdef", "ghijklmnop", "qrstuvwxyz"]);
     assert_eq!(wrap_lines_after("ab cd", small, 10.0 * step, 0.0), wrap_lines("ab cd", small, 10.0 * step));
@@ -34,7 +30,6 @@ fn column(w: f32) -> Style {
     Style { column: true, w: Dim::Px(w), ..Style::default() }
 }
 
-/// One frame of a column `w` wide whose only content is `build`; returns the list and the column's id.
 fn frame(ui: &mut Ui, w: f32, build: impl FnOnce(&mut Ui)) -> DrawList {
     ui.begin_frame(SIZE);
     ui.node("col", column(w), build);
@@ -44,15 +39,12 @@ fn frame(ui: &mut Ui, w: f32, build: impl FnOnce(&mut Ui)) -> DrawList {
 #[test]
 fn n1_wrap_lines_of_the_reset_hint() {
     let small = TextLook::small(Tone::Muted);
-    // 46 chars of 6.6 px = 303.6 fit in 309; the next word, " the", would make 50 chars = 330.
     assert_eq!(wrap_lines(HINT, small, 309.0), ["Click \u{201c}pack\u{2026}\u{201d} beside a value to put it back to", "the pack\u{2019}s."]);
-    // 261 / 6.6 = 39.5: 38 chars fit, " back" would make 43.
     assert_eq!(wrap_lines(HINT, small, 261.0), ["Click \u{201c}pack\u{2026}\u{201d} beside a value to put it", "back to the pack\u{2019}s."]);
 }
 
 #[test]
 fn n2_wrap_lines_edges() {
-    // 30 / 7.2 = 4.17: four glyphs to a piece.
     assert_eq!(wrap_lines("abcdefghij", body(), 30.0), ["abcd", "efgh", "ij"]);
     assert_eq!(wrap_lines("  a   b ", body(), 100.0), ["a b"]);
     assert!(wrap_lines("", body(), 100.0).is_empty());
@@ -69,7 +61,6 @@ fn n3_paragraph_height() {
         ui.end_frame();
         let r = ui.rect(id.unwrap()).unwrap();
         near(r.w, w);
-        // Two lines of 16.5.
         near(r.h, 33.0);
     }
     let mut id = None;
@@ -95,7 +86,6 @@ fn n4_select_size_and_click() {
     let mut ui = Ui::new(Theme::dark());
     let first = select_frame(&mut ui);
     let r = ui.rect(first.id).unwrap();
-    // The compact select: 1 border + 2 padding + 18 line + 2 padding + 1 border, as wide as its column.
     near(r.h, CONTROL_COMPACT);
     near(r.w, 320.0);
     let p = Vec2::new(r.x + 20.0, r.y + 10.0);
@@ -117,7 +107,6 @@ fn n5_detail_tab_without_a_sub_line() {
         ids.push(ui.detail_tab("b", "16 blocks", "1 min", TabOpts::default()).id);
     });
     ui.end_frame();
-    // 18 line + 2 x 5 padding (frame included) + 0 = 28.
     near(ui.rect(ids[0]).unwrap().h, CONTROL);
     near(ui.rect(ids[1]).unwrap().h, CONTROL + 16.5);
 }

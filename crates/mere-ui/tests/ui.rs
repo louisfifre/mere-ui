@@ -1,4 +1,3 @@
-//! The core without a GPU: pointer rules, colours by state, and the sizes of the page's widgets.
 
 #[allow(unused_imports)]
 use mere_ui::tokens::*;
@@ -28,7 +27,6 @@ fn row180() -> Style {
     Style { w: Dim::Px(180.0), ..Style::default() }
 }
 
-/// One Primary button in a 180 px row.
 fn primary(ui: &mut Ui, opts: ActionOpts) -> (Resp, DrawList) {
     let mut r = None;
     let list = frame(ui, |ui| {
@@ -285,7 +283,6 @@ fn sizes_match_the_page() {
     near(underline.w, 43.2);
     near(underline.h, 1.0);
 
-    // A toggle in a `.setting` grid row.
     let mut ui = dark();
     let mut on = false;
     let mut ids = None;
@@ -293,7 +290,6 @@ fn sizes_match_the_page() {
     let (row, toggle) = ids.unwrap();
     let (row, tg) = (ui.rect(row).unwrap(), ui.rect(toggle).unwrap());
     near(tg.x - row.x, 122.4);
-    // The switch, 8 px, then the word, in the cell's own width and not stretched to the cell.
     near(tg.w, TOGGLE_W + 8.0 + 3.0 * 7.2);
     near(tg.h, 24.0);
     let off = texts(&list).into_iter().find(|t| t.1 == "OFF").unwrap();
@@ -303,7 +299,6 @@ fn sizes_match_the_page() {
 #[test]
 fn colours_follow_state() {
     let t = Theme::dark();
-    // Primary.
     let mut ui = dark();
     let (r, normal) = primary(&mut ui, ActionOpts::default());
     assert_eq!(fills(&normal)[0], t.fill);
@@ -315,7 +310,6 @@ fn colours_follow_state() {
     let (r, held) = primary(&mut ui, ActionOpts::default());
     assert!(r.held);
     assert_eq!(fills(&held)[0], fills(&hover)[0]);
-    // Plain.
     let plain = |ui: &mut Ui| {
         let mut r = None;
         let l = frame(ui, |ui| {
@@ -329,7 +323,6 @@ fn colours_follow_state() {
     let c = centre(&ui, &r);
     mv(&mut ui, c);
     assert_eq!(texts(&plain(&mut ui).1)[0].2, t.text);
-    // Toggle.
     let tog = |ui: &mut Ui| {
         let mut on = false;
         let mut r = None;
@@ -372,7 +365,6 @@ fn a_key_used_twice_is_reported() {
 
 
 
-/// One toggle in a 180 px row, with its words as the catalog gives them (lower case: the widget capitalises).
 fn switch(ui: &mut Ui, on: &mut bool, opts: ToggleOpts) -> (Resp, DrawList) {
     let mut r = None;
     let list = frame(ui, |ui| {
@@ -423,7 +415,6 @@ fn an_on_switch_is_filled_with_the_knob_on_the_right() {
     assert!(f_fill && k_fill, "both filled");
     assert_eq!((fc, kc), (t.fill, t.on_fill));
     assert!(knob.x > frame.x + frame.w / 2.0, "the knob is on the right: {knob:?}");
-    // The knob keeps the gap to the frame that the off knob keeps on the other side.
     let off_gap = {
         let (mut ui, mut off) = (dark(), false);
         let (_, l) = switch(&mut ui, &mut off, ToggleOpts::default());
@@ -439,7 +430,6 @@ fn a_click_on_the_word_flips_the_switch_and_a_click_beside_the_box_does_not() {
     let (mut ui, mut on) = (dark(), false);
     let (r, _) = switch(&mut ui, &mut on, ToggleOpts::default());
     let at = ui.rect(r.id).unwrap();
-    // The word is the right end of the box.
     let word = Vec2::new(at.x + at.w - 3.0, at.y + at.h / 2.0);
     mv(&mut ui, word);
     down(&mut ui, word);
@@ -447,7 +437,6 @@ fn a_click_on_the_word_flips_the_switch_and_a_click_beside_the_box_does_not() {
     up(&mut ui, word);
     let (r, _) = switch(&mut ui, &mut on, ToggleOpts::default());
     assert!(r.clicked && on, "the word reaches the switch");
-    // In the row's free space, to the right of the box.
     let beside = Vec2::new(at.x + at.w + 20.0, at.y + at.h / 2.0);
     mv(&mut ui, beside);
     down(&mut ui, beside);

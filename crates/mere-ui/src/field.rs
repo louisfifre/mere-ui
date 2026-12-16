@@ -1,11 +1,3 @@
-//! The text field: `input[type=text]` (preview.html line 143), the profile name's compact one (line 154)
-//! and, through `number.rs`, the number field (lines 123 and 170). One call builds the box, reads the pointer
-//! and the keys for it, and paints the frame, the selection, the text and the caret.
-//!
-//! At most one field has the keyboard, so the editing state lives in `Ui::focus`, not in a map: it is made
-//! when a field gains focus and dropped when it loses it. Focus follows the pointer within the frame, before
-//! the keys are read, so a press on one field and the typing after it land on the right one whichever field
-//! was built first.
 
 use mere_app::{Cursor, Ime, Key, Mods};
 use mere_draw::DrawList;
@@ -22,31 +14,18 @@ use crate::ui::{Paint, Resp, Ui};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum FieldLook {
-    /// `input[type=text]`, line 143: padding 3px 6px.
     Text,
-    /// `#profiles input`, line 154: padding 1px 6px.
     Compact,
 }
 
 #[derive(Copy, Clone, Debug)]
 pub struct FieldOpts<'a> {
     pub look: FieldLook,
-    /// Shown, muted, whenever the text is empty, focused or not.
     pub placeholder: &'a str,
-    /// `maxlength`: counted in chars (a browser counts UTF-16 units). 0 means no limit.
     pub max_chars: usize,
-    /// The border-box width. `Auto` is 20 chars, the browser's `size=20` (an interpretation: every use on
-    /// the page sets a width or stretches).
     pub width: Dim,
-    /// Takes the keyboard with all the text selected when it is built and does not already have it. Pass it
-    /// on the frames that follow the thing the page focuses on (a profile just created), not on every frame:
-    /// a field that keeps asking takes the focus back whenever another field has it. The field that lost it
-    /// is not told.
     pub focus: bool,
-    /// `:disabled` (launcher line 207): no focus, no I-beam, the frame and the text at half opacity.
     pub disabled: bool,
-    /// The border-box height; `Auto` is one line. `Px(52)` is the launcher's textarea stand-in (line 195): one
-    /// line at the top of a taller box.
     pub height: Dim,
 }
 
@@ -56,21 +35,14 @@ impl Default for FieldOpts<'_> {
     }
 }
 
-/// What the person did to a field this frame.
 #[derive(Copy, Clone, Debug)]
 pub struct FieldResp {
     pub resp: Resp,
-    /// The field has the keyboard after this frame's events.
     pub focused: bool,
-    /// The value changed this frame (typed, pasted, stepped, undone, or committed).
     pub changed: bool,
-    /// Enter was pressed.
     pub submitted: bool,
-    /// Escape was pressed.
     pub cancelled: bool,
-    /// The field lost the keyboard: a press elsewhere, Tab, Enter or Escape.
     pub blurred: bool,
-    /// An input method composition is showing in the field after this frame's events.
     pub composing: bool,
 }
 
@@ -80,28 +52,20 @@ pub(crate) enum Typed {
     Ime(Ime),
 }
 
-/// What a focused field is doing. Dropped with the focus.
 pub(crate) struct FieldState {
     pub edit: Edit,
-    /// How far the text is pushed left to keep the caret visible, in dip.
     pub scroll: f32,
-    /// A number's value when it gained focus: what Escape and an unreadable buffer go back to.
     pub at_focus: f64,
-    /// The left button went down inside the field and is still the drag that extends the selection.
     pub drag: bool,
-    /// The input method's composition, while there is one: shown at the caret, never part of the value.
     pub compose: Option<Compose>,
 }
 
 pub(crate) struct Focus {
     pub id: crate::id::Id,
-    /// None until the field is built with the focus: the state needs the field's own text.
     pub state: Option<FieldState>,
-    /// Select all the text when the state is made (Tab, `FieldOpts::focus`).
     pub select_all: bool,
 }
 
-/// Everything `paint_field` needs, copied out of the frame so painting reads nothing else.
 pub(crate) struct FieldPaint {
     pub text: String,
     pub placeholder: String,
@@ -112,27 +76,19 @@ pub(crate) struct FieldPaint {
     pub muted: Color,
     pub select: Color,
     pub select_text: Color,
-    /// The caret's cell column, when focused with nothing selected: the browser hides it over a selection.
     pub caret: Option<usize>,
-    /// The selection's cell columns, when focused.
     pub selection: Option<(usize, usize)>,
-    /// The composition's cells (start, end), underlined once.
     pub underline: Option<(usize, usize)>,
-    /// The cell where the input method may write, for a focused text field: the composition's start while
-    /// composing, else the caret.
     pub spot: Option<usize>,
 }
 
-/// What `field` needs besides its target: the box's size and how it behaves.
 #[derive(Copy, Clone)]
 pub(crate) struct Extra {
     pub width: Dim,
     pub height: Dim,
     pub want_focus: bool,
     pub disabled: bool,
-    /// The padding's vertical size (border included), where a field is not the shape's own.
     pub pad_v: Option<f32>,
-    /// Text hugs the right edge; None is the shape's own.
     pub right: Option<bool>,
 }
 
@@ -142,7 +98,6 @@ impl Extra {
     }
 }
 
-/// What a field edits.
 pub(crate) enum Target<'a> {
     Text { s: &'a mut String, max_chars: usize },
     Number { v: &'a mut f64, spec: NumberSpec },
@@ -156,7 +111,6 @@ pub(crate) enum Shape {
 }
 
 impl Shape {
-    /// Padding plus the 1 px border.
     fn pad(self) -> Edges {
         match self {
             Shape::Text => Edges::vh(FRAME + INSET_TIGHT, FRAME + INSET),
@@ -164,7 +118,6 @@ impl Shape {
             Shape::Number => Edges::vh(FRAME + INSET_HAIR, FRAME + INSET),
         }
     }
-    /// `.setting .field` is right-aligned, line 170.
     fn right(self) -> bool {
         self == Shape::Number
     }
@@ -174,20 +127,16 @@ fn body() -> TextLook {
     TextLook::body(Tone::Text)
 }
 
-/// The box inside the pad.
 fn inner_of(r: Rect, pad: Edges) -> Rect {
     Rect::new(r.x + pad.left, r.y + pad.top, r.w - pad.left - pad.right, r.h - pad.top - pad.bottom)
 }
 
-/// Where the text starts on x: right-aligned text hugs the right edge until it no longer fits.
 fn text_x(inner: Rect, text_w: f32, right: bool, scroll: f32) -> f32 {
     let align = if right { (inner.w - text_w).max(0.0) } else { 0.0 };
     inner.x + align - scroll
 }
 
 impl Ui {
-    /// A text field editing `s`. `s` changes as the person types, so the application always holds the
-    /// current text; `FieldResp::changed` says when it did.
     pub fn text_field(&mut self, key: &str, s: &mut String, opts: FieldOpts) -> FieldResp {
         let shape = if opts.look == FieldLook::Compact { Shape::Compact } else { Shape::Text };
         let extra = Extra { height: opts.height, want_focus: opts.focus, disabled: opts.disabled, ..Extra::new(opts.width) };
@@ -198,7 +147,6 @@ impl Ui {
         let Extra { width, height, want_focus, disabled, pad_v, right } = extra;
         let id = self.key(key);
         let resp = self.interact(id, disabled, Cursor::IBeam);
-        // A disabled field is not in Tab's walk.
         if !disabled {
             self.order.push(id);
         }
@@ -216,11 +164,9 @@ impl Ui {
         };
         let (mut changed, mut submitted, mut cancelled, mut blurred) = (false, false, false, false);
 
-        // ---- focus by pointer: judged on where the press went, so it does not depend on build order ----
         let press = self.input.press_pos;
         let over = !disabled && matches!((rect, press), (Some(r), Some(p)) if r.contains(p));
         let mut mine = !disabled && self.focus.as_ref().is_some_and(|f| f.id == id);
-        // The state of a focus that ended this frame, for a number to commit what was typed.
         let mut ended: Option<FieldState> = None;
         if mine && press.is_some() && !over {
             ended = self.focus.take().and_then(|f| f.state);
@@ -228,7 +174,6 @@ impl Ui {
             blurred = true;
             observe!(Debug, "blur {:x}: pressed elsewhere", id.0);
         } else if !mine && over {
-            // The field that had it may be built later this frame: it is told then.
             self.lost = self.focus.replace(Focus { id, state: None, select_all: false });
             mine = true;
             observe!(Debug, "focus {:x}: pressed", id.0);
@@ -252,13 +197,10 @@ impl Ui {
             if let Some(r) = rect {
                 self.pointer_in_field(r, pad, right, step, over.then(|| press.unwrap()), resp.held);
             }
-            // ---- keys ----
             let typed = std::mem::take(&mut self.typed);
             for item in &typed {
                 let focus = self.focus.as_mut().expect("still focused: the loop stops at a blur");
                 let st = focus.state.as_mut().expect("the state was made above");
-                // While a composition shows, the input method owns the keys: it eats them, and one that slipped
-                // through is dropped rather than edit the value under the preedit.
                 if matches!(item, Typed::Key(..) | Typed::Char(_)) && st.compose.as_ref().is_some_and(Compose::shown) {
                     observe!(Debug, "{:x}: key dropped while composing", id.0);
                     continue;
@@ -287,8 +229,6 @@ impl Ui {
                             **s = st.edit.text.clone();
                             changed = true;
                         }
-                        // Live, like the page's `input` event: unclamped, and a half-typed "1e" leaves the
-                        // value alone until it parses.
                         Target::Number { v, .. } => changed |= number::live(&st.edit.text, v),
                     },
                     Outcome::StepUp | Outcome::StepDown => {
@@ -300,8 +240,6 @@ impl Ui {
                         let st = self.focus.take().and_then(|f| f.state).expect("the state was made above");
                         match (&mut target, outcome) {
                             (Target::Number { v, .. }, Outcome::Cancel) => {
-                                // Escape gives the value back; a text field keeps what was typed, as the
-                                // browser does.
                                 changed |= **v != st.at_focus;
                                 **v = st.at_focus;
                             }
@@ -322,15 +260,12 @@ impl Ui {
             }
         }
 
-        // ---- scrolling: keep the caret in view; a field that is not focused shows its start ----
         let focused = mine && self.focus.as_ref().is_some_and(|f| f.id == id);
         let mut shown = match (&target, focused) {
             (Target::Text { s, .. }, _) => (**s).clone(),
             (Target::Number { .. }, true) => self.state().edit.text.clone(),
             (Target::Number { v, .. }, false) => js_number(**v),
         };
-        // A composition replaces the selection in the display (the commit will) and sits at its start:
-        // (start cell, end cell, caret cell).
         let mut comp: Option<(usize, usize, usize)> = None;
         if let (Target::Text { .. }, true) = (&target, focused) {
             let st = self.state();
@@ -376,7 +311,6 @@ impl Ui {
             caret = sel.is_none().then_some(cur);
         }
 
-        // ---- the box ----
         let paint = FieldPaint {
             text: shown,
             placeholder: placeholder.to_string(),
@@ -392,20 +326,16 @@ impl Ui {
             underline: comp.map(|(a, b, _)| (a, b)),
             spot,
         };
-        // Number fields are as wide as their text; the grid cell they sit in stretches them.
         let content_w = if shape == Shape::Number { text_w } else { 20.0 * step };
         let measured = Measured { size: Vec2::new(content_w, body().line), baseline: baseline(body()) };
         self.add_keyed_leaf("field", id, Style { w: width, h: height, pad, ..Style::default() }, Paint::Field(Box::new(paint)), measured);
         FieldResp { resp, focused, changed, submitted, cancelled, blurred, composing: comp.is_some() }
     }
 
-    /// The focused field's state; callers know there is one.
     fn state(&mut self) -> &mut FieldState {
         self.focus.as_mut().and_then(|f| f.state.as_mut()).expect("a focused field has its state")
     }
 
-    /// Makes the editing state of a field that just got the keyboard, from its own value; and, when the
-    /// application changed the text under a focused field, takes the application's text.
     fn start_state(&mut self, target: &Target) {
         let focus = self.focus.as_mut().expect("the caller checked");
         let st = focus.state.get_or_insert_with(|| match target {
@@ -415,7 +345,6 @@ impl Ui {
         if std::mem::take(&mut focus.select_all) {
             st.edit.select_all();
         }
-        // A number ignores an external change while it is being typed: its buffer is not the value.
         if let Target::Text { s, .. } = target {
             if **s != st.edit.text {
                 st.edit = Edit::new(s);
@@ -423,15 +352,11 @@ impl Ui {
         }
     }
 
-    /// A press inside the field puts the caret where it landed (or selects a word or everything, by the click
-    /// count); a held left button that started inside drags the selection's end along.
     fn pointer_in_field(&mut self, r: Rect, pad: Edges, right: bool, step: f32, press: Option<Vec2>, held: bool) {
         let (clicks, pos) = (self.input.clicks, self.input.pos);
         let st = self.state();
         let inner = inner_of(r, pad);
         let x0 = text_x(inner, cells_of(&st.edit.text) as f32 * step, right, st.scroll);
-        // The cell position of a pointer x: the caret takes the nearest gap between two chars, a word click
-        // the char under the pointer.
         let cell_at = |x: f32| (x - x0) / step;
         if let Some(p) = press {
             match clicks {
@@ -459,16 +384,12 @@ impl Ui {
     }
 }
 
-/// Paints a field in `r` (absolute) with padding `pad`: the frame, then, clipped to the content box (one
-/// pixel wider on the right so a caret at the very edge shows), the selection, the text, the text again in
-/// the selection's colour inside the selection, and the caret.
 pub(crate) fn paint_field(list: &mut DrawList, f: &FieldPaint, r: Rect, pad: Edges) -> Option<Rect> {
     let look = body();
     let step = look.step();
     let inner = inner_of(r, pad);
     list.frame(r, 1.0, f.frame);
     list.push_clip(Rect::new(inner.x, inner.y, inner.w + 1.0, inner.h));
-    // The glyph box is ascent plus descent tall and the CSS line puts half the leading above it.
     let top = inner.y + half_leading(look);
     let glyph_h = (ASCENT_EM + DESCENT_EM) * look.size;
     let chars = f.text.chars().count();
@@ -490,22 +411,15 @@ pub(crate) fn paint_field(list: &mut DrawList, f: &FieldPaint, r: Rect, pad: Edg
         }
     }
     if let Some(c) = f.caret {
-        // One dip wide: exact at scale 1, and it lands on the pixel grid by rounding.
         list.fill(Rect::new((x0 + c as f32 * step).round(), top, 1.0, glyph_h), f.text_color);
     }
     if let Some((a, b)) = f.underline {
-        // One pixel under the whole composition, in the text colour: the composition's attributes (clauses,
-        // the target clause) are not read.
         list.fill(Rect::new(x0 + a as f32 * step, (top + ASCENT_EM * look.size + 1.5).round(), (b - a) as f32 * step, 1.0), f.text_color);
     }
     list.pop_clip();
     f.spot.map(|c| Rect::new((x0 + c as f32 * step).clamp(inner.x, inner.x + inner.w), top, 1.0, glyph_h))
 }
 
-/// Draws `text` from `x0` cell by cell. A maximal run of one-cell chars is one command at its cell, so plain
-/// text is one command as before. A two-cell char is its own command, centred in its two cells: the offset
-/// assumes the fallback font's glyph advances 1 em (an INTERPRETATION; IBM Plex Mono has no CJK glyphs, so
-/// DirectWrite falls back to a system font).
 fn draw_cells(list: &mut DrawList, text: &str, x0: f32, top: f32, look: TextLook, color: Color) {
     let step = look.step();
     let (mut cell, mut run, mut run_cell) = (0usize, String::new(), 0usize);

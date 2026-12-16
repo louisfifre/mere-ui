@@ -1,4 +1,3 @@
-//! The record browser: its state, the wide and the narrow template, the keys that move between panes, and two pictures.
 
 use mere_app::{App, Event, Gfx, Key, Mods};
 use mere_draw::{Cmd, DrawList};

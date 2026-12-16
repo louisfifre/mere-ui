@@ -1,16 +1,6 @@
-//! The spacing rule held by a test: a measure is typed only in `tokens.rs`. Every other source file of the kit
-//! names a token, or works one out from tokens. A widget that types a number of its own fails here with its file
-//! and line, so that a change of the design system stays a change of one file.
-//!
-//! The check reads the sources as text. It refuses a bare non-zero number given to a layout measure (`Dim::Px`,
-//! `Track::Px`, `Side::Px`, `Edges::all`, `Edges::vh`, `Edges::new`, a `gap: Vec2::new`) and a constant of type
-//! `f32` or `Vec2` that is only numbers. Arithmetic on tokens, such as halving a difference, passes: its numbers
-//! are not measures. Shapes drawn inside a paint (a glyph's pixels, a chevron's points) are not measures of the
-//! layout and are left out.
 
 use std::path::Path;
 
-/// The constants that may keep a number outside `tokens.rs`, each with its reason.
 const EXCEPTIONS: &[(&str, &str, &str)] = &[
     ("text.rs", "ADVANCE_EM", "a ratio of the font, in em, not a measure in px"),
     ("text.rs", "ASCENT_EM", "a ratio of the font, in em"),
@@ -22,13 +12,11 @@ const EXCEPTIONS: &[(&str, &str, &str)] = &[
 
 const LAYOUT_CALLS: &[&str] = &["Dim::Px(", "Track::Px(", "Side::Px(", "Edges::all(", "Edges::vh(", "Edges::new(", "gap: Vec2::new("];
 
-/// A bare number literal other than zero, as written in the sources.
 fn nonzero_literal(s: &str) -> bool {
     let s = s.trim().trim_start_matches('-').trim_end_matches("f32").trim_end_matches('_');
     !s.is_empty() && s.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '_') && s.chars().any(|c| c.is_ascii_digit() && c != '0')
 }
 
-/// The arguments of a call, `rest` starting just after its opening parenthesis, split at its own commas.
 fn arguments(rest: &str) -> Vec<&str> {
     let (mut depth, mut start, mut args) = (0usize, 0usize, Vec::new());
     for (i, c) in rest.char_indices() {
@@ -49,7 +37,6 @@ fn arguments(rest: &str) -> Vec<&str> {
     args
 }
 
-/// The code of a line without its comment.
 fn code(line: &str) -> &str {
     let t = line.trim_start();
     if t.starts_with("//") {
@@ -61,7 +48,6 @@ fn code(line: &str) -> &str {
     }
 }
 
-/// Every measure typed as a number in `source`, as "line: text".
 fn typed_measures(file: &str, source: &str) -> Vec<String> {
     let mut found = Vec::new();
     for (n, line) in source.lines().enumerate() {

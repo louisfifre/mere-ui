@@ -1,5 +1,3 @@
-//! The launcher's icon buttons, hover box, disabled fields and toggle look, read from the draw list (mere-ui has no
-//! renderer: the colours of the commands are the pixels' colours).
 
 #[allow(unused_imports)]
 use mere_ui::tokens::*;
@@ -26,7 +24,6 @@ fn mv(ui: &mut Ui, p: Vec2) {
     ui.event(&Event::PointerMoved { pos: p });
 }
 
-/// (fill, frame, icon colour) of the first button drawn.
 fn parts(l: &DrawList) -> (Option<Color>, Option<Color>, Color) {
     let fill = l.cmds.iter().find_map(|c| if let Cmd::Fill { color, .. } = c { Some(*color) } else { None });
     let frame = l.cmds.iter().find_map(|c| if let Cmd::Frame { color, .. } = c { Some(*color) } else { None });
@@ -42,7 +39,6 @@ fn button(ui: &mut Ui, look: IconLook, opts: IconOpts) -> (DrawList, mere_ui::Re
     (l, r.unwrap())
 }
 
-/// Builds once to place the button, moves the pointer over it (or not), and builds again.
 fn at_state(look: IconLook, opts: IconOpts, hover: bool) -> (Option<Color>, Option<Color>, Color) {
     let mut ui = Ui::new(Theme::dark());
     let (_, r) = button(&mut ui, look, opts);
@@ -119,7 +115,6 @@ fn hover_box_is_lit_only_while_the_pointer_is_over_it() {
     assert!(!has_lit(&build(&mut ui)));
     mv(&mut ui, Vec2::new(10.0, 10.0));
     assert!(has_lit(&build(&mut ui)));
-    // A held press does not unlight it.
     ui.event(&Event::PointerDown { pos: Vec2::new(10.0, 10.0), button: Button::Left, clicks: 1 });
     assert!(has_lit(&build(&mut ui)));
     ui.event(&Event::PointerUp { pos: Vec2::new(10.0, 10.0), button: Button::Left });
@@ -182,7 +177,6 @@ fn number_with_left_aligned_starts_at_the_left_padding() {
         });
         let x = l.cmds.iter().find_map(|c| if let Cmd::Text { at, .. } = c { Some(at.x) } else { None }).unwrap();
         if right {
-            // "12" is two cells of 7.2, hugging the right padding.
             assert!((x - (200.0 - (FRAME + INSET) - 14.4)).abs() < 0.01, "{x}");
         } else {
             left_x = x;
