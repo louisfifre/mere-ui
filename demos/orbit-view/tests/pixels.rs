@@ -19,7 +19,6 @@ fn sphere_stands_in_the_middle() {
     let mut demo = Demo::new();
     let rgba = pic(&mut demo);
     assert_ne!(px(&rgba, W / 2, H / 2), px(&rgba, 2, 2));
-    // A corner is the page's ground: the same as another corner.
     assert_eq!(px(&rgba, 2, 2), px(&rgba, W - 3, H - 3));
 }
 
