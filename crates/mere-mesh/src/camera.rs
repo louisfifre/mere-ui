@@ -1,5 +1,3 @@
-//! A camera that turns around a point, as the page's OrbitControls did: drag to turn, wheel to come closer,
-//! and a glide to rest after the hand lets go. The glide is why a frame can ask for the next one.
 
 use mere_math::{Mat4, Vec3};
 use std::f32::consts::FRAC_PI_2;
@@ -7,14 +5,11 @@ use std::f32::consts::FRAC_PI_2;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Orbit {
     pub target: Vec3,
-    /// Where the camera is heading; the current values move towards these each frame.
     goal: Pose,
     now: Pose,
     pub fov_y: f32,
     pub near: f32,
-    /// How far the wheel can take the camera out; without it the area dwindles to a speck.
     pub max_distance: f32,
-    /// How close it can come: the applications set it to what their data still shows as more than a blur.
     pub min_distance: f32,
     pitch_min: f32,
     pitch_max: f32,
@@ -27,20 +22,14 @@ struct Pose {
     distance: f32,
 }
 
-// Never quite level, so the ground is never seen exactly edge-on, and never past the zenith.
 const PITCH_MIN: f32 = 0.02;
-/// The steepest tilt either way, never quite the pole.
 pub const TILT_LIMIT: f32 = FRAC_PI_2 - 0.02;
 const PITCH_MAX: f32 = TILT_LIMIT;
-// OrbitControls (r150+, rotateSpeed 1): a drag of the window's whole height is one full turn.
 const FULL_TURN: f32 = std::f32::consts::TAU;
-// OrbitControls (zoomSpeed 1): each wheel notch scales the distance by this.
 const ZOOM_NOTCH: f32 = 0.95;
-// How fast the glide closes the gap, per second: the gap is divided by e every 1 / RATE seconds.
 const RATE: f32 = 12.0;
 
 impl Orbit {
-    /// Looking at `target` from `eye`.
     pub fn new(target: Vec3, eye: Vec3) -> Orbit {
         let d = eye - target;
         let distance = d.length();
@@ -52,16 +41,12 @@ impl Orbit {
         Orbit { target, goal: pose, now: pose, fov_y: 50f32.to_radians(), near: 10.0, max_distance: distance * 2.0, min_distance: 40.0, pitch_min: PITCH_MIN, pitch_max: PITCH_MAX }
     }
 
-    /// dx, dy in logical pixels; height is the window's logical height, which sets the angle of a pixel
-    /// for both axes, as OrbitControls does with clientHeight.
     pub fn drag(&mut self, dx: f32, dy: f32, height: f32) {
         let per_pixel = FULL_TURN / height.max(1.0);
         self.goal.yaw -= dx * per_pixel;
         self.goal.pitch = (self.goal.pitch + dy * per_pixel).clamp(self.pitch_min, self.pitch_max);
     }
 
-    /// Sets the lowest and highest pitch, in radians, each clamped to [-TILT_LIMIT, TILT_LIMIT], and `min`
-    /// no higher than `max` (a reversed pair is swapped); then brings the goal and current pitch into the range.
     pub fn set_tilt(&mut self, min: f32, max: f32) {
         let a = min.clamp(-TILT_LIMIT, TILT_LIMIT);
         let b = max.clamp(-TILT_LIMIT, TILT_LIMIT);
@@ -72,17 +57,14 @@ impl Orbit {
         self.now.pitch = self.now.pitch.clamp(lo, hi);
     }
 
-    /// The lowest and highest pitch the camera may take.
     pub fn tilt(&self) -> (f32, f32) {
         (self.pitch_min, self.pitch_max)
     }
 
-    /// One wheel notch is `delta` 1; positive comes closer.
     pub fn zoom(&mut self, delta: f32) {
         self.goal.distance = (self.goal.distance * ZOOM_NOTCH.powf(delta)).clamp(self.min_distance, self.max_distance);
     }
 
-    /// Moves towards the goal; true while still moving.
     pub fn step(&mut self, seconds: f32) -> bool {
         let k = 1.0 - (-RATE * seconds.min(0.1)).exp();
         let mix = |a: f32, b: f32| a + (b - a) * k;
@@ -100,9 +82,6 @@ impl Orbit {
         !close
     }
 
-    /// Lifts the camera, current and goal, so it stays above a surface: loor(x, z) is the lowest height
-    /// the eye may have there, or 32::NEG_INFINITY where there is none. It first tilts the camera up
-    /// round the target, and when even straight above is too low, backs it away.
     pub fn keep_above(&mut self, floor: &dyn Fn(f32, f32) -> f32) {
         let target = self.target;
         let pitch_max = self.pitch_max;
@@ -112,7 +91,6 @@ impl Orbit {
             let need = floor(eye.x, eye.z) - target.y;
             if need > eye.y - target.y {
                 p.pitch = (need / p.distance).clamp(-1.0, 1.0).asin().clamp(p.pitch, pitch_max);
-                // Straight above is the highest it can tilt: past that, the distance has to grow.
                 p.distance = p.distance.max(need / p.pitch.sin());
             }
         };
