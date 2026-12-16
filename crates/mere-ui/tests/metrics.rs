@@ -1,4 +1,3 @@
-//! Checks the ascent constant against a picture: "HHHH" at 100 px, its ink bottom is the baseline.
 
 use mere_app::Gfx;
 use mere_math::Vec2;

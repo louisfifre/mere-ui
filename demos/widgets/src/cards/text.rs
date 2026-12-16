@@ -1,5 +1,3 @@
-//! The Text card: one line per look, in the look's own tone (components/Text/preview.html), and the small look in the
-//! failure tone, which a status sentence under a control takes (`ui.paragraph(s, TextLook::small(Tone::Warn))`).
 
 use mere_layout::Style;
 use mere_ui::{TextLook, Theme, Tone, Ui};

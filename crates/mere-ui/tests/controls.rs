@@ -1,4 +1,3 @@
-//! Fold, strip, choice, details and number field: sizes from the page's CSS, colours by state, paint order.
 
 #[allow(unused_imports)]
 use mere_ui::tokens::*;
@@ -20,7 +19,6 @@ fn dark() -> Ui {
     Ui::new(Theme::dark())
 }
 
-/// Places `style`'s box at a point, like the demo's cells.
 fn at(x: f32, y: f32, style: Style) -> Style {
     Style {
         position: Position::Absolute,
@@ -71,7 +69,6 @@ fn col320(x: f32, y: f32) -> Style {
     at(x, y, Style { column: true, w: Dim::Px(320.0), ..Style::default() })
 }
 
-// ---- fold ----
 
 fn world_fold(ui: &mut Ui, open: &mut bool, ran: &mut bool) -> Id {
     let mut head = None;
@@ -130,7 +127,6 @@ fn fold_click_opens_in_the_same_frame() {
     assert!(open && ran);
     word(&list, "Seed");
     word(&list, "\u{2212}");
-    // Another click closes it.
     ran = false;
     let c = centre(&ui, head.unwrap());
     mv(&mut ui, c);
@@ -156,7 +152,6 @@ fn fold_open_sizes() {
         });
     });
     rect_is(ui.rect(head.unwrap()).unwrap(), 20.0, 235.0, 320.0, 31.0);
-    // A line top is the text's y less its half leading (1.2 for 12/18).
     near(word(&list, "Land").0.y - 1.2, 234.0 + 32.0 + 2.0 + 18.0 + 8.0);
     near(ui.rect(after.unwrap()).unwrap().y, 234.0 + 90.0);
 }
@@ -195,9 +190,7 @@ fn fold_grow_takes_the_free_height() {
     }
 }
 
-// ---- strip ----
 
-/// The page's strip: views, then the separator, then the shapes (lines 588, 619, 589).
 fn strip(ui: &mut Ui, x: f32, y: f32, view: usize, in3d: bool, disabled: &[usize]) -> Vec<Id> {
     let mut ids = Vec::new();
     ui.node("strip", at(x, y, strip_style()), |ui| {
@@ -253,7 +246,6 @@ fn strip_colours() {
     let t = Theme::dark();
     let plain = TabOpts::default();
     let pressed = TabOpts { pressed: true, disabled: false };
-    // Normal, then hovered.
     let mut ui = dark();
     let (id, l) = one_tab(&mut ui, plain);
     assert_eq!(frames_of(&l), vec![t.edge]);
@@ -262,7 +254,6 @@ fn strip_colours() {
     let c = centre(&ui, id);
     mv(&mut ui, c);
     assert_eq!(word(&one_tab(&mut ui, plain).1, "Flat").2, t.text);
-    // Pressed, and pressed under the pointer: the word stays in the fill's own word colour.
     let mut ui = dark();
     let (id, l) = one_tab(&mut ui, pressed);
     assert_eq!(fills(&l)[0].1, t.fill);
@@ -271,7 +262,6 @@ fn strip_colours() {
     let c = centre(&ui, id);
     mv(&mut ui, c);
     assert_eq!(word(&one_tab(&mut ui, pressed).1, "Flat").2, t.on_fill);
-    // Disabled: faded, and no click.
     let off = TabOpts { pressed: false, disabled: true };
     let mut ui = dark();
     let (id, l) = one_tab(&mut ui, off);
@@ -336,7 +326,6 @@ fn tab_click_is_reported_and_the_app_selects() {
     assert!(!has_fill(flat));
 }
 
-// ---- choice ----
 
 #[test]
 fn choice_looks() {
@@ -370,7 +359,6 @@ fn choice_looks() {
     assert_eq!(word(&build(&mut ui).1, "Try 2").2, t.text);
 }
 
-// ---- details ----
 
 #[test]
 fn details_geometry_and_colours() {
@@ -400,7 +388,6 @@ fn details_geometry_and_colours() {
     assert!(frames_of(&list).contains(&t.faded(t.edge, FADE_DISABLED)));
 }
 
-// ---- number ----
 
 fn setting(ui: &mut Ui, mut v: f64) -> Id {
     let style = at(

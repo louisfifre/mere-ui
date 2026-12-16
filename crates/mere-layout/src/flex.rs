@@ -1,6 +1,3 @@
-//! The flex algorithm of design.md section 3.3, steps 1 to 10, after the W3C flexbox steps that Taffy follows.
-//! Everything is border-box. A node is laid out by `Tree::layout`, which either measures it (nothing is
-//! stored) or places it (its children's rects are written, recursively).
 
 use mere_math::{Rect, Vec2};
 
@@ -9,8 +6,6 @@ use crate::tree::{NodeId, Out, Req, Tree};
 
 const INF: f32 = f32::INFINITY;
 
-/// Swaps a pair when the container is a column, so that one code path serves both directions:
-/// `ax(col, w, h)` gives (main, cross) and `ax(col, main, cross)` gives (w, h).
 fn ax<T>(col: bool, a: T, b: T) -> (T, T) {
     if col { (b, a) } else { (a, b) }
 }
@@ -18,7 +13,6 @@ fn ax<T>(col: bool, a: T, b: T) -> (T, T) {
 struct Item {
     id: NodeId,
     align: Align,
-    /// Main-axis and cross-axis margins, (start, end).
     mm: (Side, Side),
     mc: (Side, Side),
     stretch: bool,
@@ -57,7 +51,6 @@ impl Out {
 }
 
 impl Tree {
-    /// Measures one child as a flex item would be: `main_*` and `cross_*` instead of width and height.
     fn probe(&mut self, id: NodeId, col: bool, known: (Option<f32>, Option<f32>), avail: (Option<f32>, Option<f32>)) -> Out {
         let (kw, kh) = ax(col, known.0, known.1);
         let (aw, ah) = ax(col, avail.0, avail.1);
@@ -67,21 +60,18 @@ impl Tree {
     pub(crate) fn container(&mut self, id: NodeId, req: Req, place: bool) -> Out {
         let st = self.nodes[id.0].style;
         let (px, py) = (st.pad.left + st.pad.right, st.pad.top + st.pad.bottom);
-        // Step 1 of the page's `display: block`: a column of full-width boxes, no gap.
         let (col, wrap, gap, items_align, justify) = if st.display == Display::Block {
             (true, false, Vec2::new(0.0, 0.0), Align::Stretch, Justify::Start)
         } else {
             (st.column, st.wrap, st.gap, st.align_items, st.justify)
         };
         let sub = |v: Option<f32>, p: f32| v.map(|v| (v - p).max(0.0));
-        // Step 2: inner sizes, definite when the style or the parent gave them.
         let (ikw, ikh) = (sub(req.kw, px), sub(req.kh, py));
         let (iaw, iah) = (ikw.or(sub(req.aw, px)), ikh.or(sub(req.ah, py)));
         let (kmain, kcross) = ax(col, ikw, ikh);
         let (amain, across) = ax(col, iaw, iah);
         let (gap_main, gap_line) = if col { (gap.y, gap.x) } else { (gap.x, gap.y) };
 
-        // Step 1: in-flow children, `display: none` out, stable sort by `order`.
         let mut kids: Vec<NodeId> =
             self.nodes[id.0].children.iter().copied().filter(|c| {
                 let s = &self.nodes[c.0].style;
@@ -90,7 +80,6 @@ impl Tree {
             .collect();
         kids.sort_by_key(|c| self.nodes[c.0].style.order);
 
-        // Steps 3 and 4: flex base size, automatic minimum, hypothetical main size.
         let mut items: Vec<Item> = Vec::with_capacity(kids.len());
         for kid in kids {
             let cs = self.nodes[kid.0].style;
@@ -114,7 +103,6 @@ impl Tree {
             let mc_auto = matches!(mc.0, Side::Auto) || matches!(mc.1, Side::Auto);
             let mc_sum = mc.0.px() + mc.1.px();
             let stretch = align == Align::Stretch && styled_cross.is_none() && !mc_auto;
-            // A wrapping container has no single cross size to stretch to: its lines decide, below.
             let stretched = if stretch && !wrap { kcross.map(|c| (c - mc_sum).max(0.0)) } else { None };
             let cross_known = styled_cross.or(stretched).map(|c| c.min(max_cross).max(min_cross));
 
@@ -127,11 +115,8 @@ impl Tree {
                 Some(v) => v,
                 None => content_main(self),
             };
-            // Step 4. `Auto` minimum: the content's min size, at most the specified size. A column's
-            // content height is already its min-content; a row's is its width when told it has no room.
             let min = match min_main_spec {
                 Some(v) => v,
-                // A scroll container's automatic minimum is 0, so it may shrink below its content.
                 None if cs.overflow != Overflow::Visible => 0.0,
                 None => {
                     let min_content = if col {
@@ -166,8 +151,6 @@ impl Tree {
             });
         }
 
-        // Step 5: lines. The room a line may take is the container's main size, or, when that is open,
-        // the room offered from outside for a row (a column has no height limit).
         let n = items.len();
         let sum_hyp: f32 = items.iter().map(|i| i.hyp + i.mm_px()).sum::<f32>() + gap_main * n.saturating_sub(1) as f32;
         let limit = kmain.or(if col { None } else { amain });
@@ -175,7 +158,6 @@ impl Tree {
             Some(m) => Some(m),
             None if wrap => limit,
             None if col => None,
-            // A row that sizes itself shrinks to the room offered, never grows into it.
             None => Some(sum_hyp.min(amain.unwrap_or(INF))),
         };
         let mut lines: Vec<(usize, usize)> = Vec::new();
@@ -194,12 +176,10 @@ impl Tree {
             lines.push((start, n));
         }
 
-        // Step 6: flexible lengths per line.
         for &(s, e) in &lines {
             flex_line(&mut items[s..e], room, gap_main);
         }
 
-        // Step 7: cross size of each item at its final main size.
         for it in items.iter_mut() {
             let o = self.probe(it.id, col, (Some(it.main), it.cross_known), (Some(it.main), across));
             it.cross = it.clamp_cross(o.split(col).1);
@@ -219,14 +199,12 @@ impl Tree {
                 }
             }
             let natural = max_outer.max(above + below);
-            // A single line takes the container's whole cross size when it has one.
             let lc = if lines.len() == 1 { kcross.unwrap_or(natural) } else { natural };
             line_cross.push((lc, above));
         }
         let cross_inner =
             kcross.unwrap_or_else(|| line_cross.iter().map(|l| l.0).sum::<f32>() + gap_line * lines.len().saturating_sub(1) as f32);
 
-        // Step 8: stretch to the line, then position across.
         let mut cy = 0.0f32;
         for (li, &(s, e)) in lines.iter().enumerate() {
             let (lc, lb) = line_cross[li];
@@ -252,7 +230,6 @@ impl Tree {
             cy += lc + gap_line;
         }
 
-        // Step 9: main axis. Auto margins take the free space first, then `justify-content`.
         let used = |line: &[Item]| line.iter().map(|i| i.main + i.mm_px()).sum::<f32>() + gap_main * line.len().saturating_sub(1) as f32;
         let main_inner = kmain.unwrap_or_else(|| lines.iter().map(|&(s, e)| used(&items[s..e])).fold(0.0, f32::max));
         for &(s, e) in &lines {
@@ -276,7 +253,6 @@ impl Tree {
             }
         }
 
-        // Step 10: the container's own size and baseline.
         let (iw, ih) = ax(col, main_inner, cross_inner);
         let (w, h) = (req.kw.unwrap_or(iw + px), req.kh.unwrap_or(ih + py));
         let baseline = match items.first() {
@@ -297,8 +273,6 @@ impl Tree {
     }
 }
 
-/// Step 6, W3C 9.7: grow or shrink the line's items to its room, freezing those that hit a min or max and
-/// sharing what is left among the others, until none is left to freeze.
 fn flex_line(items: &mut [Item], room: Option<f32>, gap: f32) {
     let n = items.len();
     let Some(room) = room else {
@@ -313,7 +287,6 @@ fn flex_line(items: &mut [Item], room: Option<f32>, gap: f32) {
     for (i, it) in items.iter_mut().enumerate() {
         let factor = if growing { it.grow } else { it.shrink };
         it.main = it.base;
-        // An item that would move the wrong way, or cannot flex, stays at its hypothetical size.
         if factor == 0.0 || (growing && it.base > it.hyp) || (!growing && it.base < it.hyp) {
             it.main = it.hyp;
             frozen[i] = true;
@@ -330,7 +303,6 @@ fn flex_line(items: &mut [Item], room: Option<f32>, gap: f32) {
         let mut free = free_of(items, &frozen);
         let factor = |it: &Item| if growing { it.grow } else { it.shrink };
         let sum_f: f32 = items.iter().zip(&frozen).filter(|(_, f)| !**f).map(|(it, _)| factor(it)).sum();
-        // Factors adding up to less than one share out only that fraction of the free space.
         if sum_f < 1.0 && (initial_free * sum_f).abs() < free.abs() {
             free = initial_free * sum_f;
         }
@@ -345,7 +317,6 @@ fn flex_line(items: &mut [Item], room: Option<f32>, gap: f32) {
             raw[i] = if growing {
                 if sum_f > 0.0 { it.base + free * it.grow / sum_f } else { it.base }
             } else if scaled_total > 0.0 {
-                // Shrinking is weighted by the base size: a large item gives up more than a small one.
                 it.base + free * (it.shrink * it.base) / scaled_total
             } else {
                 it.base

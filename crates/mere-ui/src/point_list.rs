@@ -1,15 +1,3 @@
-//! An editor for a list of points joined by straight segments: a fan's curve, a graphic equaliser. The points stay
-//! sorted by x, each one held strictly between its neighbours, as the thumbs of a multi-thumb slider are (WAI-ARIA
-//! APG), so the order never breaks under the pointer. The two end points are kept: they move only up and down, and
-//! cannot be removed, so the curve always covers the same span of x. Each axis has its `NumberSpec` and every value
-//! set goes through `slider_value`, so what is stored is always a value the spec allows.
-//!
-//! The kit keeps no per-widget state, so the point the pointer holds and the one the keys act on live in a
-//! `PointListEdit` the caller owns, as `CurveEdit` does. Typing the selected point's numbers is left to the
-//! application (two number fields beside the canvas, as fan tools do): the editor only says which one is selected.
-//!
-//! Drawn for the pixel style: the segments are a crisp polyline through whole pixels, the points squares on whole
-//! pixels that grow one step under the pointer and when selected (a sign of where the keys act, not a weight).
 
 use mere_app::Key;
 use mere_draw::{Cmd, DrawList};
@@ -22,25 +10,17 @@ use crate::ui::{Resp, Ui};
 
 use crate::tokens::{FRAME, POINT_GRAB as GRAB, POINT_HALF as HALF, POINT_HALF_LIT as HALF_LIT};
 
-/// The plot is kept this far inside the canvas, so that a grown point at an end stays inside the focus ring.
 const PAD: f32 = HALF_LIT + 1.0;
-/// Steps an arrow moves with Shift held.
 const BIG: f64 = 10.0;
 
-/// What the editor remembers between frames.
 #[derive(Copy, Clone, Debug, Default)]
 pub struct PointListEdit {
-    /// The point the pointer holds, from a press on it until the button is up.
     pub drag: Option<usize>,
-    /// Where the press fell, and how far from the held point's pixel: the point follows the pointer's moves from
-    /// there, so that a press beside a point, or on it without a move, selects it without shifting it.
     pub from: Vec2,
     pub grab: Vec2,
-    /// The point the keys act on; the application shows its numbers.
     pub selected: usize,
 }
 
-/// The two axes of the plot, and the canvas's size they are drawn in.
 struct Plot {
     x: NumberSpec,
     y: NumberSpec,
@@ -53,19 +33,16 @@ fn share(spec: NumberSpec, v: f64) -> f64 {
 }
 
 impl Plot {
-    /// The pixel whose square holds the point, in the canvas's own coordinates (y up in values, down on screen).
     fn cell(&self, p: [f64; 2]) -> Vec2 {
         let (sw, sh) = ((self.w - 1.0 - 2.0 * PAD).max(0.0), (self.h - 1.0 - 2.0 * PAD).max(0.0));
         Vec2::new(PAD + (share(self.x, p[0]) as f32 * sw).round(), PAD + ((1.0 - share(self.y, p[1])) as f32 * sh).round())
     }
 
-    /// The values under a spot of the canvas, each snapped to its axis's step.
     fn value(&self, at: Vec2) -> [f64; 2] {
         let (sw, sh) = ((self.w - 1.0 - 2.0 * PAD).max(1.0), (self.h - 1.0 - 2.0 * PAD).max(1.0));
         [slider_value(self.x, ((at.x - PAD) / sw) as f64), slider_value(self.y, (1.0 - (at.y - PAD) / sh) as f64)]
     }
 
-    /// The point within `GRAB` of `at`, the nearest when several are.
     fn nearest(&self, points: &[[f64; 2]], at: Vec2) -> Option<usize> {
         let d = |p: [f64; 2]| {
             let c = self.cell(p);
@@ -76,8 +53,6 @@ impl Plot {
     }
 }
 
-/// Sets point `i` to `to` as far as the rules allow: each value snapped to its spec, x held a step inside its
-/// neighbours' (an end point's x not moved at all).
 fn put(points: &mut [[f64; 2]], i: usize, to: [f64; 2], plot: &Plot) {
     let snap = |spec: NumberSpec, v: f64| slider_value(spec, share(spec, v));
     let last = points.len() - 1;
@@ -90,8 +65,6 @@ fn put(points: &mut [[f64; 2]], i: usize, to: [f64; 2], plot: &Plot) {
     points[i][1] = snap(plot.y, to[1]);
 }
 
-/// Puts a point at `at` (values already snapped) where it falls in x, unless a point already has that x or it lies
-/// outside the ends. Answers its index.
 fn insert(points: &mut Vec<[f64; 2]>, at: [f64; 2]) -> Option<usize> {
     let i = points.iter().position(|p| p[0] >= at[0])?;
     if i == 0 || points[i][0] == at[0] {
@@ -101,8 +74,6 @@ fn insert(points: &mut Vec<[f64; 2]>, at: [f64; 2]) -> Option<usize> {
     Some(i)
 }
 
-/// Removes point `i` unless it is an end. The selection stays on the same point, or goes to the one before the
-/// removed one; a drag ends.
 fn remove(points: &mut Vec<[f64; 2]>, i: usize, state: &mut PointListEdit) {
     if i != 0 && i + 1 < points.len() {
         points.remove(i);
@@ -113,11 +84,6 @@ fn remove(points: &mut Vec<[f64; 2]>, i: usize, state: &mut PointListEdit) {
     }
 }
 
-/// A canvas of `size` px editing `points`, sorted by x with at least two (the ends), x along `x` and y up along `y`.
-/// Pointer: drag a point to move it; double-click the background to add one; double-click a point or right-click it
-/// to remove it. Keys, once focused: Ctrl+Left and Ctrl+Right select the neighbour point, Home and End the first and
-/// the last, the arrows move the selected one a step (ten with Shift), Enter adds one halfway along the segment after
-/// it, Delete removes it. Compare `points` before and after to know whether they changed.
 pub fn point_list_edit(ui: &mut Ui, key: &str, points: &mut Vec<[f64; 2]>, x: NumberSpec, y: NumberSpec, size: Vec2, state: &mut PointListEdit) -> Resp {
     let (w, h) = (size.x, size.y);
     let style = Style { w: Dim::Px(w), h: Dim::Px(h), shrink: 0.0, ..Style::default() };
@@ -133,7 +99,6 @@ pub fn point_list_edit(ui: &mut Ui, key: &str, points: &mut Vec<[f64; 2]>, x: Nu
         if resp.pressed {
             let near = pointer.and_then(|p| plot.nearest(points, p));
             state.drag = None;
-            // Exactly two: the backend counts a triple press as 3, and its third press must not undo the second's.
             match (near, ui.clicks() == 2, pointer) {
                 (Some(i), true, _) => remove(points, i, state),
                 (Some(i), false, Some(p)) => {
@@ -183,7 +148,6 @@ pub fn point_list_edit(ui: &mut Ui, key: &str, points: &mut Vec<[f64; 2]>, x: Nu
                     let mid = [slider_value(x, share(x, (a[0] + b[0]) / 2.0)), slider_value(y, share(y, (a[1] + b[1]) / 2.0))];
                     if let Some(at) = insert(points, mid) {
                         state.selected = at;
-                        // The held point moved one place on if the new one went in before it.
                         if let Some(d) = state.drag.filter(|&d| d >= at) {
                             state.drag = Some(d + 1);
                         }

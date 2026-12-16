@@ -1,8 +1,3 @@
-//! The Value Row card: a panel's setting, a label with its help mark, an optional note and the control at the right,
-//! the controls of every row in one column. First the row alone in each state: at rest, under the pointer (the mark
-//! shows), with a note (the pack's value beside a changed field), with its help open; then a label too long for its
-//! room, which wraps and keeps its mark after its last word; then a titled group of value rows, a panel's group of
-//! settings. The Design System has no preview of it yet.
 
 use mere_layout::Style;
 use mere_ui::{HelpText, NumberSpec, Theme, Ui, ValueRow};
@@ -10,9 +5,7 @@ use mere_ui::{HelpText, NumberSpec, Theme, Ui, ValueRow};
 use super::selection_row::{Look, cell};
 use super::{Block, Card, Cell, render};
 
-/// A panel's width.
 const COL: f32 = 280.0;
-/// The control column: a number field's width.
 const CONTROL: f32 = 64.0;
 
 const SPEC: NumberSpec = NumberSpec { min: 0.0, max: 100.0, step: 1.0 };

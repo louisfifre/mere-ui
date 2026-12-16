@@ -1,4 +1,3 @@
-//! The page's ease and the slide.
 
 use mere_ui::{SLIDE_SECONDS, Slide, ease};
 
@@ -10,7 +9,6 @@ fn near(a: f32, b: f32, tol: f32) {
 fn ease_ends_and_middle() {
     assert_eq!(ease(0.0), 0.0);
     near(ease(1.0), 1.0, 1e-6);
-    // cubic-bezier(.25,.1,.25,1) at x = 0.5 is 0.8024.
     near(ease(0.5), 0.8024, 1e-3);
 }
 
@@ -50,7 +48,6 @@ fn reversing_midway_starts_from_the_current_value() {
     s.toward(false, 10.11, false);
     near(s.value(10.11, false), mid, 1e-6);
     assert_eq!(s.value(11.0, false), 0.0);
-    // Asking for what it already heads for changes nothing.
     let before = s;
     s.toward(false, 10.2, false);
     assert_eq!(s, before);

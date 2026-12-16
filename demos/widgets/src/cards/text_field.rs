@@ -1,5 +1,3 @@
-//! The TextField card: the field at control height, compact and tall; empty, rest, focused with the caret,
-//! text selected and disabled (components/TextField/preview.html).
 
 use mere_app::{Event, Key, Mods};
 use mere_layout::Dim;
@@ -7,7 +5,6 @@ use mere_ui::{FieldLook, FieldOpts, Theme, Ui};
 
 use super::{Block, Card, Cell, State, render};
 
-/// The preview's column width and the tall field's height.
 const COL: f32 = 136.0;
 const TALL: f32 = 52.0;
 
@@ -20,8 +17,6 @@ enum Column {
     Disabled,
 }
 
-/// One field of the matrix. A focused field takes the keyboard with its text selected (`focus`), so the
-/// caret column sends End first; the selected column leaves the selection alone.
 fn field(look: FieldLook, height: Dim, column: Column) -> Cell {
     let state = if matches!(column, Column::Caret | Column::Selected) { State::Focus } else { State::Rest };
     Cell::new(state, move |ui: &mut Ui, _| {

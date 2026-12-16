@@ -1,4 +1,3 @@
-//! A recorded trace: one JSON object per line, `{"t": time, "data": LHM's tree}`.
 
 use crate::lhm;
 use crate::{Reading, Source};
@@ -19,7 +18,6 @@ pub fn parse_line(line: &str) -> Result<Snapshot, String> {
 
 pub fn snapshots(text: &str) -> Result<Vec<Snapshot>, String> {
     let mut out = Vec::new();
-    // The recorder may be writing the last line: only a line ended by '\n' is complete.
     let complete = match text.rfind('\n') {
         Some(end) => &text[..end],
         None => return Ok(out),
@@ -49,10 +47,8 @@ impl Source for Replay {
     }
 }
 
-/// Reads a trace file without writing to it; the recorder may still be appending.
 pub fn read(path: &Path) -> Result<Vec<Snapshot>, String> {
     let mut bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    // A recorder still writing may have stopped inside a character: decode only the complete lines.
     bytes.truncate(bytes.iter().rposition(|&b| b == b'\n').map_or(0, |end| end + 1));
     let text = String::from_utf8(bytes).map_err(|_| format!("{}: not UTF-8", path.display()))?;
     snapshots(&text)

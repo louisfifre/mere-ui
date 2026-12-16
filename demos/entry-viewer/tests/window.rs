@@ -1,6 +1,3 @@
-//! The window's behaviour, driven as the backend drives it (events, then a frame) on an offscreen picture: the grip
-//! resizes the panel, its button puts it away, the bar moves the window, the stage shows the hand where a press
-//! switches the view, C copies the settings, and a setting moved in the window is solved beside it.
 
 use entry_viewer::model::{Model, ViewKind};
 use entry_viewer::viewer::{PANEL_MIN, PANEL_W, Viewer};
@@ -15,7 +12,6 @@ use std::time::{Duration, Instant};
 
 const SCREEN: (u32, u32) = (1920, 1080);
 const WINDOW: (u32, u32) = (1600, 1000);
-/// The grip's middle: the page's padding, the panel, half the gap.
 const GRIP_X: f32 = GAP_WIDE + PANEL_W + GAP_WIDE / 2.0;
 
 struct Run {
@@ -48,7 +44,6 @@ impl Run {
         self.send(Event::PointerUp { pos: Vec2::new(x, y), button: Button::Left });
     }
 
-    /// Where the stage starts: in the real grain the view fills it.
     fn stage_x(&self) -> u32 {
         self.v.last_view().expect("laid out").target[0]
     }
@@ -68,10 +63,8 @@ fn the_grip_resizes_the_panel_and_a_double_press_gives_its_width_back() {
     run.at(GRIP_X + 100.0, 520.0);
     run.send(Event::PointerUp { pos: Vec2::new(GRIP_X + 100.0, 520.0), button: Button::Left });
     assert_eq!(run.stage_x(), first + 100, "dragged 100 px to the right");
-    // Once let go, the pointer moves nothing.
     run.at(GRIP_X + 300.0, 520.0);
     assert_eq!(run.stage_x(), first + 100);
-    // Dragged far to the left, it stops at its least.
     let grip = GRIP_X + 100.0;
     run.at(grip, 500.0);
     run.send(Event::PointerDown { pos: Vec2::new(grip, 500.0), button: Button::Left, clicks: 1 });
@@ -90,7 +83,6 @@ fn the_grip_resizes_the_panel_and_a_double_press_gives_its_width_back() {
 fn the_panel_button_puts_the_panel_away_and_shows_it_again() {
     let mut run = Run::new(grain());
     let first = run.stage_x();
-    // The panel's button is the bar's first, at its left end.
     run.press(20.0, BAR / 2.0, 1);
     assert_eq!(run.stage_x() as f32, GAP_WIDE, "the stage takes the whole width");
     run.press(20.0, BAR / 2.0, 1);
@@ -106,7 +98,6 @@ fn the_bar_moves_the_window_and_its_buttons_do_not() {
     assert_eq!(run.v.hit(Vec2::new(WINDOW.0 as f32 - 16.0, BAR / 2.0)), Hit::Client, "close");
     assert_eq!(run.v.hit(Vec2::new(800.0, 2.0)), Hit::Resize(Edge::N), "the top edge resizes");
     assert_eq!(run.v.hit(Vec2::new(800.0, 500.0)), Hit::Client, "the page");
-    // Close asks the window to close.
     run.press(WINDOW.0 as f32 - 16.0, BAR / 2.0, 1);
     assert_eq!(run.v.take_request(), Some(mere_app::WindowRequest::Close));
 }
@@ -151,7 +142,6 @@ fn c_copies_the_line_that_starts_these_settings_again() {
 
 #[test]
 fn a_setting_moved_in_the_window_is_solved_beside_it() {
-    // At 4K a solve takes about 100 ms: the frame that asks for it must not wait for it.
     let mut run = Run::new(Viewer::new(Model::new(1, 0, (3840, 2160)), Theme::dark()).live(Box::new(Shared::default())));
     run.v.model().set("entry_seconds", 4.0).unwrap();
     let t = Instant::now();
@@ -164,7 +154,6 @@ fn a_setting_moved_in_the_window_is_solved_beside_it() {
         assert!(t.elapsed() < Duration::from_secs(10), "the solve never came back");
         run.v.frame(&mut run.r, 0.0);
     }
-    // The window shows the entry of the settings moved: its end is the model's own for them.
     let want = run.v.model().entry().end();
     assert_eq!(run.v.entry_end(), want);
     assert!(before != want, "the move did not change the end, so the test proves nothing");

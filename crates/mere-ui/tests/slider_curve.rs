@@ -1,4 +1,3 @@
-//! The slider and the curve editor, driven through the `Ui` across frames like a person would.
 
 use mere_app::{Button, Event, Key};
 use mere_layout::{Edges, Style};
@@ -41,7 +40,6 @@ impl Bench {
         });
         self.ui.end_frame();
     }
-    /// Where the widget's top-left corner is, after a frame.
     fn origin(&self, key: &str) -> Vec2 {
         let id = mere_ui::Id::ROOT.child("outer").child(key);
         let r = self.ui.rect(id).expect("drawn");
@@ -61,7 +59,6 @@ impl Bench {
     }
 }
 
-/// Press the slider at x (from its left edge), leaving the button down.
 fn slider_press(b: &mut Bench, x: f32) -> Vec2 {
     b.slider_frame();
     let o = b.origin("s");
@@ -76,11 +73,9 @@ fn slider_press(b: &mut Bench, x: f32) -> Vec2 {
 #[test]
 fn a_press_sets_the_snapped_value() {
     let mut b = Bench::new();
-    // The thumb's travel is the width less 6 px at each end: half of it is 50 on 0..100.
     slider_press(&mut b, 6.0 + 50.0);
     assert_eq!(b.value, 50.0);
     let mut b = Bench::new();
-    // 0.33 of the travel is 33 on the scale: the nearest multiple of 5 is 35.
     slider_press(&mut b, 6.0 + 33.0);
     assert_eq!(b.value, slider_value(SPEC, 0.33));
     assert_eq!(b.value, 35.0);
@@ -128,7 +123,6 @@ fn slider_value_snaps_clamps_and_rounds_to_the_step_digits() {
     assert_eq!(slider_value(spec, 0.521), 1.025);
 }
 
-/// Press near handle 1 (at its place), leaving the button down.
 fn curve_press(b: &mut Bench, at: Vec2) -> Vec2 {
     b.curve_frame();
     let o = b.origin("c");
@@ -140,7 +134,6 @@ fn curve_press(b: &mut Bench, at: Vec2) -> Vec2 {
     p
 }
 
-/// Handle 1 of [0.25, 0.1, ..] on a 200 px square, y up: (50, 180).
 const H1: Vec2 = Vec2::new(50.0, 180.0);
 
 #[test]
@@ -148,7 +141,6 @@ fn dragging_handle_one_sets_its_point_and_leaves_the_other() {
     let mut b = Bench::new();
     let p = curve_press(&mut b, H1);
     assert_eq!(b.curve, [0.25, 0.1, 0.75, 0.9], "a press on the handle itself moves nothing visible");
-    // 121 px across and 60 px down from the top: x 0.605 -> 0.61 (or 0.6), y up 0.7.
     b.mv(Vec2::new(p.x - H1.x + 121.0, p.y - H1.y + 60.0));
     b.curve_frame();
     let x = ((121.0f64 / 200.0) * 100.0).round() / 100.0;
@@ -204,7 +196,6 @@ fn bezier_point_ends_and_diagonal() {
     for n in 0..=10 {
         let t = n as f64 / 10.0;
         let (x, y) = bezier_point(&[0.0, 0.0, 1.0, 1.0], t);
-        // On the diagonal, though t is not x: the control points pull the parameter, not the path.
         assert!((x - y).abs() < 1e-12, "t = {t}: ({x}, {y})");
     }
 }

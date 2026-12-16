@@ -1,6 +1,3 @@
-//! The Rule card: the one rule atom, a 1 px line, in its two kinds. A section rule (the edge colour) opens a panel's
-//! section, as under a fold's head; a separator (the line colour, fainter) parts things inside a section, as between
-//! two groups of a menu. Each is shown with the space it is given around it, between two texts.
 
 use mere_layout::{Edges, Style};
 use mere_ui::tokens::{INSET, INSET_TIGHT};

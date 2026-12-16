@@ -1,7 +1,3 @@
-//! The Point list card: the point list editor on a fan's curve, at rest with a point selected (grown, in the text
-//! colour), under the pointer on another point (grown too), and held on it; then a graphic equaliser's ten bands.
-//! The Design System has no preview of it yet: the points are squares on whole pixels and the segments one crisp
-//! pixel wide, for the pixel style.
 
 use mere_math::Vec2;
 use mere_ui::tokens::{SPACE_96, SPACE_192, SPACE_256};
@@ -12,7 +8,6 @@ use super::{Block, Card, Cell, State, render};
 const PERCENT: NumberSpec = NumberSpec { min: 0.0, max: 100.0, step: 1.0 };
 const GAIN: NumberSpec = NumberSpec { min: -12.0, max: 12.0, step: 0.5 };
 
-/// A fan's curve, temperature to speed: its middle point at the canvas's centre, where the harness puts the pointer.
 fn fan(selected: usize) -> Cell {
     let state = if selected == 0 { State::Hover } else { State::Rest };
     fan_in(state, selected)

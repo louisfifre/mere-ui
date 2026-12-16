@@ -1,20 +1,16 @@
 use crate::Value;
 use std::fmt;
 
-/// A type that can turn itself into a `Value`.
 pub trait Encode {
     fn encode(&self) -> Value;
 }
 
-/// A type that can be read back from a `Value`.
 pub trait Decode: Sized {
     fn decode(value: &Value) -> Result<Self, DecodeError>;
 }
 
-/// Where in the document decoding failed and what was expected: `$.places[2].name: expected a string`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecodeError {
-    // Innermost first: segments are added as decoding unwinds, and printed in reverse.
     segments: Vec<Segment>,
     what: String,
 }
@@ -67,7 +63,6 @@ impl fmt::Display for DecodeError {
 
 impl std::error::Error for DecodeError {}
 
-/// The member `key` of an object, decoded; the error carries the key in its path.
 pub fn field<T: Decode>(object: &Value, key: &str) -> Result<T, DecodeError> {
     let members = object.as_object().ok_or_else(|| DecodeError::new("expected an object"))?;
     match members.iter().find(|(k, _)| k == key) {
@@ -76,7 +71,6 @@ pub fn field<T: Decode>(object: &Value, key: &str) -> Result<T, DecodeError> {
     }
 }
 
-/// The same, giving `default` when the member is missing or null.
 pub fn field_or<T: Decode>(object: &Value, key: &str, default: T) -> Result<T, DecodeError> {
     match object.get(key) {
         None | Some(Value::Null) => {
@@ -122,7 +116,6 @@ impl Decode for f32 {
     }
 }
 
-// A whole number the writer can carry exactly, beyond which a double no longer counts units.
 const EXACT: f64 = 9007199254740992.0;
 
 fn integer(value: &Value) -> Result<i64, DecodeError> {

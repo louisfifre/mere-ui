@@ -1,4 +1,3 @@
-//! What the picture tests share: drawing a list offscreen at scale 1 and writing it under `target/tmp`.
 
 use std::path::PathBuf;
 
@@ -7,8 +6,6 @@ use mere_draw::DrawList;
 use mere_math::Color;
 use mere_win32::Renderer;
 
-/// Draws `list` on a `w` x `h` image, writes it as `name` under the test temp dir and returns the path.
-/// Fails if the image is all one colour: then nothing was drawn.
 pub fn write_picture(list: &DrawList, w: u32, h: u32, name: &str) -> PathBuf {
     let mut r = Renderer::offscreen(w, h, 1.0).expect("offscreen renderer");
     r.begin(Color::hex(0x101214));

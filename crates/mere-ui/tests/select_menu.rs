@@ -1,4 +1,3 @@
-//! The select's menu: opening, picking, closing, and lying over a clip.
 
 use mere_app::{Button, Event, Key, Mods};
 use mere_draw::{Cmd, DrawList};
@@ -38,7 +37,6 @@ impl Page {
         let (chosen, disabled, in_scroll) = (&mut self.chosen, self.disabled, self.in_scroll);
         let (clicks, last, under) = (&mut self.clicks, &mut self.last, &mut self.under);
         let mut body = |ui: &mut Ui| {
-            // A button above the select: a press that closes the menu must not click it.
             if !in_scroll {
                 let r = ui.action_with("above", "Above", ActionLook::Plain, ActionOpts::default());
                 *under = Some(r.id);
@@ -84,13 +82,11 @@ impl Page {
         self.click(Vec2::new(b.x + 20.0, b.y + 10.0));
     }
 
-    /// The top of row `i` of the open menu.
     fn row_top(&self, i: usize) -> f32 {
         let b = self.box_rect();
         b.y + b.h + GAP_TIGHT + LIST_PAD + i as f32 * LIST_ROW
     }
 
-    /// The point on row `i` of the open menu.
     fn row(&self, i: usize) -> Vec2 {
         Vec2::new(self.box_rect().x + 30.0, self.row_top(i) + LIST_ROW / 2.0)
     }
@@ -161,7 +157,6 @@ fn escape_closes() {
     let mut p = Page::new();
     p.open();
     assert!(p.last.unwrap().open);
-    // The application can tell that Escape is the menu's.
     assert!(p.ui.menu_open());
     p.ui.event(&Event::Key { key: Key::Escape, mods: Mods::default() });
     assert!(!p.ui.menu_open());
@@ -178,7 +173,6 @@ fn the_menu_is_drawn_outside_a_scroll_areas_clip() {
     p.frame();
     p.open();
     assert!(p.last.unwrap().open);
-    // The scroll area is 40 px tall, the menu is 88: its ground fill must come at clip depth 0.
     let t = Theme::dark();
     let mut depth = 0i32;
     let mut found = None;
@@ -208,14 +202,12 @@ fn a_disabled_select_does_not_open() {
 #[test]
 fn the_keyboard_opens_moves_and_picks_and_the_line_gets_the_focus_back() {
     let mut p = Page::new();
-    // A press gives the line the focus and opens the list on the chosen row; Escape closes it.
     p.open();
     p.ui.event(&Event::Key { key: Key::Escape, mods: Mods::default() });
     p.frame();
     assert!(!p.last.unwrap().open);
     let line = p.last.unwrap().resp.id;
     assert_eq!(p.ui.focused(), Some(line), "the closed list gives the focus back to its line");
-    // Space opens it again, Down moves to the next row, Space picks it and closes.
     p.ui.event(&Event::Char { ch: ' ' });
     p.frame();
     assert!(p.last.unwrap().open, "Space on the line opens the list");
@@ -229,7 +221,6 @@ fn the_keyboard_opens_moves_and_picks_and_the_line_gets_the_focus_back() {
     assert_eq!(p.ui.focused(), Some(line));
 }
 
-/// A text cut short in a narrow select stops `gap` before the chevron: the chevron's one rule, whatever the trigger.
 #[test]
 fn a_cut_text_keeps_its_gap_before_the_chevron() {
     let mut ui = Ui::new(Theme::dark());

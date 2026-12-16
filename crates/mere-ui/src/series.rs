@@ -1,16 +1,3 @@
-//! Values over time: one `trend_row` per series, its plot a crisp line, the whole graph one hover area whose
-//! pointer share picks an instant. It comes from the run history of the world preview (a figure's name, its value
-//! at the pointed run or the last, a plot where each series is scaled between its own lowest and highest values, a
-//! gap where a value is missing, a "now" line at the pointed index), kept with generic data.
-//!
-//! Drawn for the pixel style: the lines are `crisp_polyline_in` through whole pixels (no grey of antialiasing, one
-//! sharp square per pixel under an integer scale), cut at the plot's edge when a fixed range leaves a value
-//! outside it; the "now" line and the mark of the pointed value are whole pixels too. The plot's commands assume
-//! the graph stands on a whole pixel, as every card and panel of the kit does (text lines and gaps are whole).
-//!
-//! The kit holds no state: the caller owns the values and learns the pointed instant from `SeriesResp`, to show it
-//! elsewhere (a time, a second graph). The series are plain numbers, so that this crate depends on no source of
-//! measures: the application turns its readings into `Series`.
 
 use mere_app::Cursor;
 use mere_draw::{Cmd, DrawList};
@@ -22,29 +9,20 @@ use crate::list::PLOT_H;
 use crate::tokens::{GAP, POINT_HALF};
 use crate::ui::Ui;
 
-/// One series: its values sampled at the instants every series of the graph shares, oldest first.
 pub struct Series<'a> {
     pub name: &'a str,
-    /// Written after the value, after one space; "" writes none.
     pub unit: &'a str,
-    /// Decimals the value is written with.
     pub decimals: usize,
-    /// None where no value was read: the line breaks there.
     pub values: &'a [Option<f64>],
-    /// The axis's low and high values; None scales the series between its own lowest and highest values.
     pub range: Option<(f64, f64)>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SeriesResp {
-    /// The column holding the rows.
     pub id: Id,
-    /// The instant the pointer points at, as an index into the values; None when the pointer is not over the graph.
     pub pointed: Option<usize>,
 }
 
-/// The pixel column of index `i` of `len`, as the centre of a whole pixel: the first index at the left edge and
-/// the last at the right one.
 fn x_of(i: usize, len: usize, w: f32) -> f32 {
     if len < 2 { 0.5 } else { (i as f32 * (w - 1.0) / (len - 1) as f32).round() + 0.5 }
 }
@@ -53,8 +31,6 @@ fn y_of(share: f64, h: f32) -> f32 {
     ((1.0 - share as f32) * (h - 1.0)).round() + 0.5
 }
 
-/// The axis a series is drawn on: the given range, else its own extremes, widened by 1 each way when flat (a
-/// constant series sits in the middle instead of dividing by nothing).
 fn axis(values: &[Option<f64>], range: Option<(f64, f64)>) -> Option<(f64, f64)> {
     let (lo, hi) = match range {
         Some(r) => r,
@@ -67,9 +43,6 @@ fn axis(values: &[Option<f64>], range: Option<(f64, f64)>) -> Option<(f64, f64)>
     Some(if hi - lo < 1e-9 { (lo - 1.0, hi + 1.0) } else { (lo, hi) })
 }
 
-/// The lines a series draws in a plot of `w` x `h` logical pixels: one list of points per run of known values,
-/// each point the centre of a whole pixel. A value beyond a fixed range is not clamped: it lands outside the plot
-/// and the drawing cuts it there.
 pub fn series_lines(values: &[Option<f64>], range: Option<(f64, f64)>, w: f32, h: f32) -> Vec<Vec<Vec2>> {
     let mut lines: Vec<Vec<Vec2>> = Vec::new();
     let Some((lo, hi)) = axis(values, range) else { return lines };
@@ -91,9 +64,6 @@ pub fn series_lines(values: &[Option<f64>], range: Option<(f64, f64)>, w: f32, h
     lines
 }
 
-/// One row per series under `key`, `width` wide, and the instant the pointer points at: the crosshair cursor over
-/// the graph, a "now" line and a mark on each series at that instant, and each row's value read there (the last
-/// one while the pointer is away).
 pub fn series_graph(ui: &mut Ui, key: &str, series: &[Series], width: f32) -> SeriesResp {
     let len = series.iter().map(|s| s.values.len()).max().unwrap_or(0);
     let (muted, text) = (ui.theme().muted, ui.theme().text);
@@ -130,7 +100,6 @@ pub fn series_graph(ui: &mut Ui, key: &str, series: &[Series], width: f32) -> Se
             if let (Some(i), Some(v)) = (pointed, pointed.and_then(|i| s.values.get(i).copied().flatten())) {
                 if let Some((lo, hi)) = axis(s.values, s.range) {
                     let (x, y) = (x_of(i, s.values.len(), width), y_of((v - lo) / (hi - lo), PLOT_H));
-                    // The cell of the point, so that the square is centred on its pixel.
                     let (cx, cy) = (x.floor(), y.floor());
                     list.fill(Rect::new(cx - POINT_HALF, cy - POINT_HALF, 2.0 * POINT_HALF + 1.0, 2.0 * POINT_HALF + 1.0), text);
                 }

@@ -27,7 +27,6 @@ fn days_round_trip_over_twenty_thousand_years() {
         let (y, m, d) = civil_from_days(days);
         assert_eq!(days_from_civil(y, m, d), days);
         assert!((1..=12).contains(&m) && d >= 1 && d <= days_in_month(y, m));
-        // consecutive: the next day is the following day of the month, or the first of the next
         let (py, pm, pd) = prev;
         if d == 1 {
             assert_eq!(pd, days_in_month(py, pm));

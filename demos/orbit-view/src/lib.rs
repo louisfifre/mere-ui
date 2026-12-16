@@ -1,6 +1,3 @@
-//! The orbit view's demo: a UV sphere seen through `Ui::orbit_view`, turned by a drag and zoomed by the wheel.
-//! The planets of the game are generated at runtime and have no texture file, so the demo generates both the
-//! sphere and its checker the same way: the picture needs no asset and shows every turn of the camera.
 
 use mere_app::{App, Event, Gfx};
 use mere_draw::ImageId;
@@ -12,8 +9,6 @@ use std::f32::consts::PI;
 
 const RADIUS: f32 = 100.0;
 
-/// A sphere centred at the origin, y up. The seam column is stored twice so that u runs from 0 to 1. The
-/// triangles are counter-clockwise seen from outside, though the renderer culls nothing.
 pub fn uv_sphere(radius: f32, rings: u32, segments: u32) -> (Vec<Vertex>, Vec<u32>) {
     let mut vertices = Vec::with_capacity(((rings + 1) * (segments + 1)) as usize);
     for ring in 0..=rings {
@@ -39,7 +34,6 @@ pub fn uv_sphere(radius: f32, rings: u32, segments: u32) -> (Vec<Vertex>, Vec<u3
     (vertices, indices)
 }
 
-/// RGBA, an equirectangular checker of 8 columns by 4 rows in two colours.
 pub fn texture(width: u32, height: u32) -> Vec<u8> {
     const A: [u8; 3] = [0x3d, 0x7a, 0x5c];
     const B: [u8; 3] = [0x2b, 0x4f, 0x8a];
@@ -63,12 +57,10 @@ pub struct Demo {
 impl Demo {
     pub fn new() -> Demo {
         let mut orbit = Orbit::new(Vec3::default(), Vec3::new(0.0, 300.0, 400.0));
-        // The wheel must not carry the camera into the sphere.
         orbit.min_distance = 150.0;
         Demo { ui: Ui::new(Theme::dark()), view: OrbitView::new(orbit), id: None, size: Vec2::default() }
     }
 
-    /// Lets the camera's glide arrive at once.
     pub fn settle(&mut self) {
         self.view.orbit.step(10.0);
     }

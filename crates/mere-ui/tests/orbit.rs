@@ -1,4 +1,3 @@
-//! The orbit view turns and zooms an `Orbit` exactly as `Orbit`'s own methods do.
 
 use mere_app::{Button, Event};
 use mere_layout::{Dim, Edges, Style};
@@ -12,7 +11,6 @@ fn start() -> Orbit {
     Orbit::new(Vec3::default(), Vec3::new(0.0, 300.0, 400.0))
 }
 
-/// A 200 x 100 view inside a padded box; returns its rect.
 fn frame(ui: &mut Ui, view: &mut OrbitView) -> mere_math::Rect {
     ui.begin_frame(SIZE);
     let mut id = None;
@@ -82,7 +80,6 @@ fn the_wheel_zooms_only_when_allowed() {
         let c = Vec2::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
         ui.event(&Event::PointerMoved { pos: c });
         frame(&mut ui, &mut view);
-        // The event's delta is the notches `Input::feed` adds to `wheel`.
         ui.event(&Event::Wheel { pos: c, delta: 1.0 });
         frame(&mut ui, &mut view);
         let mut expected = start();

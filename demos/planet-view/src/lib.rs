@@ -1,5 +1,3 @@
-//! A sphere coloured from one card of a JSON card file, seen through `Ui::orbit_view`. The texture comes from
-//! the card's words (`colours`), read by a reduced JSON reader (`card`).
 
 pub mod card;
 pub mod colours;
@@ -16,7 +14,6 @@ const RADIUS: f32 = 100.0;
 pub const TEX_W: u32 = 512;
 pub const TEX_H: u32 = 256;
 
-/// The card of `name` (the first when `None`) in a card file's text.
 pub fn pick_card(text: &str, name: Option<&str>) -> Result<card::Json, String> {
     let root = card::parse(text)?;
     let cards = root.get("cards").and_then(card::Json::as_arr).ok_or("no \"cards\" array")?;
@@ -30,7 +27,6 @@ pub fn pick_card(text: &str, name: Option<&str>) -> Result<card::Json, String> {
     }
 }
 
-/// A sphere centred at the origin, y up. The seam column is stored twice so that u runs from 0 to 1.
 pub fn uv_sphere(radius: f32, rings: u32, segments: u32) -> (Vec<Vertex>, Vec<u32>) {
     let mut vertices = Vec::with_capacity(((rings + 1) * (segments + 1)) as usize);
     for ring in 0..=rings {
@@ -67,14 +63,11 @@ pub struct Demo {
 impl Demo {
     pub fn new(texture: Vec<u8>) -> Demo {
         let mut orbit = Orbit::new(Vec3::default(), Vec3::new(0.0, 300.0, 400.0));
-        // The wheel must not carry the camera into the sphere.
         orbit.min_distance = 150.0;
-        // A planet has no ground to keep above, so the camera may also look from under its equator.
         orbit.set_tilt(-mere_mesh::TILT_LIMIT, mere_mesh::TILT_LIMIT);
         Demo { ui: Ui::new(Theme::dark()), view: OrbitView::new(orbit), id: None, size: Vec2::default(), texture }
     }
 
-    /// Lets the camera's glide arrive at once.
     pub fn settle(&mut self) {
         self.view.orbit.step(10.0);
     }

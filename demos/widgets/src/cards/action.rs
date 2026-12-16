@@ -1,11 +1,8 @@
-//! The Button card: seven looks in rest, hover, held and disabled; a look without a state leaves its cell
-//! empty (components/Button/preview.html).
 
 use mere_ui::{ActionLook, ActionOpts, Theme, Ui};
 
 use super::{Block, Card, Cell, State, render};
 
-/// The four columns of a row: rest, hover, held, disabled. `skip` names the columns the preview leaves empty.
 fn row(word: &'static str, look: ActionLook, skip: &[usize]) -> Vec<Option<Cell>> {
     let states = [(State::Rest, false), (State::Hover, false), (State::Held, false), (State::Rest, true)];
     states

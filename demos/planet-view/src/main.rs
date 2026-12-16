@@ -1,6 +1,3 @@
-//! The planet view's demo. `planet-view` opens the window; `planet-view --shot PATH [--width PX] [--height PX]
-//! [--turn PX]` writes one offscreen picture and exits, `--turn` first dragging the sphere that many pixels to
-//! the right through the same pointer path as the window.
 
 use mere_app::{App, Button, Event};
 use mere_log::{Level, observe};

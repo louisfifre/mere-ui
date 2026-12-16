@@ -1,5 +1,3 @@
-//! The saver as an application of the kit: the core's entry drawn by the dissolve shader over whatever is
-//! under the window, then the core's scene as glyphs on black.
 
 use mere_app::{App, Event, Gfx, WindowRequest};
 use mere_draw::{Cmd, Dissolve, DissolveView, DrawList, ImageId, TimesId, Weight};
@@ -8,7 +6,6 @@ use screensaver::{Frame, Params, Saver};
 use std::time::Instant;
 
 pub enum Clock {
-    /// Seconds count from the first frame, which sets the instant.
     Live(Option<Instant>),
     Fixed(f64),
 }
@@ -19,7 +16,6 @@ pub enum Desktop {
     Dark,
 }
 
-/// Frames and intervals of one phase, to read the frame rate on a real card.
 #[derive(Default)]
 struct Intervals {
     frames: u32,
@@ -58,7 +54,6 @@ pub struct SaverApp {
 }
 
 impl SaverApp {
-    /// `desktop`: a stand-in desktop drawn under the entry, for offscreen pictures; None in the window, where the live desktop shows through.
     pub fn new(seed: u64, params: Params, clock: Clock, desktop: Option<Desktop>) -> SaverApp {
         SaverApp {
             seed,
@@ -78,23 +73,19 @@ impl SaverApp {
         }
     }
 
-    /// The window closes by itself this many seconds after its first frame.
     pub fn with_close_after(mut self, seconds: f64) -> SaverApp {
         self.close_after = Some(seconds);
         self
     }
 
-    /// The core, once `start` has run.
     pub fn saver(&self) -> Option<&Saver> {
         self.saver.as_ref()
     }
 
-    /// Moves a fixed clock, so a test can draw many frames without preparing the core again.
     pub fn set_fixed(&mut self, seconds: f64) {
         self.clock = Clock::Fixed(seconds);
     }
 
-    /// The intervals between frames, the entry's and the scene's apart.
     pub fn timing(&self) -> String {
         format!("{}; {}", self.entry_times.text("entry"), self.scene_times.text("scene"))
     }
@@ -137,7 +128,6 @@ impl App for SaverApp {
         let in_entry = t < saver.entry_end();
         let at = Instant::now();
         if let Some((before, was_entry)) = self.last {
-            // The gap belongs to the phase the previous frame was in.
             let gap = at.duration_since(before).as_secs_f64();
             if was_entry { self.entry_times.add(gap) } else { self.scene_times.add(gap) }
         }
@@ -172,7 +162,6 @@ impl App for SaverApp {
                     if c.glyph == ' ' {
                         continue;
                     }
-                    // 0.6 em is IBM Plex Mono's advance and 1.3 em its line box: an approximation, the scene is not final.
                     let x = (col as f32 * cell + (cell - 0.6 * glyph) / 2.0) / scale;
                     let y = (row as f32 * cell + (cell - 1.3 * glyph) / 2.0) / scale;
                     let g = c.grey as f32 / 255.0;
@@ -201,7 +190,6 @@ impl App for SaverApp {
     }
 }
 
-/// A stand-in desktop of `width` x `height` pixels, RGBA rows, opaque.
 pub fn stand_in(desktop: Desktop, width: u32, height: u32) -> Vec<u8> {
     let (stops, window, border, band): ([u32; 3], u32, u32, u32) = match desktop {
         Desktop::Light => ([0x6f86a3, 0x9aa3ad, 0xc9b896], 0xe9e9ea, 0x8a8f96, 0xd3d6da),

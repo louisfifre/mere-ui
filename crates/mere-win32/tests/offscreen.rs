@@ -1,4 +1,3 @@
-//! Step 1 check: clear colour, one flat triangle, a hairline frame and a line of text, offscreen, to a PNG.
 
 use mere_app::{App, Event, Gfx};
 use mere_draw::DrawList;
@@ -9,8 +8,6 @@ struct Sheet;
 
 impl App for Sheet {
     fn start(&mut self, gfx: &mut dyn Gfx) {
-        // Clip-space corners, so the identity matrix is the whole camera. Depth 0.5: reversed depth is
-        // cleared to 0, and a nearer value is greater.
         let v = |x, y| Vertex { pos: [x, y, 0.5], uv: [0.0, 0.0] };
         gfx.upload_mesh(MeshId(1), &[v(-0.6, -0.6), v(0.0, 0.7), v(0.6, -0.6)], &[0, 1, 2]);
     }
@@ -53,7 +50,6 @@ fn offscreen_frame_shows_clear_triangle_frame_and_text() {
     assert_eq!(px(w / 2, h / 2 + 40), [0xe8, 0xa3, 0x3d], "triangle fill");
     assert_eq!(px(20, 50), [0xec, 0xec, 0xec], "hairline frame is one crisp pixel");
     assert_eq!(px(21, 50), [0x1a, 0x24, 0x33], "and no blur beside it");
-    // Text: some pixel in its box differs from the ground.
     let inked = (32..200).any(|x| (30..50).any(|y| px(x, y) != [0x1a, 0x24, 0x33]));
     assert!(inked, "text drew something");
 }
@@ -65,7 +61,6 @@ fn offscreen_frame_at_scale_two() {
 
 const GROUND: [u8; 3] = [0x1a, 0x24, 0x33];
 
-/// An application drawing whatever `draw` says over one triangle, to test one thing at a time.
 struct Scene {
     triangle: [[f32; 2]; 3],
     draw: fn(&mut dyn Gfx, f32, f32),
@@ -104,15 +99,12 @@ fn flat_triangle(gfx: &mut dyn Gfx, w: f32, h: f32) {
 #[test]
 fn a_slanted_edge_has_intermediate_pixels() {
     let (w, h) = (320u32, 240u32);
-    // The right side climbs gently, so each row crosses it at a fractional pixel: without multisampling
-    // every pixel is either the fill or the ground, with it the crossing pixels are blends.
     let mut scene = Scene { triangle: [[-0.7, -0.7], [0.55, 0.8], [0.7, -0.7]], draw: |g, w, h| flat_triangle(g, w, h) };
     let rgba = scene_shot(&mut scene, w, h, 1.0, "msaa_edge.png");
     let fill = [0xe8, 0xa3, 0x3d];
     let blended = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).filter(|&(x, y)| {
         let i = ((y * w + x) * 4) as usize;
         let p = [rgba[i], rgba[i + 1], rgba[i + 2]];
-        // Strictly between ground and fill on the red channel, and not a colour of either.
         p != GROUND && p != fill && p[0] > GROUND[0] && p[0] < fill[0]
     });
     assert!(blended.count() > 50, "an antialiased edge leaves many blended pixels");
@@ -149,7 +141,6 @@ fn a_hairline_is_one_logical_pixel_wide() {
 #[test]
 fn a_short_rgba_is_refused() {
     let mut r = mere_win32::Renderer::offscreen(64, 64, 1.0).expect("renderer");
-    // A mesh covering the target and textured by image 7, which is only uploaded when the data is whole.
     let v = |x, y| Vertex { pos: [x, y, 0.5], uv: [0.5, 0.5] };
     r.upload_mesh(MeshId(1), &[v(-1.0, -1.0), v(-1.0, 3.0), v(3.0, -1.0)], &[0, 1, 2]);
     let draw = |r: &mut mere_win32::Renderer| {
@@ -159,7 +150,7 @@ fn a_short_rgba_is_refused() {
         let rgba = r.read_rgba().unwrap();
         [rgba[(32 * 64 + 32) * 4], rgba[(32 * 64 + 32) * 4 + 1], rgba[(32 * 64 + 32) * 4 + 2]]
     };
-    r.upload_image(mere_draw::ImageId(7), 2, 2, &[255, 0, 0, 255]); // 4 bytes for 16 expected
+    r.upload_image(mere_draw::ImageId(7), 2, 2, &[255, 0, 0, 255]);
     assert_eq!(draw(&mut r), GROUND, "the short image was not stored");
     r.upload_image(mere_draw::ImageId(7), 2, 2, &[255, 0, 0, 255].repeat(4));
     assert_eq!(draw(&mut r), [255, 0, 0], "a whole image works");
@@ -185,7 +176,6 @@ fn no_seam_at_the_middle_column() {
         for y in [60, 150, 240] {
             let (a, b, c) = (at(w / 2 - 2, y), at(w / 2 - 1, y), at(w / 2, y));
             println!("{w}x{h} y={y}: {a:?} {b:?} {c:?}");
-            // The scene is uniform across a row inside the triangle (a plate or a plain fill).
             assert_eq!(a, b, "{w}x{h} y={y}: columns {} and {}", w / 2 - 2, w / 2 - 1);
             assert_eq!(b, c, "{w}x{h} y={y}: columns {} and {}", w / 2 - 1, w / 2);
         }
@@ -194,9 +184,6 @@ fn no_seam_at_the_middle_column() {
 
 #[test]
 fn a_uniform_texture_on_a_big_triangle_has_no_seam_either() {
-    // The relief's seam at x = width/2 was a texel edge of the map (the grid's middle falls exactly between
-    // two samples, and the camera looks along it), not the renderer. A texture of one colour proves the
-    // renderer adds none: a triangle covering the whole target, nearest-sampled, must be uniform.
     let (w, h) = (480u32, 320u32);
     let mut r = mere_win32::Renderer::offscreen(w, h, 1.0).expect("renderer");
     let v = |x: f32, y: f32, u: f32, t: f32| Vertex { pos: [x, y, 0.5], uv: [u, t] };
@@ -223,7 +210,6 @@ fn a_clip_cuts_what_is_drawn_inside_it() {
             list.push_clip(Rect::new(20.0, 20.0, 40.0, 40.0));
             list.fill(Rect::new(0.0, 0.0, 100.0, 100.0), Color::hex(0xff0000));
             list.pop_clip();
-            // After the pop the clip is gone: this strip is drawn whole.
             list.fill(Rect::new(0.0, 90.0, 100.0, 10.0), Color::hex(0x0000ff));
             g.draw_list(&list);
         },
@@ -241,7 +227,6 @@ fn a_clip_cuts_what_is_drawn_inside_it() {
 
 #[test]
 fn a_clip_never_popped_still_draws() {
-    // Direct2D refuses EndDraw with a clip open: the renderer closes it, and the frame is drawn.
     let (w, h) = (100u32, 100u32);
     let mut scene = Scene {
         triangle: [[0.0; 2]; 3],
@@ -265,7 +250,6 @@ fn a_clip_never_popped_still_draws() {
 fn image_nearest_blocks() {
     use mere_draw::ImageId;
     let (w, h) = (64u32, 64u32);
-    // 16 distinct colours, row-major, opaque.
     let texel = |i: usize| [(i * 15 + 10) as u8, (255 - i * 13) as u8, ((i * 37) % 256) as u8];
     let mut scene = Scene {
         triangle: [[0.0; 2]; 3],
@@ -290,7 +274,6 @@ fn image_nearest_blocks() {
     let mut checked = 0;
     for y in 10..42u32 {
         for x in 10..42u32 {
-            // Pixel centre in texel space; skip pixels whose centre lies within 1 px of a block edge.
             let (cx, cy) = (x as f32 + 0.5 - 10.0, y as f32 + 0.5 - 10.0);
             let near = |c: f32| {
                 let m = c % 8.0;
@@ -313,7 +296,6 @@ fn fill_scene(rows: fn(&mut dyn Gfx, f32, f32), w: u32, h: u32, scale: f32) -> V
     mere_win32::shot(&mut scene, w, h, scale).expect("offscreen frame")
 }
 
-/// F1: a rule one DIP thick is whole device rows at any scale, exactly the colour, nothing grey beside it.
 #[test]
 fn f1_a_one_dip_fill_is_whole_device_rows() {
     let rule: fn(&mut dyn Gfx, f32, f32) = |gfx, _, _| {
@@ -338,7 +320,6 @@ fn f1_a_one_dip_fill_is_whole_device_rows() {
     }
 }
 
-/// F2: a box with fractional edges covers whole pixels: columns 10..30 at scale 1, no partial pixel.
 #[test]
 fn f2_a_fractional_fill_covers_whole_pixels() {
     let boxed: fn(&mut dyn Gfx, f32, f32) = |gfx, _, _| {
@@ -352,7 +333,6 @@ fn f2_a_fractional_fill_covers_whole_pixels() {
         for x in 0..w {
             let i = ((y * w + x) * 4) as usize;
             let want = if (10..31).contains(&x) && (5..15).contains(&y) { [0xec; 3] } else { GROUND };
-            // 10.4 rounds to 10 and 30.7 rounds to 31: columns 10..31.
             assert_eq!([rgba[i], rgba[i + 1], rgba[i + 2]], want, "pixel ({x}, {y})");
         }
     }

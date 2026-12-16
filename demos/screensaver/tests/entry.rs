@@ -17,7 +17,6 @@ fn painted(e: &Entry, t: f64) -> Vec<Shade> {
     out
 }
 
-/// The range a number setting's slider covers.
 fn range_of(name: &str) -> (f32, f32) {
     match ENTRY_SETTINGS.iter().find(|s| s.name == name).unwrap_or_else(|| panic!("no setting {name}")).kind {
         Kind::Number { min, max, .. } => (min, max),
@@ -29,15 +28,12 @@ fn look_of(p: &Params) -> Look {
     Look::new(p)
 }
 
-/// Sets a curve setting's four fields.
 fn set_curve(p: &mut Params, name: &str, c: [f32; 4]) {
     for (k, v) in ["x1", "y1", "x2", "y2"].iter().zip(c) {
         p.set(&format!("{name}_{k}"), v).unwrap();
     }
 }
 
-/// Curves at the ends of what a person can set: linear, a start as fast as it gets, a start as slow as it gets,
-/// a step in the middle, and the presets' own.
 const CURVES: [[f32; 4]; 6] = [
     [0.0, 0.0, 1.0, 1.0],
     [0.0, 1.0, 0.0, 1.0],
@@ -47,9 +43,6 @@ const CURVES: [[f32; 4]; 6] = [
     [0.55, 0.05, 0.9, 0.55],
 ];
 
-/// The defaults, every entry variant, and the ends of the sliders: the darkening's time and curve at one bit and
-/// at eight, the spread's curve, four starting places, the most wobble and roughness. What the guarantees must
-/// hold over.
 fn settings() -> Vec<(String, Params)> {
     let mut all: Vec<(String, Params)> = vec![("defaults".into(), Params::default())];
     all.extend(ENTRY_VARIANTS.iter().map(|v| (v.name.to_string(), v.params())));
@@ -93,9 +86,7 @@ fn every_setting_is_one_value_with_one_sentence() {
             }
         }
     }
-    // No parameter of the entry is a pair any more.
     assert!(names.iter().all(|n| !(n.starts_with("entry_") && (n.ends_with("_min") || n.ends_with("_max")) && !n.starts_with("entry_circuit_run"))), "{names:?}");
-    // The two main settings first, at their defaults: one bit, 2 px.
     assert_eq!((ENTRY_SETTINGS[0].name, ENTRY_SETTINGS[1].name), ("entry_bits", "entry_grain_px"));
     let d = Params::default();
     assert_eq!((d.entry_bits, d.entry_grain_px, d.entry_starts), (1, 2, 1));
@@ -103,10 +94,6 @@ fn every_setting_is_one_value_with_one_sentence() {
 
 #[test]
 fn a_curve_never_runs_back_and_its_table_holds_the_bezier() {
-    // Over a grid of every curve a person can set (each number in steps of 0.125), the table starts at 0, ends at
-    // 1 and never goes down. The line between its values stays within 0.07 of the true Bezier wherever the curve
-    // is no steeper than 4 at that place (measured 0.064 on 2026-12-01, next to the sharpest bends a person can
-    // set), and within 0.005 for the presets' curves; a linear curve reads as itself.
     let g: Vec<f32> = (0..=8).map(|k| k as f32 / 8.0).collect();
     let mut worst = 0.0f64;
     for &x1 in &g {
@@ -118,7 +105,6 @@ fn a_curve_never_runs_back_and_its_table_holds_the_bezier() {
                         assert!(t[0] == 0.0 && t[curve::SAMPLES] == 1.0, "{c:?}");
                         assert!(t.windows(2).all(|w| w[1] >= w[0]), "{c:?}: the table goes down");
                     }
-                    // The true curve, densely, in double precision; compared where it is gentle.
                     let t = c.table();
                     let preset = CURVES[4..].iter().any(|p| *p == [x1, y1, x2, y2]);
                     let b = |s: f64, p1: f32, p2: f32| 3.0 * (1.0 - s) * (1.0 - s) * s * p1 as f64 + 3.0 * (1.0 - s) * s * s * p2 as f64 + s * s * s;
@@ -147,8 +133,6 @@ fn a_curve_never_runs_back_and_its_table_holds_the_bezier() {
 
 #[test]
 fn the_presets_curves_keep_the_former_laws() {
-    // One-bit's darkening is the second round's 1 - (1 - x)^1.7 (its bend drawn from 1.4 to 2, at the middle);
-    // the circuit's spread is the fourth round's front, whose share of the way c was reached at c^0.7 of its time.
     let one = Look::new(&entry_variant("one-bit").unwrap().params());
     let circuit = Curve::of(&entry_variant("circuit").unwrap().params(), "entry_spread_curve").inverse_table();
     let (mut a, mut b) = (0.0f32, 0.0f32);
@@ -176,7 +160,6 @@ fn the_grain_is_set_in_device_pixels() {
     let e = Entry::new(1, &p, 3840, 2160);
     assert_eq!((e.grain, e.cols, e.rows), (4, 960, 540));
 
-    // `set` keeps a count at 1 or more, so a 0 is written to the field directly.
     p.entry_grain_px = 0;
     let e = Entry::new(1, &p, 3840, 2160);
     assert_eq!((e.grain, e.cols, e.rows), (1, 3840, 2160));
@@ -185,8 +168,6 @@ fn the_grain_is_set_in_device_pixels() {
 
 #[test]
 fn the_settings_leave_the_organic_spread_alone() {
-    // Moving any setting but the style plays the same spread again; it never solves another one. The circuit's
-    // starting places' count is part of its spread (its coarse map is solved from them).
     let mut p = Params::default();
     let a = Spread::new(3, &p, W, H);
     for (n, v) in [("entry_grain_px", 1.0), ("entry_roughness", 2.0), ("entry_bits", 8.0), ("entry_seconds", 2.0), ("entry_starts", 4.0), ("entry_wobble", 1.0), ("entry_start_gap", 0.0), ("entry_darken_seconds", 0.1)] {
@@ -200,9 +181,6 @@ fn the_settings_leave_the_organic_spread_alone() {
 
 #[test]
 fn the_entry_starts_at_one_drawn_place() {
-    // By default one starting place: the grains the front reaches first, within 20 ms of the first, stand within
-    // an eighth of the screen of it. Over 40 seeds the places fall on every side, at corners and inside. With four
-    // places asked and no gap, each of them is reached at once.
     let mut sides = Vec::new();
     let (mut corners, mut insides) = (0, 0);
     for style in [0.0, 1.0, 2.0] {
@@ -247,7 +225,6 @@ fn the_entry_starts_at_one_drawn_place() {
 
 #[test]
 fn the_entry_only_grows_and_only_darkens() {
-    // Small, so that every setting can be stepped through at 30 steps a second in a debug build.
     let (w, h) = (480, 270);
     for (name, p) in settings() {
         let s = Saver::new(3, &p, w, h);
@@ -271,7 +248,6 @@ fn the_entry_only_grows_and_only_darkens() {
             }
             counts.push(n);
         }
-        // Every window of one second must hold a strict growth, until everything is reached.
         let full = e.arrivals().len();
         for k in 0..counts.len().saturating_sub(30) {
             if counts[k] < full {
@@ -305,8 +281,6 @@ fn every_setting_starts_on_the_desktop() {
     }
 }
 
-/// The colour over a desktop of grey `under`, averaged over the 16 spots of the dither: what the eye sees of a
-/// 4 x 4 block of grains.
 fn block(look: &Look, since: f32, under: f32) -> f32 {
     (0..16u32)
         .map(|b| {
@@ -318,8 +292,6 @@ fn block(look: &Look, since: f32, under: f32) -> f32 {
         / 16.0
 }
 
-/// The most a 4 x 4 block changes, over a black and a white desktop, between two instants `dt` apart, from
-/// before the front to just after black.
 fn largest_change(look: &Look, dt: f32) -> f32 {
     let mut worst = 0.0f32;
     let mut since = -0.5;
@@ -332,20 +304,14 @@ fn largest_change(look: &Look, dt: f32) -> f32 {
     worst
 }
 
-/// Above this, a change from one frame to the next at 60 Hz reads as a step: a tenth of the range.
 const STEP: f32 = 25.5;
 
-/// The steepest the darkening goes, in opacity a second.
 fn steepest(look: &Look) -> f32 {
     look.curve.windows(2).map(|w| (w[1] - w[0]) * curve::SAMPLES as f32).fold(0.0, f32::max) / look.darken
 }
 
 #[test]
 fn no_depth_has_a_step_unless_the_darkening_is_steep() {
-    // At every depth from one bit to eight, over the curves at the sliders' ends and the darkening's times, with
-    // and without the most passage grey, a 4 x 4 block changes by less than a tenth of the range in 1/60 s over a
-    // black or a white desktop whenever the curve is never steeper than 4 a second. A steeper one is a step by
-    // choice: the blob's sharp line behind its band, the circuit's grains that turn black at once.
     let dt = 1.0 / 60.0;
     let (_, grey) = range_of("entry_passage_grey");
     let mut checked = 0;
@@ -375,9 +341,6 @@ fn no_depth_has_a_step_unless_the_darkening_is_steep() {
 
 #[test]
 fn the_density_follows_the_curve_at_every_depth() {
-    // A 4 x 4 block shows the curve's opacity within 1/32 of one step at any depth: at one bit that is the share
-    // of black grains, the density; each bit more halves the step, so the block comes ever closer to the curve.
-    // And at one bit, a grain is only ever the desktop or black.
     for v in ["one-bit", "blob"] {
         for bits in 1..=8u32 {
             let look = Look { bits, ..look_of(&entry_variant(v).unwrap().params()) };
@@ -399,8 +362,6 @@ fn the_density_follows_the_curve_at_every_depth() {
 
 #[test]
 fn a_grain_passes_through_every_level_it_can_show() {
-    // One grain sampled at 60 a second: at a depth whose step is larger than the most the curve moves in a frame,
-    // it shows every level from the desktop to black; where a frame can cross two levels, at least half of them.
     for bits in 1..=8u32 {
         let look = Look { bits, ..look_of(&Params::default()) };
         let d = dither(1, 2);
@@ -426,7 +387,6 @@ fn a_grain_passes_through_every_level_it_can_show() {
 
 #[test]
 fn the_roughness_shakes_the_front_and_0_is_smooth() {
-    // How far apart two neighbouring grains are reached, on average: the roughness of the front.
     let shake = |r: f32| {
         let mut p = Params::default();
         p.set("entry_roughness", r).unwrap();
@@ -439,14 +399,11 @@ fn the_roughness_shakes_the_front_and_0_is_smooth() {
     let (none, half, full) = (shake(0.0), shake(0.5), shake(Params::default().entry_roughness));
     println!("neighbours apart: {:.1} ms at 0, {:.1} ms at 0.5, {:.1} ms at the default", none * 1e3, half * 1e3, full * 1e3);
     assert!(none < half && half < full, "{none} {half} {full}");
-    // At 0 only the coarse map's slope is left: a few milliseconds from one grain to the next.
     assert!(none < 0.01, "{none}");
 }
 
 #[test]
 fn the_circuit_eats_whole_squares_along_rows_and_columns() {
-    // At roughness 0 every grain of one circuit square turns at the same moment, and every square but the start's
-    // is reached from a neighbour straight across or straight down, never only from a diagonal one.
     let mut p = entry_variant("circuit").unwrap().params();
     p.set("entry_roughness", 0.0).unwrap();
     for seed in 0..6 {
@@ -507,7 +464,6 @@ fn same_seed_same_map() {
     }
 }
 
-/// Share of grains reached at moments more than `gap` seconds apart in the two maps.
 fn apart(a: &Entry, b: &Entry, gap: f32) -> f32 {
     let n = a.arrivals().iter().zip(b.arrivals()).filter(|(x, y)| (*x - *y).abs() > gap).count();
     n as f32 / a.arrivals().len() as f32
@@ -516,8 +472,6 @@ fn apart(a: &Entry, b: &Entry, gap: f32) -> f32 {
 #[test]
 fn different_seeds_give_clearly_different_maps() {
     let p = Params::default();
-    // Two seeds that start at the same corner differ only by the outline's lobes and lumps: least is measured at a
-    // quarter of a second apart, the mean at one second.
     let maps: Vec<Entry> = (0..24).map(|s| Entry::new(s, &p, W, H)).collect();
     let least = maps.windows(2).map(|w| apart(&w[0], &w[1], 0.25)).fold(1.0f32, f32::min);
     let shares: Vec<f32> = maps.windows(2).map(|w| apart(&w[0], &w[1], 1.0)).collect();

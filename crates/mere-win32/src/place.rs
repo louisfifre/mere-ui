@@ -1,9 +1,4 @@
-//! Where the window was left: the text a placement file holds, read back at the next start, and the check
-//! that keeps a window from reopening where no screen shows it. Pure, so it is tested without a window; the
-//! calls to the system that fill and apply it are in `window.rs`.
 
-/// What the system calls the normal placement: the rectangle the window has when it is neither maximised nor
-/// minimised, in the screen's physical pixels (the work area's coordinates), and whether it is maximised.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Placement {
     pub left: i32,
@@ -13,20 +8,14 @@ pub struct Placement {
     pub maximized: bool,
 }
 
-/// How much of the rectangle must lie on a screen for the window to be worth restoring there: enough to
-/// grab its bar and drag it back. A corner of one pixel would "intersect" and leave a window nobody can find.
 const MIN_SEEN_W: i32 = 64;
 const MIN_SEEN_H: i32 = 32;
 
 impl Placement {
-    /// One line: `left top right bottom maximized`, the last as 0 or 1. Plain numbers, so a person can read it
-    /// and a later version can add fields at the end.
     pub fn to_line(self) -> String {
         format!("{} {} {} {} {}\n", self.left, self.top, self.right, self.bottom, self.maximized as u8)
     }
 
-    /// Reads the line back. Anything else (empty, torn, a rectangle with no area, a flag that is not 0 or 1)
-    /// is `None`, and the window then opens where the system puts it. Fields past the fifth are ignored.
     pub fn parse(text: &str) -> Option<Placement> {
         let mut it = text.split_whitespace();
         let mut next = || it.next()?.parse::<i32>().ok();
@@ -39,19 +28,14 @@ impl Placement {
         (right > left && bottom > top).then_some(Placement { left, top, right, bottom, maximized })
     }
 
-    /// True when enough of the rectangle lies on one of the screens' work areas, each as
-    /// `[left, top, right, bottom]`.
     pub fn is_seen_on(self, screens: &[[i32; 4]]) -> bool {
         screens.iter().any(|s| {
             let w = self.right.min(s[2]) - self.left.max(s[0]);
             let h = self.bottom.min(s[3]) - self.top.max(s[1]);
-            // A rectangle smaller than the threshold needs only to be wholly inside.
             w >= MIN_SEEN_W.min(self.right - self.left) && h >= MIN_SEEN_H.min(self.bottom - self.top)
         })
     }
 
-    /// The same rectangle grown to at least `min` (width, height), anchored at its top left. A saved size
-    /// from an older, smaller minimum must not open a window the layout cannot fill.
     pub fn at_least(self, min: (i32, i32)) -> Placement {
         Placement { right: self.right.max(self.left + min.0), bottom: self.bottom.max(self.top + min.1), ..self }
     }
@@ -93,14 +77,11 @@ mod tests {
         let right = [1920, 0, 3840, 1040];
         assert!(P.is_seen_on(&[main]));
         assert!(!P.is_seen_on(&[]));
-        // The screen it was on is gone.
         let gone = Placement { left: 2000, right: 3280, ..P };
         assert!(!gone.is_seen_on(&[main]));
         assert!(gone.is_seen_on(&[main, right]));
-        // Straddling two screens counts.
         let straddle = Placement { left: 1500, right: 2700, ..P };
         assert!(straddle.is_seen_on(&[main]));
-        // Touching the edge, or a sliver, is not seen.
         assert!(!Placement { left: 1920, right: 3200, ..P }.is_seen_on(&[main]));
         assert!(!Placement { left: 1900, right: 3200, ..P }.is_seen_on(&[main]), "20 px is no handle");
         assert!(!Placement { top: 1030, bottom: 1830, ..P }.is_seen_on(&[main]), "10 px of height is no bar");

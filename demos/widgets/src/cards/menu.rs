@@ -1,7 +1,3 @@
-//! The Menu card: the line closed and disabled; then open in each kind of choice, several with multiple selectors and
-//! one with single selectors (one row disabled); then the same two with two-line rows whose long detail is cut at its start,
-//! then a second group (an action row) parted by its separator; and a list hung above its line. The Design System has no preview of it yet. An open
-//! list is opened by a press on its line, so its first row has the focus, as it does when the list opens.
 
 use std::cell::Cell as Memo;
 
@@ -11,10 +7,8 @@ use mere_ui::{Id, MenuOpts, SelectionRow, Selector, Theme, Trigger, Ui};
 use super::select::{Probe, centre, click};
 use super::{Block, Card, Cell, State, render};
 
-/// A panel's width.
 const COL: f32 = 280.0;
 
-/// What a list holds, in order: rows, and the start of a new group.
 #[derive(Copy, Clone)]
 enum Item {
     Row(SelectionRow<'static>),
@@ -52,14 +46,11 @@ const SAVE_TO: &[Item] = &[
 ];
 const SORT: &[Item] = &[row("Name", Selector::Single, true), row("Date modified", Selector::Single, false), row("Size", Selector::Single, false)];
 
-/// A menu in a box `COL` wide and `h` tall, its line at the bottom when the list opens up, at the top when it
-/// opens down. `open` presses the line once.
 fn list(line: &'static str, items: &'static [Item], opts: MenuOpts, open: bool, h: f32) -> Cell {
     let probe = Probe::new();
     let shown = Memo::new(false);
     let line_id: Memo<Option<Id>> = Memo::new(None);
     Cell::new(State::Rest, move |ui: &mut Ui, _| {
-        // A fresh `Ui` (the harness builds a cell in several) starts closed.
         if line_id.get().and_then(|id| ui.rect(id)).is_none() {
             shown.set(false);
         }
@@ -71,7 +62,6 @@ fn list(line: &'static str, items: &'static [Item], opts: MenuOpts, open: bool, 
         ui.node("box", style, |ui| {
             let mut o = shown.get();
             let r = ui.menu("menu", Trigger::Line(line), &mut o, opts, |ui| {
-                // Each group is the rows up to the next `Item::Group`; the groups place their separators.
                 for (g, group) in items.split(|i| matches!(i, Item::Group)).enumerate() {
                     ui.group(&format!("g{g}"), |ui| {
                         for (i, item) in group.iter().enumerate() {

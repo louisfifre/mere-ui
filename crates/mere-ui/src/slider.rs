@@ -1,7 +1,3 @@
-//! A horizontal slider over a `NumberSpec`: the same min, max and step a number field has, so a setting can be
-//! typed or dragged and mean the same values. It is a focusable canvas, so Tab reaches it and its keys are not
-//! read by another widget. The value is only ever set from the pointer's share of the track or from a step, both
-//! through `slider_value`, so what is shown is always a value the spec allows.
 
 use mere_app::Key;
 use mere_draw::Cmd;
@@ -12,16 +8,12 @@ use crate::number::NumberSpec;
 use crate::tokens::CONTROL_COMPACT;
 use crate::ui::{Resp, Ui};
 
-/// The thumb's radius.
 const THUMB_R: f32 = crate::tokens::SLIDER_THUMB_R;
 
-/// Digits after the decimal point of `x` as it is written, at most 10 (number.rs keeps its own, private).
 fn decimals(x: f64) -> usize {
     format!("{x}").split_once('.').map_or(0, |(_, d)| d.len()).min(10)
 }
 
-/// The value at `share` (0 to 1) of the way from min to max: snapped to the nearest multiple of `step` counted
-/// from min, clamped, and rounded to the digits step and min have so that 0.1 + 3 x 0.1 prints 0.4.
 pub fn slider_value(spec: NumberSpec, share: f64) -> f64 {
     let share = if share.is_finite() { share.clamp(0.0, 1.0) } else { 0.0 };
     let raw = spec.min + share * (spec.max - spec.min);
@@ -31,19 +23,14 @@ pub fn slider_value(spec: NumberSpec, share: f64) -> f64 {
     ((v * scale).round() / scale).clamp(spec.min, spec.max)
 }
 
-/// The share of the range a value is at.
 fn share_of(spec: NumberSpec, v: f64) -> f64 {
     if spec.max > spec.min { ((v - spec.min) / (spec.max - spec.min)).clamp(0.0, 1.0) } else { 0.0 }
 }
 
-/// A slider `width` px wide and `CONTROL_COMPACT` tall (the compact controls' height). A press or a drag sets
-/// `value`; Left and Down lower it a step, Right and Up raise it, Home gives min and End gives max. The answer
-/// says what the pointer did; compare `value` before and after to know whether it changed.
 pub fn slider(ui: &mut Ui, key: &str, value: &mut f64, spec: NumberSpec, width: f32) -> Resp {
     let style = Style { w: Dim::Px(width), h: Dim::Px(CONTROL_COMPACT), shrink: 0.0, ..Style::default() };
     let (line, text) = (ui.theme().line, ui.theme().text);
     ui.canvas_focus(key, style, false, |ui, resp, keys| {
-        // The thumb stays inside the width, so the track the pointer maps onto is the width less its radius twice.
         let span = (width - 2.0 * THUMB_R).max(1.0);
         if resp.held {
             if let (Some(p), Some(r)) = (ui.pointer(), resp.rect) {

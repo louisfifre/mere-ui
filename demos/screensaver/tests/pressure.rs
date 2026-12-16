@@ -1,4 +1,3 @@
-//! The pressure style: black that spreads by proximity.
 
 use screensaver::{Entry, Params, Style};
 use std::time::Instant;
@@ -6,7 +5,6 @@ use std::time::Instant;
 const W: u32 = 960;
 const H: u32 = 540;
 
-/// The pressure preset's settings (`variants::ENTRY_VARIANTS`).
 fn pressure() -> Params {
     let mut p = Params::default();
     for (n, v) in [
@@ -35,7 +33,6 @@ fn the_pressure_fields_are_shares_of_one_band() {
         assert!(s.profile.windows(2).all(|w| w[0] <= w[1]), "seed {seed}: the profile runs back");
         assert!(e.pace.fill_map.is_empty());
     }
-    // The other styles hold none of it.
     for style in [0.0, 1.0] {
         let mut p = pressure();
         p.set("entry_style", style).unwrap();
@@ -46,13 +43,11 @@ fn the_pressure_fields_are_shares_of_one_band() {
 
 #[test]
 fn the_pressure_grows_from_the_first_place_only() {
-    // More starting places asked change nothing of the spread: only the first is used.
     let mut p = pressure();
     let one = Entry::new(5, &p, W, H);
     p.set("entry_starts", 4.0).unwrap();
     let four = Entry::new(5, &p, W, H);
     assert_eq!(one.spread, four.spread);
-    // The grain reached first stands within the 3 x 3 coarse squares around it, where the pressure starts full.
     let first = one.spread.starts[0].point;
     let at = one.arrivals().iter().enumerate().fold((0, f32::INFINITY), |m, (i, &t)| if t < m.1 { (i, t) } else { m }).0;
     let (x, y) = (((at as u32 % one.cols) * one.grain) as f32, ((at as u32 / one.cols) * one.grain) as f32);
@@ -86,7 +81,6 @@ fn seeds_differ_and_one_seed_repeats() {
     assert_eq!(maps[3].spread, again.spread);
 }
 
-/// For each block, how many blocks away the nearest block of `from` is (8-connected steps).
 fn distance(from: &[bool], bw: usize, bh: usize) -> Vec<u32> {
     let mut d = vec![u32::MAX; from.len()];
     let mut queue: std::collections::VecDeque<usize> = (0..from.len()).filter(|&i| from[i]).collect();

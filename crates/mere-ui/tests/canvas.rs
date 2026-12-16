@@ -1,4 +1,3 @@
-//! The canvas: commands in a node's own coordinates, the press edge, and the wheel taken once.
 
 use mere_app::{Button, Event, Key};
 use mere_draw::{Cmd, DrawList};
@@ -8,7 +7,6 @@ use mere_ui::{Resp, Theme, Ui};
 
 const SIZE: Vec2 = Vec2::new(400.0, 300.0);
 
-/// A 100 x 80 canvas inside a padded box, so that its place is not the window's origin.
 fn frame(ui: &mut Ui, draw: impl FnOnce(&mut Ui, &Resp) -> Vec<Cmd>) -> (Resp, DrawList) {
     ui.begin_frame(SIZE);
     let mut resp = None;
@@ -43,9 +41,7 @@ fn local_commands_land_at_the_nodes_origin() {
             _ => None,
         })
         .expect("the canvas's fill is in the list");
-    // pad is (top 30, right 0, bottom 0, left 40) in the order Edges::new takes.
     assert_eq!((at.x, at.y, at.w, at.h), (40.0, 30.0, 5.0, 5.0));
-    // And the node itself is where the commands think it is.
     let (resp, _) = frame(&mut ui, none);
     assert_eq!(ui.rect(resp.id), Some(Rect::new(40.0, 30.0, 100.0, 80.0)));
 }
@@ -77,7 +73,6 @@ fn the_wheel_is_taken_once_and_only_over_the_canvas() {
     let (r, _) = frame(&mut ui, none);
     let inside = centre(&ui, &r);
 
-    // Over the canvas: the notches and the place, once.
     ui.event(&Event::Wheel { pos: inside, delta: 1.0 });
     let mut got = Vec::new();
     frame(&mut ui, |ui, resp| {
@@ -87,7 +82,6 @@ fn the_wheel_is_taken_once_and_only_over_the_canvas() {
     });
     assert_eq!(got, vec![Some((1.0, inside)), None]);
 
-    // Outside it: nothing, and the wheel stays for whoever is under the pointer.
     ui.event(&Event::Wheel { pos: Vec2::new(300.0, 250.0), delta: 1.0 });
     let mut got = None;
     frame(&mut ui, |ui, resp| {
@@ -105,7 +99,6 @@ fn the_pointer_is_known_after_it_moved() {
     assert_eq!(ui.pointer(), Some(Vec2::new(3.0, 4.0)));
 }
 
-/// A focusable canvas beside a text field, so that Tab has somewhere to go.
 fn focus_frame(ui: &mut Ui, disabled: bool, seen: &mut Vec<Key>, focused: &mut bool) -> Resp {
     ui.begin_frame(SIZE);
     let mut resp = None;
@@ -130,7 +123,6 @@ fn a_focusable_canvas_takes_the_keyboard_on_a_press_and_its_keys_only_then() {
     let mut ui = Ui::new(Theme::dark());
     let (mut seen, mut focused) = (Vec::new(), false);
     let r = focus_frame(&mut ui, false, &mut seen, &mut focused);
-    // Keys before the focus belong to no one.
     ui.event(&Event::Key { key: Key::Right, mods: Default::default() });
     focus_frame(&mut ui, false, &mut seen, &mut focused);
     assert!(!focused && seen.is_empty());

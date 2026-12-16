@@ -1,4 +1,3 @@
-//! The grain pattern: spaced points beside the 4 x 4 grid of dots.
 
 use screensaver::curve::{self, Curve};
 use screensaver::entry::threshold;
@@ -56,7 +55,6 @@ fn spaced_dots_keep_the_share_of_black_of_the_grid() {
                 e.paint(t, &mut out);
                 out.iter().filter(|s| **s == Shade::BLACK).count() as f64 / out.len() as f64
             };
-            // The same moments for both: the spaced entry ends later, as its black moments are folded into its arrivals.
             for f in [0.25, 0.5, 0.75] {
                 let (a, b) = (share(&grid, f * grid.end()), share(&dots, f * grid.end()));
                 println!("{name} seed {seed} at {f}: grid {a:.3}, dots {b:.3}");
@@ -68,7 +66,6 @@ fn spaced_dots_keep_the_share_of_black_of_the_grid() {
 
 #[test]
 fn the_spaced_pattern_ends_when_its_last_grain_turns_black() {
-    // Spaced, the darkening is already in each grain's arrival: the entry must not wait for it a second time.
     for name in ["one-bit", "blob", "circuit", "pressure", "circuit-solid"] {
         for seed in [1, 2] {
             let (grid, spaced) = spaced(name, seed);

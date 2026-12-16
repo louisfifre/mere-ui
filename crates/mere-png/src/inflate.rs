@@ -1,5 +1,3 @@
-//! Reads back the PNG files `encode` writes: RGBA, 8 bits, stored or fixed-Huffman deflate blocks. It is
-//! there to compare pictures in tests, not to open any PNG; a file it cannot read says so.
 
 use crate::deflate::{DIST_BASE, DIST_EXTRA, LENGTH_BASE, LENGTH_EXTRA};
 

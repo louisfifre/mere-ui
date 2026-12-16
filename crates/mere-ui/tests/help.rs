@@ -1,4 +1,3 @@
-//! The help of a row: the mark after the label, the panel over the row, its cross, and where the panel goes.
 
 use mere_app::{Button, Event};
 use mere_draw::{Cmd, DrawList};
@@ -12,7 +11,6 @@ const W: f32 = 240.0;
 const MARK: &str = "?";
 const HINT: &str = "What this setting shapes, said in a sentence long enough to wrap onto a second line of the panel.";
 
-/// A column of rows `top` below the window's top, each with its label and mark, and the open one's help.
 struct Rig {
     ui: Ui,
     open: Option<usize>,
@@ -90,7 +88,6 @@ impl Rig {
         self.frame();
     }
 
-    /// The colours the marks are drawn in this frame.
     fn drawn(&self) -> Vec<Color> {
         self.list.cmds.iter().filter_map(|c| match c {
             Cmd::Text { text, color, .. } if text == MARK => Some(*color),
@@ -110,7 +107,6 @@ fn the_mark_shows_on_its_row_lights_under_the_pointer_and_stays_lit_while_open()
     let at = r.centre(r.marks[1]);
     r.moved(at);
     assert_eq!(r.drawn(), vec![t.text], "in the text colour under the pointer");
-    // The mark follows the label, a tight gap after its last word.
     let mark = r.rect(r.marks[1]);
     assert_eq!(mark.w, HELP_MARK_W);
     assert!(mark.x > row.x && mark.x < row.x + 80.0, "after the label, {mark:?}");
@@ -118,7 +114,6 @@ fn the_mark_shows_on_its_row_lights_under_the_pointer_and_stays_lit_while_open()
     assert_eq!(r.open, Some(1));
     r.moved(Vec2::new(390.0, 290.0));
     assert_eq!(r.drawn(), vec![t.text], "the open one stays lit");
-    // The panel covers its own row: the mark under it takes no click, the cross is what closes.
     r.click(at);
     assert_eq!(r.open, Some(1));
 }
@@ -136,7 +131,6 @@ fn the_panel_starts_at_its_row_s_top_moves_nothing_and_its_cross_closes_it() {
     for (k, was) in before.iter().enumerate() {
         assert_eq!(r.rect(r.rows[k]), *was, "row {k} did not move");
     }
-    // The cross on the title's first line, at the right, inside the frame and the inset; the hint under them.
     let pad = FRAME + INSET;
     assert_eq!((cross.y, title.y, title.x), (panel.y + pad, panel.y + pad, panel.x + pad));
     assert_eq!(cross.x + cross.w, panel.x + panel.w - pad);
@@ -144,7 +138,6 @@ fn the_panel_starts_at_its_row_s_top_moves_nothing_and_its_cross_closes_it() {
     assert!(hint.y >= title.y + title.h && hint.h >= 2.0 * 18.0, "the hint wraps under the title");
     assert!(h.facts.is_none(), "no facts, no line for them");
     assert_eq!(panel.y + panel.h, hint.y + hint.h + pad);
-    // What the panel covers takes no click.
     let under = r.centre(r.marks[1]);
     assert!(panel.contains(under));
     r.click(under);
@@ -169,7 +162,6 @@ fn the_facts_end_the_panel() {
 
 #[test]
 fn a_panel_that_would_pass_the_window_s_bottom_is_raised_to_end_on_it() {
-    // The last row's top is 20 px above the window's bottom: its help has no room under the row's top.
     let mut r = Rig::new(SIZE.y - 2.0 * CONTROL - 20.0);
     let at = r.centre(r.marks[2]);
     r.click(at);

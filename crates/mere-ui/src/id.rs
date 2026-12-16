@@ -1,5 +1,3 @@
-//! Widget identity: a hash of the keys on the way down from the root, so the same widget has the same id
-//! in every frame and two widgets under different parents never share one.
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Id(pub u64);
@@ -7,13 +5,11 @@ pub struct Id(pub u64);
 impl Id {
     pub const ROOT: Id = Id(0xcbf2_9ce4_8422_2325);
 
-    /// The id of the child called `key` of this one.
     pub fn child(self, key: &str) -> Id {
         Id(fnv1a(self.0.to_le_bytes().into_iter().chain(key.bytes())))
     }
 }
 
-/// FNV-1a, 64 bits: a dozen lines, no dependency, and spread well enough for a few hundred widgets.
 fn fnv1a(bytes: impl IntoIterator<Item = u8>) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in bytes {

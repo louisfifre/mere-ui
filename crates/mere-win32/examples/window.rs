@@ -1,5 +1,3 @@
-//! Opens a window drawing the step-1 scene (a triangle, a hairline frame, text), to check the window, the
-//! resize handling and the idle loop by eye. Run: cargo run -p mere-win32 --example window
 
 use mere_app::{App, Event, Gfx};
 use mere_draw::DrawList;
@@ -12,14 +10,12 @@ struct Sheet;
 
 impl App for Sheet {
     fn start(&mut self, gfx: &mut dyn Gfx) {
-        // Clip-space corners, so the identity matrix is the whole camera.
         let v = |x, y| Vertex { pos: [x, y, 0.5], uv: [0.0, 0.0] };
         gfx.upload_mesh(MeshId(1), &[v(-0.6, -0.6), v(0.0, 0.7), v(0.6, -0.6)], &[0, 1, 2]);
     }
 
     fn event(&mut self, event: Event) -> bool {
         observe!(Debug, "{event:?}");
-        // Anything that changes what is on screen: a new size. Pointer moves change nothing here.
         matches!(event, Event::Resized { .. })
     }
 

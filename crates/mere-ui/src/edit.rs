@@ -1,17 +1,9 @@
-//! The single-line text-editing model: the text, a caret and an anchor, one level of undo, and what each key
-//! does to them. It knows nothing of pixels, focus or the clipboard's system: the widget in `field.rs` feeds
-//! it keys and draws what it holds.
-//!
-//! Positions are byte indexes that always sit on char boundaries, and every step is by Rust `char`, not by
-//! grapheme cluster: a combining mark or a ZWJ emoji moves one code point at a time. That is a documented limit.
 
 use mere_app::{Clipboard, Key, Mods};
 
-/// What typed or pasted text may contain.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Accept {
     Any,
-    /// Only `0-9 . - + e E`: what an `input type=number` lets through.
     Number,
 }
 
@@ -24,31 +16,25 @@ impl Accept {
     }
 }
 
-/// What a key did, for the widget to act on.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
     None,
-    /// The caret or the selection moved: nothing to store, a frame to draw.
     Moved,
     Edited,
     Submit,
     Cancel,
     Tab { back: bool },
-    /// Up and Down in a number field: the widget knows the step, the model does not.
     StepUp,
     StepDown,
 }
 
-/// What the last edit was, to decide whether the next one starts a new undo step.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Run {
-    /// Anything that always makes its own step: a paste, a cut, an edit over a selection; also "no edit yet".
     None,
     Typing,
     Deleting,
 }
 
-/// A clipboard kept in memory: the default of a Ui, and what tests use.
 #[derive(Default)]
 pub struct MemoryClipboard(pub Option<String>);
 
@@ -63,11 +49,8 @@ impl Clipboard for MemoryClipboard {
 
 pub(crate) struct Edit {
     pub text: String,
-    /// The caret: where the next typed char goes. A byte index.
     pub cursor: usize,
-    /// The other end of the selection; equal to `cursor` when nothing is selected.
     pub anchor: usize,
-    /// One level: the text and caret before the last step. A second Ctrl+Z swaps back (a redo).
     undo: Option<(String, usize, usize)>,
     run: Run,
 }
@@ -81,7 +64,6 @@ impl Edit {
         Edit { text: text.to_string(), cursor: text.len(), anchor: text.len(), undo: None, run: Run::None }
     }
 
-    /// The selected range as (min, max), or None when the caret is alone.
     pub fn selection(&self) -> Option<(usize, usize)> {
         (self.cursor != self.anchor).then(|| (self.cursor.min(self.anchor), self.cursor.max(self.anchor)))
     }
@@ -92,7 +74,6 @@ impl Edit {
         self.run = Run::None;
     }
 
-    /// Puts the caret at `i`; the anchor follows unless the selection is being extended.
     pub fn set_caret(&mut self, i: usize, extend: bool) {
         self.cursor = i;
         if !extend {
@@ -101,7 +82,6 @@ impl Edit {
         self.run = Run::None;
     }
 
-    /// Selects the maximal run of chars of the same class (word or not) around the char at `i`.
     pub fn select_word_at(&mut self, i: usize) {
         if self.text.is_empty() {
             return;
@@ -128,18 +108,14 @@ impl Edit {
         i + self.text[i..].chars().next().map_or(0, char::len_utf8)
     }
 
-    /// How many chars come before byte `i`.
     pub fn col(&self, i: usize) -> usize {
         self.text[..i].chars().count()
     }
 
-    /// How many cells (monospaced columns; a wide char takes two) come before byte `i`.
     pub fn cells_before(&self, i: usize) -> usize {
         crate::text::cells_of(&self.text[..i])
     }
 
-    /// The char boundary whose cell position is nearest to `x` (in cells), for a caret. Halfway goes to the
-    /// later boundary, as `round` does for plain one-cell text.
     pub fn byte_near_cell(&self, x: f32) -> usize {
         let (mut best, mut best_d) = (0, x.abs());
         let mut cell = 0usize;
@@ -154,8 +130,6 @@ impl Edit {
         best
     }
 
-    /// The char whose span of cells contains `x` (in cells), clamped to the first and the last char, for a
-    /// word click. 0 for an empty text.
     pub fn byte_under_cell(&self, x: f32) -> usize {
         let mut cell = 0usize;
         let mut last = 0;
@@ -168,13 +142,11 @@ impl Edit {
         }
         last
     }
-    /// The byte index of char number `c`, or the end of the text.
     #[cfg(test)]
     pub fn byte_at_col(&self, c: usize) -> usize {
         self.text.char_indices().nth(c).map_or(self.text.len(), |(b, _)| b)
     }
 
-    /// As a desktop text box does it: over the word's chars, then over what separates it from the next word.
     pub fn next_word(&self, mut i: usize) -> usize {
         while i < self.text.len() && is_word(self.text[i..].chars().next().unwrap()) {
             i = self.next_char(i);
@@ -185,7 +157,6 @@ impl Edit {
         i
     }
 
-    /// Back over the separators, then back over the word before them.
     pub fn prev_word(&self, mut i: usize) -> usize {
         while i > 0 && !is_word(self.text[self.prev_char(i)..].chars().next().unwrap()) {
             i = self.prev_char(i);
@@ -201,8 +172,6 @@ impl Edit {
         Outcome::Moved
     }
 
-    /// Remembers the text before an edit of kind `kind`, unless it continues the run it follows. Called
-    /// only once the edit is certain to change something, so a refused key leaves no empty step.
     fn snapshot(&mut self, kind: Run) {
         if kind == Run::None || kind != self.run {
             self.undo = Some((self.text.clone(), self.cursor, self.anchor));
@@ -221,14 +190,10 @@ impl Edit {
         true
     }
 
-    /// Types `s` over the selection. Control characters are dropped (a pasted line break or tab disappears:
-    /// UNVERIFIED against Chrome), then what `accept` refuses, then what `max_chars` (0 = no limit) has no
-    /// room for, counted in chars where a browser counts UTF-16 units. True when the text changed.
     pub fn insert(&mut self, s: &str, max_chars: usize, accept: Accept) -> bool {
         self.insert_as(s, max_chars, accept, Run::Typing)
     }
 
-    /// Inserts text the input method finished, over the selection. A commit is an undo step of its own.
     pub fn commit(&mut self, s: &str, max_chars: usize) -> bool {
         self.insert_as(s, max_chars, Accept::Any, Run::None)
     }
@@ -243,7 +208,6 @@ impl Edit {
         if ins.is_empty() {
             return false;
         }
-        // Typing over a selection is one step of its own, like a paste.
         let kind = if lo != hi { Run::None } else { kind };
         self.snapshot(kind);
         self.text.replace_range(lo..hi, &ins);
@@ -329,7 +293,6 @@ impl Edit {
                 }
                 None => Outcome::None,
             },
-            // A letter without Ctrl is typing, which arrives as a char.
             Key::A | Key::C | Key::V | Key::X | Key::Z => Outcome::None,
         }
     }
@@ -355,7 +318,6 @@ mod tests {
 
     #[test]
     fn moves_never_split_a_char() {
-        // "é" is 2 bytes, the emoji 4, "a" 1: boundaries at 0, 2, 6, 7.
         let mut e = Edit::new("é😀a");
         assert_eq!(e.cursor, 7);
         for want in [6, 2, 0, 0] {
@@ -371,13 +333,8 @@ mod tests {
 
     #[test]
     fn word_moves_on_a_phrase() {
-        // Indexes: "deep" 0..4, space 4, "ocean_2" 5..12, space 12, "x" 13, length 14.
-        // next_word from 0: over "deep" to 4, over the space to 5. From 5: over "ocean_2" (5..12) to 12, over
-        // the space to 13. From 13: over "x" to 14, the end.
         let e = Edit::new("deep ocean_2 x");
         assert_eq!((e.next_word(0), e.next_word(5), e.next_word(13)), (5, 13, 14));
-        // prev_word from 14: no separator, back over "x" to 13. From 13: over the space to 12, back over
-        // "ocean_2" to 5. From 5: over the space to 4, back over "deep" to 0.
         assert_eq!((e.prev_word(14), e.prev_word(13), e.prev_word(5)), (13, 5, 0));
     }
 
@@ -392,7 +349,6 @@ mod tests {
         e.set_caret(4, true);
         press(&mut e, Key::Right, NONE);
         assert_eq!((e.cursor, e.anchor), (4, 4));
-        // With Shift the selection extends from the anchor instead.
         press(&mut e, Key::Left, SHIFT);
         press(&mut e, Key::Left, SHIFT);
         assert_eq!(e.selection(), Some((2, 4)));
@@ -415,7 +371,6 @@ mod tests {
         let mut e = Edit::new("ab");
         assert!(e.insert("cdefgh", 5, Accept::Any));
         assert_eq!(e.text, "abcde");
-        // A selection frees its room: replacing "bcd" of "abcde" by 5 chars keeps 3.
         e.set_caret(1, false);
         e.set_caret(4, true);
         e.insert("vwxyz", 5, Accept::Any);
@@ -466,7 +421,6 @@ mod tests {
         assert_eq!((e.text.as_str(), clip.0.as_deref()), ("", Some("hello")));
         e.key(Key::V, CTRL, &mut clip, 0, Accept::Any);
         assert_eq!(e.text, "hello");
-        // Ctrl+C with nothing selected leaves the clipboard alone.
         clip.0 = Some("kept".into());
         e.key(Key::C, CTRL, &mut clip, 0, Accept::Any);
         assert_eq!(clip.0.as_deref(), Some("kept"));

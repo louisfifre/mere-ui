@@ -1,10 +1,3 @@
-//! Build plan step 7's picture: the world preview's page shell (`world-preview/page/preview.html`), laid out
-//! by `mere-layout` at a given window width, and drawn as named boxes. Only the shell is here: the toolbar
-//! and the three columns with their big blocks. What is inside the blocks comes with steps 9 to 13.
-//!
-//! Every number that comes from the page says which CSS line it is read from. A number the page does not
-//! fix (a block's height, the toolbar strip's width) is marked PLACEHOLDER: it is only there so the boxes
-//! have something to hold, and nothing is checked against it.
 
 pub mod gallery;
 
@@ -12,7 +5,6 @@ use mere_draw::DrawList;
 use mere_math::{Color, Rect, Vec2};
 use mere_layout::{Dim, Display, Edges, Margin, NodeId, Overflow, Style, Track, Tracks, Tree};
 
-/// The three layouts of `#page`, one per media query.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Columns {
     pub left: f32,
@@ -22,23 +14,17 @@ pub struct Columns {
 }
 
 impl Columns {
-    /// `@media (max-width: 1100px)` and `(max-width: 1250px)` both match the window width inclusively, and
-    /// the narrower one comes later in the file so it wins when both match (preview.html lines 83-88).
     pub fn for_width(width: f32) -> Columns {
         if width <= 1100.0 {
-            // line 87: grid-template-columns: 272px minmax(0, 1fr) 262px; gap: 20px; padding: 14px 16px 18px
             Columns { left: 272.0, right: 262.0, gap: 20.0, pad: Edges::new(14.0, 16.0, 18.0, 16.0) }
         } else if width <= 1250.0 {
-            // line 84: grid-template-columns: 296px minmax(0, 1fr) 280px; gap: 24px; padding: 16px 22px 20px
             Columns { left: 296.0, right: 280.0, gap: 24.0, pad: Edges::new(16.0, 22.0, 20.0, 22.0) }
         } else {
-            // lines 77-80: padding: 18px 28px 22px; 320px minmax(0, 1fr) 330px; gap: 28px
             Columns { left: 320.0, right: 330.0, gap: 28.0, pad: Edges::new(18.0, 28.0, 22.0, 28.0) }
         }
     }
 }
 
-/// The nodes a test wants to look at by name.
 pub struct Shell {
     pub tree: Tree,
     pub root: NodeId,
@@ -64,33 +50,24 @@ fn add(t: &mut Tree, parent: NodeId, name: &str, style: Style) -> NodeId {
     n
 }
 
-/// `.column { min-height: 0; display: flex; flex-direction: column; gap: 0 }` (line 106).
 fn column(extra: Style) -> Style {
     Style { column: true, min_h: Dim::Px(0.0), ..extra }
 }
 
-/// `flex: 1; min-height: 0` on a column's child: it takes what the others leave.
 fn fills() -> Style {
     Style { grow: 1.0, shrink: 1.0, basis: Dim::Px(0.0), min_h: Dim::Px(0.0), ..Style::default() }
 }
 
-/// A block of a fixed height that does not give way (`flex: none`).
 fn fixed_h(h: f32) -> Style {
     Style { h: Dim::Px(h), shrink: 0.0, ..Style::default() }
 }
 
-/// The page's `body` (a column filling the window) holding the toolbar and `#page`, laid out for a window
-/// of `width` x `height` px.
 pub fn build(width: f32, height: f32) -> Shell {
     let cols = Columns::for_width(width);
     let mut t = Tree::new();
 
-    // body { display: flex; flex-direction: column } (lines 63-72), the window's size.
     let root = named(&mut t, "body", Style { column: true, ..Style::default() });
 
-    // #toolbar { flex: none; display: flex; justify-content: center; padding: 10px 16px 0 } (line 93);
-    // its strip's buttons are 28px high (line 96). The strip's width is PLACEHOLDER: the page builds its
-    // buttons from script.
     let toolbar = add(
         &mut t,
         root,
@@ -105,10 +82,6 @@ pub fn build(width: f32, height: f32) -> Shell {
     );
     let strip = add(&mut t, toolbar, "strip", Style { w: Dim::Px(360.0), h: Dim::Px(28.0), shrink: 0.0, ..Style::default() });
 
-    // #page { flex: 1; min-height: 0; width: 100%; max-width: 1480px; margin: 0 auto; display: grid;
-    // grid-template-columns: Lpx minmax(0, 1fr) Rpx; gap } (lines 75-81). The gap is on both axes (line 80)
-    // but there is one implicit row: it stretches to the page's height (the grid's definite height is shared
-    // among its rows), and the three columns stretch into that row.
     let page = add(
         &mut t,
         root,
@@ -126,22 +99,15 @@ pub fn build(width: f32, height: f32) -> Shell {
             ..Style::default()
         },
     );
-    // Left column: world fold, tuning fold (the `grow` one), run block. The heights of the first and last
-    // are PLACEHOLDER; the tuning fold takes the rest.
     let left = add(&mut t, page, "left column", column(Style::default()));
     add(&mut t, left, "worldFold", fixed_h(130.0));
     add(&mut t, left, "tuningFold", fills());
     add(&mut t, left, "run", fixed_h(150.0));
 
-    // Middle column, `minmax(0, 1fr)`. #stage { flex: 1; min-height: 0 } (line 226). The page keeps
-    // `--under: 64px` (same line) free below the map for its #under strip; in the page that strip is
-    // inside the stage, here it is a sibling box of that height (an approximation: the stage is only
-    // checked down to its column).
     let middle = add(&mut t, page, "middle column", column(Style::default()));
     let stage = add(&mut t, middle, "stage", fills());
     let under = add(&mut t, middle, "under", fixed_h(64.0));
 
-    // Right column (#numbers). Heights of the figures block are PLACEHOLDER; the list takes the rest.
     let right = add(&mut t, page, "right column", column(Style::default()));
     add(&mut t, right, "figuresBlock", fixed_h(170.0));
     add(&mut t, right, "listBlock", fills());
@@ -150,7 +116,6 @@ pub fn build(width: f32, height: f32) -> Shell {
     Shell { tree: t, root, toolbar, strip, page, left, middle, right, stage, under }
 }
 
-/// Draws every node as a frame, then the labels (name and size) on top. See `label_rects` for where they go.
 pub fn draw_boxes(tree: &Tree, root: NodeId, width: f32, height: f32) -> DrawList {
     let mut list = DrawList::default();
     list.fill(Rect::new(0.0, 0.0, width, height), Color::hex(0x101214));
@@ -163,10 +128,8 @@ pub fn draw_boxes(tree: &Tree, root: NodeId, width: f32, height: f32) -> DrawLis
 }
 
 const LABEL_SIZE: f32 = 11.0;
-/// Plex Mono's 0.6 em advance, the estimate of a glyph's width.
 const LABEL_ADVANCE: f32 = LABEL_SIZE * 0.6;
 
-/// One label as drawn: the text origin, the text (already cut to fit) and the rectangle it occupies.
 pub struct Label {
     pub node: NodeId,
     pub depth: usize,
@@ -181,7 +144,6 @@ fn draw_frames(tree: &Tree, n: NodeId, depth: usize, palette: &[u32], list: &mut
     let colour = Color::hex(palette[depth % palette.len()]);
     list.fill(rect, colour.with_alpha(0.06));
     list.frame(rect, 1.0, colour);
-    // An overflow box cuts what its children draw outside it: the picture shows what the page would.
     let clips = tree.style(n).overflow != Overflow::Visible;
     if clips {
         list.push_clip(rect);
@@ -194,10 +156,6 @@ fn draw_frames(tree: &Tree, n: NodeId, depth: usize, palette: &[u32], list: &mut
     }
 }
 
-/// The labels, children before their parent: a content box (an output, a field, a value) keeps its text and a
-/// container's label goes only where nothing is taken, at its top right, else its bottom edge, else nowhere.
-/// A text is cut to its own box (8 px of margin) and a label is dropped when it would leave the picture or the
-/// box of an overflow ancestor, so no label ever crosses an edge.
 pub fn label_rects(tree: &Tree, root: NodeId, width: f32, height: f32) -> Vec<Label> {
     let mut out = Vec::new();
     let mut placed = Vec::new();
@@ -223,7 +181,6 @@ fn collect(tree: &Tree, n: NodeId, depth: usize, clip: Rect, placed: &mut Vec<Re
     let text_w = text.chars().count() as f32 * LABEL_ADVANCE;
     let leaf = tree.children(n).is_empty();
     let x = if leaf { rect.x + 4.0 } else { rect.x + rect.w - text_w - 4.0 };
-    // The window's own label goes to the bottom, where the toolbar's does not write over it.
     let top = if depth == 0 { rect.y + rect.h - LABEL_SIZE - 6.0 } else { rect.y + 2.0 };
     let bottom = rect.y + rect.h - LABEL_SIZE - 4.0;
     for y in [top, bottom] {
@@ -237,8 +194,6 @@ fn collect(tree: &Tree, n: NodeId, depth: usize, clip: Rect, placed: &mut Vec<Re
     }
 }
 
-/// True when the label, grown by 1 px, meets the box of any descendant of `n`: a container's label must not sit
-/// on its children's frames or on what they draw (a 1 px gap keeps glyph tops and bottoms off the lines).
 fn touches_descendant(tree: &Tree, n: NodeId, label: Rect) -> bool {
     let grown = Rect::new(label.x - 1.0, label.y - 1.0, label.w + 2.0, label.h + 2.0);
     tree.children(n).iter().any(|&c| {
@@ -247,7 +202,6 @@ fn touches_descendant(tree: &Tree, n: NodeId, label: Rect) -> bool {
     })
 }
 
-/// The region a node's label may use: its own box cut by what its ancestors clip.
 fn clip_to(inner: Rect, rect: Rect) -> Rect {
     intersect(inner, rect)
 }

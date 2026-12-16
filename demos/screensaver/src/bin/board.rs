@@ -1,6 +1,3 @@
-//! Writes the board: one small self-contained HTML page for a phone, where each variant of the scene plays in a
-//! loop in its own box. It replays data the core computed and holds no copy
-//! of its logic. All its text is French, kept in `TEXT_FR`.
 
 mod shared;
 
@@ -10,7 +7,6 @@ use screensaver::{Frame, Saver};
 use shared::{FONT, base64, js_str, scene_frame_count, scene_marks};
 use std::time::Instant;
 
-/// French text by English key: `title`, `intro`, and one key per variant name for its question. The page shows nothing that is not here.
 const TEXT_FR: &[(&str, &str)] = &[
     ("title", "Écran de veille : planche"),
     ("intro", "Chaque boîte joue en boucle. Les caractères sont à leur taille réelle. Une boîte ne montre qu'un morceau de l'écran, pris là où il se passe le plus : l'écran entier reste surtout noir. L'entrée a sa propre planche, entry-board.html."),
@@ -22,11 +18,8 @@ const TEXT_FR: &[(&str, &str)] = &[
     ("code", "Des caractères de code à la place des traits de direction : plus proche de « pixel, caractère, code », ou trop chargé ?"),
 ];
 
-/// A page this big or bigger is refused: the conversation that shows it has a limit.
 const MAX_BYTES: usize = 450 * 1024;
-/// The widest frame, and the variant canvas's height, in CSS pixels.
 const FRAME_W: f32 = 728.0;
-/// The narrowest frame, a phone's, in CSS pixels.
 const PHONE_W: f32 = 360.0;
 const VARIANT_H: f32 = 264.0;
 const CLIP_SECONDS: f64 = 12.0;
@@ -60,10 +53,6 @@ fn html(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
 }
 
-/// The clip and crop that show the most: among clip starts stepped by 4 s over the scene's first minute and
-/// positions stepped by 4 cells, the one whose middle `seen` columns (what a phone shows of the crop, centred)
-/// hold the most marks over the clip; ties go to the first. A real-size window of a mostly black screen is
-/// often empty, and an empty box answers nothing.
 fn busiest_clip(saver: &Saver, first: f64, fps: u32, cols: u16, rows: u16, seen: u16) -> (f64, (u16, u16, u16, u16)) {
     let (gc, gr) = saver.grid();
     let (cols, rows) = (cols.min(gc), rows.min(gr));
@@ -166,7 +155,6 @@ fn main() {
                 observe!(Error, "{m}");
             }
             eprintln!("{USAGE}");
-            // `exit` skips the guard's drop: the error must reach the console first.
             mere_log::flush();
             std::process::exit(if m.is_empty() { 2 } else { 1 });
         }
@@ -179,8 +167,6 @@ fn main() {
     observe!(Info, "done in {:.2} s", t0.elapsed().as_secs_f64());
 }
 
-// The frame that shows the page paints its own background, so neither html nor body sets a colour or a height:
-// every box carries its black itself, and the page is as tall as its content.
 const TEMPLATE: &str = r##"<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>__TITLE__</title>
 <!-- IBM Plex Mono, copyright IBM Corp., SIL Open Font License 1.1 -->

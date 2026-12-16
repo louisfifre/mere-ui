@@ -1,5 +1,3 @@
-//! The Section card: a section whose head carries actions, which does not fold, beside a fold, in a 360 px column,
-//! so that the two heads can be compared (the launcher's Home and profile page).
 
 use mere_layout::{Dim, Style};
 use mere_ui::{ActionLook, Theme, Tone, Ui};

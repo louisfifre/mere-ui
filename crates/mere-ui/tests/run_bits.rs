@@ -1,6 +1,3 @@
-//! What a run needed of the kit (build plan step 17): the running look of the generate button and the stop
-//! square. Read at the level of the draw list, as the other widget tests do. Numbers come from the page's CSS
-//! (preview.html lines 210-222).
 
 #[allow(unused_imports)]
 use mere_ui::tokens::*;
@@ -57,9 +54,7 @@ fn n1_running_fills_from_the_left_with_the_share() {
     near(bars[0].y, r.y + 1.0);
     near(bars[0].w, 0.4 * 298.0);
     near(bars[0].h, CONTROL_LARGE - 2.0 * FRAME);
-    // No fill of the text colour: the button is not the primary one.
     assert!(fills(&list, t.text).is_empty());
-    // A share past 1 stops at the padding box's width.
     let (list, _) = running(&mut ui, 1.5, false);
     near(fills(&list, t.line)[0].w, 298.0);
     let (list, _) = running(&mut ui, -1.0, false);
@@ -73,7 +68,6 @@ fn n2_running_and_disabled_keeps_the_word_and_greys_the_frame() {
     let (list, r) = running(&mut ui, 0.4, true);
     assert_eq!(frames(&list), vec![(r, t.edge)]);
     assert_eq!(words(&list), vec![("Generating\u{2026}".to_string(), t.text)]);
-    // The bar is still there: the run goes on while the stop is being taken.
     assert_eq!(fills(&list, t.line).len(), 1);
 }
 
@@ -99,14 +93,12 @@ fn n3_stop_square_looks_and_clicks() {
     assert_eq!(icon.len(), 1);
     assert_eq!((icon[0].x - r.x, icon[0].y - r.y, icon[0].w, icon[0].h), (14.0, 14.0, 8.0, 8.0));
 
-    // Hovered: both the text colour.
     let p = Vec2::new(r.x + 18.0, r.y + 18.0);
     ui.event(&Event::PointerMoved { pos: p });
     let (list, _) = stop(&mut ui, false);
     assert_eq!(frames(&list), vec![(r, t.text)]);
     assert_eq!(fills(&list, t.text).len(), 1);
 
-    // Disabled: both faded to 0.4 over the ground, and a click does nothing.
     let (list, _) = stop(&mut ui, true);
     assert_eq!(frames(&list), vec![(r, t.faded(t.edge, FADE_DISABLED))]);
     assert_eq!(fills(&list, t.faded(t.muted, FADE_DISABLED)).len(), 1);
@@ -116,7 +108,6 @@ fn n3_stop_square_looks_and_clicks() {
     let (_, resp) = stop(&mut ui, true);
     assert!(!resp.clicked && !resp.hovered);
 
-    // Enabled again, the same press is a click.
     let mut ui = Ui::new(t);
     stop(&mut ui, false);
     ui.event(&Event::PointerMoved { pos: p });

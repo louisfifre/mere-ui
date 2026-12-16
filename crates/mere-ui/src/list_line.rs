@@ -1,11 +1,3 @@
-//! The list line: a line of a list of things that each have a version, an update and a place to act (a profile's
-//! mods, the results of a search). Its trailing parts stand in slots of a fixed width, so that lines in different
-//! states (up to date, to update, added, with no action) keep their words in the same columns; an empty slot keeps its
-//! width. From the left: the name with its version right beside it, muted, then the slots: the new version, an
-//! action, an icon action. A line is parted from the next by a separator, as the rows of a group are.
-//!
-//! The name is cut with an ellipsis when the room runs out and the version stays whole. A line with a `detail` has a
-//! second line under the name (a description) and the height of two; a `note` is a last line over the whole width.
 
 use mere_app::Cursor;
 use mere_math::{Color, Vec2};
@@ -20,24 +12,17 @@ use crate::tokens::{GAP, ICON, ICON_SQUARE, INSET_TIGHT, SPACE_48};
 use crate::ui::{Paint, Resp, Ui};
 use crate::widgets::{ActionLook, ActionOpts};
 
-/// The new version's slot and the action's slot, both right-aligned.
 pub use crate::tokens::{LINE_ACTION_W, LINE_NEW_W};
-/// The icon action's slot, as wide as a square: the bare action is pulled to its right edge.
 pub const LINE_END_W: f32 = ICON_SQUARE;
 
-/// What a line's action slot holds.
 #[derive(Copy, Clone, Debug, Default)]
 pub enum LineAction<'a> {
-    /// Nothing; the slot keeps its width.
     #[default]
     None,
-    /// An underlined word that runs something ("Update", "Add").
     Word(&'a str),
-    /// What is already done, no action: a muted icon and a muted word ("Added").
     Done(&'a Icon, &'a str),
 }
 
-/// The icon action at the end of a line (a trash, an external link). The app gives it its tooltip.
 #[derive(Copy, Clone, Debug)]
 pub struct LineEnd<'a> {
     pub icon: &'a Icon,
@@ -47,23 +32,16 @@ pub struct LineEnd<'a> {
 #[derive(Copy, Clone, Debug, Default)]
 pub struct ListLine<'a> {
     pub name: &'a str,
-    /// Beside the name, muted and small; empty for none.
     pub version: &'a str,
-    /// A second line under the name, muted, cut at its end; empty for none.
     pub detail: &'a str,
-    /// A last line over the line's whole width, muted; empty for none.
     pub note: &'a str,
-    /// The name is a link: underlined under the pointer, its press reported in `ListLineResp::name`.
     pub link: bool,
-    /// The new version, as the app writes it (an arrow and the version); empty for none.
     pub new_version: &'a str,
     pub action: LineAction<'a>,
-    /// The action is faded and takes no press (an update under way).
     pub action_disabled: bool,
     pub end: Option<LineEnd<'a>>,
 }
 
-/// What a line answers: its parts that can be pressed, each a `Resp` that never fires when the part is absent.
 #[derive(Copy, Clone, Debug)]
 pub struct ListLineResp {
     pub line: Id,
@@ -72,16 +50,13 @@ pub struct ListLineResp {
     pub end: Resp,
 }
 
-/// The answer of a part that is not there.
 fn absent(id: Id) -> Resp {
     Resp { id, rect: None, hovered: false, held: false, clicked: false, pressed: false }
 }
 
-/// The least height of a line with a second line, its padding counted.
 const TALL: f32 = SPACE_48;
 
 impl Ui {
-    /// One line of a list, keyed `key`.
     pub fn list_line(&mut self, key: &str, line: ListLine) -> ListLineResp {
         let t = *self.theme();
         let (body, small) = (TextLook::body(Tone::Text), TextLook::small(Tone::Muted));
@@ -99,7 +74,6 @@ impl Ui {
         let mut resp = (absent(Id::ROOT), absent(Id::ROOT), absent(Id::ROOT));
         let id = self.node(key, Style { column: true, ..Style::default() }, |ui| {
             ui.node("cells", grid, |ui| {
-                // The name's cell: the name and its version on one baseline, the detail under them.
                 ui.node("who", Style { column: true, min_w: Dim::Px(0.0), ..Style::default() }, |ui| {
                     ui.node("name", Style { align_items: Align::Baseline, gap: Vec2::new(GAP, 0.0), min_w: Dim::Px(0.0), ..Style::default() }, |ui| {
                         let id = ui.key("link");
@@ -141,12 +115,10 @@ impl Ui {
     }
 }
 
-/// A slot: `w` wide whatever it holds, its content at its right end.
 fn slot(w: f32) -> Style {
     Style { w: Dim::Px(w), shrink: 0.0, justify: Justify::End, align_items: Align::Center, ..Style::default() }
 }
 
-/// An icon and a word, muted, `gap-tight` apart.
 fn done(ui: &mut Ui, icon: &Icon, word: &str, color: Color) {
     ui.node("done", Style { align_items: Align::Center, gap: Vec2::new(INSET_TIGHT, 0.0), ..Style::default() }, |ui| {
         ui.icon("mark", icon, ICON, color, icon.axis_aligned());

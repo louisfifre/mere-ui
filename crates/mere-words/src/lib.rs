@@ -1,6 +1,3 @@
-//! The kit's catalog of interface words: every string a person reads lives under a stable key with its English
-//! and its French text, so that a language is a column of the catalog and not a change in the code.
-//! Number formatting by language (decimal comma, thousands) is not here: an application formats its numbers.
 
 use std::fmt::{Display, Write};
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -21,16 +18,13 @@ impl Lang {
         }
     }
 
-    /// Exact and lowercase: a code comes from a command line, where guessing would hide a typing mistake.
     pub fn from_code(code: &str) -> Option<Lang> {
         Lang::ALL.into_iter().find(|l| l.code() == code)
     }
 }
 
-// A static, so that a word can be read anywhere without carrying the language through every call.
 static LANG: AtomicU8 = AtomicU8::new(0);
 
-/// The language every `Word::text` reads, set once at start; English until set.
 pub fn set_lang(lang: Lang) {
     LANG.store(lang as u8, Ordering::Relaxed);
 }
@@ -60,13 +54,10 @@ impl Word {
         self.get(lang())
     }
 
-    /// Replaces each `{name}` by its argument; `{{` and `}}` write a brace. An unknown name is left as written.
     pub fn fill(&self, lang: Lang, args: &[(&str, &dyn Display)]) -> String {
         fill_text(self.get(lang), args)
     }
 
-    /// A word written `singular|plural`: picks the form for `n` and fills `{n}` and `args`. English takes the
-    /// singular for n == 1 only, French for n == 0 or 1. A word without `|` uses its one form.
     pub fn count(&self, lang: Lang, n: u64, args: &[(&str, &dyn Display)]) -> String {
         let text = self.get(lang);
         let form = match text.split_once('|') {
@@ -120,7 +111,6 @@ fn fill_text(text: &str, args: &[(&str, &dyn Display)]) -> String {
     out
 }
 
-/// The sorted argument names a text uses, each once; escaped braces are not names.
 fn names(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut rest = text;
@@ -141,8 +131,6 @@ fn names(text: &str) -> Vec<&str> {
     out
 }
 
-/// What is wrong with a catalog: a text empty in one language, a key given twice, an argument name present in
-/// one language and not the other, a plural bar in one language and not the other. Empty when complete.
 pub fn check(words: &[Word]) -> Vec<String> {
     let mut problems = Vec::new();
     for (i, w) in words.iter().enumerate() {
@@ -165,12 +153,10 @@ pub fn check(words: &[Word]) -> Vec<String> {
     problems
 }
 
-/// Declares one constant per word and `ALL`, every word of the catalog, for `check`.
 #[macro_export]
 macro_rules! words {
     ($($(#[$meta:meta])* $name:ident = $en:expr, $fr:expr;)*) => {
         $($(#[$meta])* pub const $name: $crate::Word = $crate::Word { key: stringify!($name), en: $en, fr: $fr };)*
-        /// Every word of the catalog.
         pub const ALL: &[$crate::Word] = &[$($name),*];
     };
 }

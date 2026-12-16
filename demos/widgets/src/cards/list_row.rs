@@ -1,5 +1,3 @@
-//! The ListRow card: the square swatch, the round mark and the swatch while the list is choosing, in rest,
-//! hover, pressed and absent (components/ListRow/preview.html).
 
 use mere_math::Color;
 use mere_layout::{Dim, Style};
@@ -7,9 +5,7 @@ use mere_ui::{ListRow, RowOpts, Theme, Ui};
 
 use super::{Block, Card, Cell, State, render};
 
-/// The preview's `col: '180px'`.
 const COL: f32 = 180.0;
-/// The swatches of the three rows (`G`).
 const GREYS: [u32; 3] = [0x959595, 0xb1b1b1, 0x7a7a7a];
 
 fn row(opts: RowOpts, grey: usize, state: State) -> Option<Cell> {

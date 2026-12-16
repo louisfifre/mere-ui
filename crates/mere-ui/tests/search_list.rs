@@ -1,5 +1,3 @@
-//! The search list: matching, the choice settled among the matches, moved by the keys while the field keeps the
-//! keyboard, opened and left by Enter and Escape, chosen by a press, kept in view.
 
 use mere_app::{Button, Event, Key, Mods};
 use mere_draw::DrawList;

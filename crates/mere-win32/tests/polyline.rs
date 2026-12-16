@@ -1,4 +1,3 @@
-//! W2: a Polyline is drawn as an open stroke of the asked width, offscreen.
 
 use mere_app::{App, Event, Gfx};
 use mere_draw::DrawList;
@@ -17,7 +16,6 @@ impl App for Lines {
         let white = Color::hex(0xffffff);
         list.polyline(vec![Vec2::new(5.0, 20.0), Vec2::new(35.0, 20.0)], 2.0, white);
         list.polyline(vec![Vec2::new(10.5, 0.0), Vec2::new(10.5, 30.0)], 1.0, white);
-        // One point draws nothing.
         list.polyline(vec![Vec2::new(30.0, 5.0)], 4.0, white);
         gfx.draw_list(&list);
         gfx.end();

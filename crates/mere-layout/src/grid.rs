@@ -1,11 +1,3 @@
-//! The grid container of design.md section 3.3, reduced to what the pages use: explicit columns (a length,
-//! `auto`, `minmax(0, Nfr)`), implicit rows sized by their items, row-major placement, `place-items`.
-//!
-//! Not built: explicit rows, spans other than 1 and `1 / -1`, named areas, dense packing, auto margins (they
-//! count as 0 here), percentage heights of items (treated as auto), bare `1fr` (`minmax(auto, 1fr)`, which the
-//! launcher's page needs: it comes with step 21), `align-content` and `justify-content` other than `normal`,
-//! baseline alignment in the column axis (it acts as `start`). Overflow is ignored when contributions are
-//! measured: a scroll box in a grid contributes its content like any other box.
 
 use mere_math::Rect;
 
@@ -25,7 +17,6 @@ struct Cell {
     mb: f32,
     align: Align,
     jalign: Align,
-    /// Width of the area the item sits in (its column, or all of them).
     cw: f32,
     iw: f32,
     ih: f32,
@@ -45,8 +36,6 @@ impl Cell {
 }
 
 impl Tree {
-    /// An item's width contribution to its column: the styled width, or what the item measures to when told
-    /// it has `avail` room (`None` is max-content, `Some(0.0)` is min-content), margins included.
     fn contribution(&mut self, id: NodeId, avail: Option<f32>) -> f32 {
         let cs = self.nodes[id.0].style;
         let kh = if let Dim::Px(h) = cs.h { Some(h) } else { None };
@@ -71,7 +60,6 @@ impl Tree {
         let iaw = ikw.or(sub(req.aw, px));
         let (gx, gy) = (st.gap.x, st.gap.y);
 
-        // Step 1: in-flow children, `display: none` and absolute boxes out, stable sort by `order`.
         let mut kids: Vec<NodeId> = self.nodes[id.0]
             .children
             .iter()
@@ -83,11 +71,9 @@ impl Tree {
             .collect();
         kids.sort_by_key(|c| self.nodes[c.0].style.order);
 
-        // Step 2: no template is one implicit auto column.
         let tracks: Vec<Track> = if st.cols.as_slice().is_empty() { vec![Track::Auto] } else { st.cols.as_slice().to_vec() };
         let n = tracks.len();
 
-        // Step 3: row-major placement.
         let mut cells: Vec<Cell> = Vec::with_capacity(kids.len());
         let (mut r, mut c) = (0usize, 0usize);
         for kid in kids {
@@ -136,7 +122,6 @@ impl Tree {
         }
         let rows = cells.iter().map(|c| c.row + 1).max().unwrap_or(0);
 
-        // Step 4: what the single-span items ask of their column.
         let mut maxc = vec![0.0f32; n];
         let mut minc = vec![0.0f32; n];
         for i in 0..cells.len() {
@@ -150,7 +135,6 @@ impl Tree {
             minc[col] = minc[col].max(lo);
         }
 
-        // Step 5: the inner width. A grid that sizes itself shrinks to the room offered, never grows into it.
         let gaps_w = gx * n.saturating_sub(1) as f32;
         let wid = match ikw {
             Some(w) => w,
@@ -168,7 +152,6 @@ impl Tree {
             }
         };
 
-        // Step 6: track sizes.
         let mut size = vec![0.0f32; n];
         let mut growth = vec![0.0f32; n];
         for (i, t) in tracks.iter().enumerate() {
@@ -181,7 +164,6 @@ impl Tree {
                 Track::MinMaxFr0(_) => {}
             }
         }
-        // Maximize: auto tracks grow towards their max-content, sharing the room equally.
         for _ in 0..n {
             let free = wid - size.iter().sum::<f32>() - gaps_w;
             if free <= 1e-4 {
@@ -197,7 +179,6 @@ impl Tree {
                 size[i] += share.min(growth[i] - size[i]);
             }
         }
-        // Flexible: what is left, in proportion; factors adding up to less than 1 take only that share.
         let fr_sum: f32 = tracks.iter().map(|t| if let Track::MinMaxFr0(f) = t { *f } else { 0.0 }).sum();
         if tracks.iter().any(|t| matches!(t, Track::MinMaxFr0(_))) {
             let left = wid - size.iter().sum::<f32>() - gaps_w;
@@ -208,7 +189,6 @@ impl Tree {
                 }
             }
         }
-        // `justify-content: normal` stretches the auto tracks over what is still free.
         let left2 = wid - size.iter().sum::<f32>() - gaps_w;
         let autos = tracks.iter().filter(|t| matches!(t, Track::Auto)).count();
         if left2 > 1e-4 && autos > 0 {
@@ -221,7 +201,6 @@ impl Tree {
         let col_x: Vec<f32> = (0..n).map(|i| size[..i].iter().sum::<f32>() + gx * i as f32).collect();
         let total_w = size.iter().sum::<f32>() + gaps_w;
 
-        // Step 7: each item's width, then its height at that width.
         for cell in cells.iter_mut() {
             let cs = self.nodes[cell.id.0].style;
             cell.cw = if cell.all { total_w } else { size[cell.col] };
@@ -256,7 +235,6 @@ impl Tree {
             cell.baseline = o.baseline;
         }
 
-        // Step 8: row heights, aligning baselines inside a row.
         let mut row_h = vec![0.0f32; rows];
         let mut row_above = vec![0.0f32; rows];
         for (ri, (rh, ra)) in row_h.iter_mut().zip(row_above.iter_mut()).enumerate() {
@@ -275,7 +253,6 @@ impl Tree {
             *ra = above;
         }
 
-        // Step 9: a definite height stretches the rows (`align-content: normal`).
         let gaps_h = gy * rows.saturating_sub(1) as f32;
         if let (Some(h), true) = (ikh, rows > 0) {
             let free = h - row_h.iter().sum::<f32>() - gaps_h;
@@ -287,7 +264,6 @@ impl Tree {
         }
         let row_y: Vec<f32> = (0..rows).map(|i| row_h[..i].iter().sum::<f32>() + gy * i as f32).collect();
 
-        // Step 10: final boxes.
         for cell in cells.iter_mut() {
             let cs = self.nodes[cell.id.0].style;
             let rh = row_h[cell.row];
@@ -311,7 +287,6 @@ impl Tree {
             cell.x = if cell.all { 0.0 } else { col_x[cell.col] } + dx;
         }
 
-        // Step 11: the container's own size and baseline.
         let inner_w = ikw.unwrap_or(total_w);
         let inner_h = ikh.unwrap_or(row_h.iter().sum::<f32>() + gaps_h);
         let (w, h) = (req.kw.unwrap_or(inner_w + px), req.kh.unwrap_or(inner_h + py));
@@ -320,7 +295,6 @@ impl Tree {
             None => h,
         };
 
-        // Step 12.
         if place {
             for cell in &cells {
                 self.layout(
@@ -335,7 +309,6 @@ impl Tree {
     }
 }
 
-/// Clamps by a minimum and a maximum that are lengths; percentages and `auto` do not apply here.
 fn clamp_px(v: f32, min: Dim, max: Dim) -> f32 {
     let v = if let Dim::Px(m) = max { v.min(m) } else { v };
     if let Dim::Px(m) = min { v.max(m) } else { v }

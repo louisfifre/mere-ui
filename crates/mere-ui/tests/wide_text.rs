@@ -1,4 +1,3 @@
-//! Labels measure and cut text by cells, as the fields do: a wide character takes two.
 
 use mere_ui::{TextLook, Tone, cells_of, ellipsize, text_width, wrap_lines};
 

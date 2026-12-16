@@ -1,4 +1,3 @@
-//! The rotating JSON Lines file sink.
 
 use crate::{Level, Record};
 use mere_json::Value;
@@ -22,9 +21,6 @@ fn open(path: &Path) -> std::io::Result<(File, u64)> {
     Ok((file, size))
 }
 
-/// A sink appending one JSON object a record to `DIR/NAME.jsonl`, rotated when the next line would pass
-/// `max_bytes`: NAME.jsonl becomes NAME.1.jsonl, NAME.1 becomes NAME.2 ... up to `keep` old files, the oldest
-/// dropped. The time is written in UTC: the hub cannot know the local offset without asking the system.
 pub fn jsonl_sink(
     dir: &Path,
     name: &str,
@@ -81,7 +77,6 @@ pub fn jsonl_sink(
                 Err(_) => return,
             }
         }
-        // An error is not reported through the hub, which would write it again: the record is dropped.
         let ok = st.file.as_mut().is_some_and(|f| f.write_all(line.as_bytes()).is_ok());
         if ok {
             st.size += len;

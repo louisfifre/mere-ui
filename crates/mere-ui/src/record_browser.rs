@@ -1,6 +1,3 @@
-//! The record browser: groups, the records of the chosen group under a search, and the chosen record's page, over a
-//! generic model the application fills with its own words. Wide, three columns; narrow, one pane at a time, so that
-//! the person reads at the same size either way and the keys (Enter forward, Escape back) carry them along.
 
 use mere_app::Key;
 use mere_layout::{Dim, Edges, Style};
@@ -13,7 +10,6 @@ use crate::tokens::{GAP, GAP_WIDE, INSET_TIGHT};
 use crate::ui::Ui;
 use crate::widgets::ActionLook;
 
-/// One property of a record, every text already worded by the application.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Property {
     pub name: String,
@@ -23,7 +19,6 @@ pub struct Property {
     pub checked: Option<String>,
 }
 
-/// One record: its name, an optional one-line summary, its properties, and the line that says when it was checked (worded by the application, empty for none).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Record {
     pub name: String,
@@ -32,7 +27,6 @@ pub struct Record {
     pub checked: String,
 }
 
-/// A named group of records; `detail` is shown on the group's row (a count, worded by the application).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Group {
     pub name: String,
@@ -40,7 +34,6 @@ pub struct Group {
     pub records: Vec<Record>,
 }
 
-/// The words the template shows; the kit holds none of its own.
 #[derive(Copy, Clone, Debug, Default)]
 pub struct BrowserWords<'a> {
     pub groups: &'a str,
@@ -53,7 +46,6 @@ pub struct BrowserWords<'a> {
     pub back: &'a str,
 }
 
-/// Which pane has the keyboard; on a narrow window, the one pane shown.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
 pub enum Pane {
     #[default]
@@ -62,7 +54,6 @@ pub enum Pane {
     Page,
 }
 
-/// What the caller keeps between frames.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BrowserState {
     pub group: usize,
@@ -78,12 +69,10 @@ pub struct BrowserState {
 pub const GROUPS_W: f32 = crate::tokens::BROWSER_GROUPS_W;
 pub const RECORDS_W: f32 = crate::tokens::BROWSER_RECORDS_W;
 pub const PAGE_MIN: f32 = crate::tokens::BROWSER_PAGE_MIN;
-/// Below this width the template shows one pane at a time.
 pub const WIDE_MIN: f32 = GROUPS_W + RECORDS_W + PAGE_MIN + 4.0 * GAP_WIDE;
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct BrowserResp {
-    /// The chosen group or record changed this frame.
     pub changed: bool,
     pub wide: bool,
 }
@@ -93,14 +82,12 @@ fn record_items(groups: &[Group], group: usize) -> Vec<SearchItem<'_>> {
 }
 
 impl BrowserState {
-    /// The first group and its first record, the groups pane.
     pub fn new(groups: &[Group]) -> BrowserState {
         let mut s = BrowserState::default();
         s.record = s.shown(groups).first().copied();
         s
     }
 
-    /// Chooses group i: the search is emptied, the first record chosen, the scrolls reset.
     pub fn choose_group(&mut self, groups: &[Group], i: usize) {
         self.group = i;
         self.search.clear();
@@ -109,13 +96,11 @@ impl BrowserState {
         self.record = self.shown(groups).first().copied();
     }
 
-    /// Sets the search; the record settles on the first match when the search leaves it out.
     pub fn set_search(&mut self, groups: &[Group], text: &str) {
         self.search = text.to_string();
         self.settle(groups);
     }
 
-    /// Chooses record i of the current group when it matches the search; false otherwise.
     pub fn choose_record(&mut self, groups: &[Group], i: usize) -> bool {
         if !self.shown(groups).contains(&i) {
             return false;
@@ -127,12 +112,10 @@ impl BrowserState {
         true
     }
 
-    /// Indices of the current group's records that match the search.
     pub fn shown(&self, groups: &[Group]) -> Vec<usize> {
         matching(&record_items(groups, self.group), &self.search)
     }
 
-    /// Moves the keyboard to a pane (and, on a narrow window, shows it); the pane's list takes the keyboard on the next frame.
     pub fn go(&mut self, pane: Pane) {
         self.pane = pane;
         self.focus_pending = true;
@@ -205,7 +188,6 @@ fn page(ui: &mut Ui, groups: &[Group], state: &mut BrowserState, words: &Browser
 }
 
 impl Ui {
-    /// The record browser: groups, the records of the chosen group under a search, and the chosen record's page. Wide: three columns. Narrow: one pane at a time, Enter goes forward and Escape (or the back action) goes back.
     pub fn record_browser(&mut self, key: &str, groups: &[Group], state: &mut BrowserState, words: BrowserWords) -> BrowserResp {
         let wide = self.size.x >= WIDE_MIN;
         let before = (state.group, state.record);

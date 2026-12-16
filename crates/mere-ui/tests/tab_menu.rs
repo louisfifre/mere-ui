@@ -1,5 +1,3 @@
-//! The strip tab that opens a list ("More" in the bar): opening, a disabled row, picking, and the list being as
-//! wide as its longest row when the tab is narrower.
 
 use mere_app::{Button, Event};
 use mere_draw::Cmd;
@@ -65,7 +63,6 @@ impl Page {
         Vec2::new(b.x + 20.0, b.y + b.h + GAP_TIGHT + LIST_PAD + (i as f32 + 0.5) * LIST_ROW)
     }
 
-    /// The list's frame: the rectangle painted in the edge colour under the tab.
     fn list_rect(&self) -> Rect {
         let t = Theme::dark();
         self.list.cmds.iter().rev().find_map(|c| if let Cmd::Fill { rect, color } = c { (*color == t.ground && rect.h > 30.0).then_some(*rect) } else { None }).expect("the list is painted")
@@ -88,7 +85,6 @@ fn the_list_is_as_wide_as_its_longest_row_and_starts_at_the_tab() {
     let (b, l) = (p.tab(), p.list_rect());
     assert!(b.w < 11.0 * 7.2, "the tab is narrower than the longest row ({})", b.w);
     assert!(l.w >= 11.0 * 7.2, "{l:?}");
-    // An overlay lies on whole pixels: the tab, after words of fractional widths, may not.
     assert_eq!(l.x, b.x.round());
     assert_eq!(l.y, (b.y + b.h + GAP_TIGHT).round());
 }

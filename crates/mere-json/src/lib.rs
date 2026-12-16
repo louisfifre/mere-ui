@@ -1,5 +1,3 @@
-//! A JSON reader and writer (RFC 8259) over a `Value` tree, with `Encode` and `Decode` for the kit's applications
-//! that keep their own data files.
 
 mod codec;
 mod read;
@@ -11,7 +9,6 @@ pub use write::{write, write_into, write_pretty};
 
 use std::fmt;
 
-/// Why a text is not JSON: what was wrong and the byte where it was found.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
     pub what: &'static str,
@@ -26,7 +23,6 @@ impl fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-// Lets `?` turn a parse failure into the String errors the applications already use.
 impl From<ParseError> for String {
     fn from(e: ParseError) -> String {
         e.to_string()

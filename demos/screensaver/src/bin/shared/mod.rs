@@ -1,9 +1,8 @@
-//! What the page-writing programs share: the font, the text encodings and the scene's marks.
 
 use screensaver::{Frame, Saver};
 use std::fmt::Write as _;
 
-/// IBM Plex Mono, Latin-1 subset; its licence comment stays in each page that embeds it.
+// IBM Plex Mono, Latin-1 subset; its licence comment must stay in each page that embeds it.
 pub const FONT: &[u8] = include_bytes!("../../../../../fonts/IBMPlexMono-Regular-Latin1.woff2");
 
 pub fn base64(bytes: &[u8]) -> String {
@@ -22,7 +21,6 @@ pub fn base64(bytes: &[u8]) -> String {
     s
 }
 
-/// A JS/HTML-safe string literal: anything but plain letters and digits becomes a \u escape.
 pub fn js_str(s: &str) -> String {
     let mut o = String::from("\"");
     for c in s.chars() {
@@ -35,14 +33,10 @@ pub fn js_str(s: &str) -> String {
     o + "\""
 }
 
-/// How many frames lie between two scene times at `fps`.
 pub fn scene_frame_count(from: f64, to: f64, fps: u32) -> usize {
     ((to - from) * fps as f64).round().max(0.0) as usize
 }
 
-/// The scene's frames from `from` to `to` (seconds after `entry_end()`) at `fps`, only the cells inside
-/// `crop` (col, row, cols, rows). Returns the marks (u16 little-endian index inside the crop, glyph index, grey,
-/// per mark), the u32 little-endian start of each frame in marks (one more than there are frames), and the glyphs.
 pub fn scene_marks(saver: &Saver, from: f64, to: f64, fps: u32, crop: (u16, u16, u16, u16)) -> (Vec<u8>, Vec<u8>, String) {
     let (c0, r0, cw, ch) = crop;
     let (gc, gr) = saver.grid();

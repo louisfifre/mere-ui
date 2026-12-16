@@ -1,6 +1,3 @@
-//! The ListLine card: the states of a line, one under the other in a 480 px column so that the slots can be seen
-//! to line up: up to date, to update, an update under way, added, a long name, with a description and a note, and
-//! with the pointer on the name, on the action and on the icon.
 
 use mere_layout::{Dim, Style};
 use mere_ui::{Icon, LineAction, LineEnd, ListLine, Theme, Ui};
@@ -12,7 +9,6 @@ const LINK: &str = "M13 3h8v8h-2V7h-2v2h-2v2h-2v2h-2v-2h2V9h2V7h2V5h-4zM3 5h8v2H
 const CHECK: &str = "M4 12h2v2H4zM6 14h2v2H6zM8 16h2v2H8zM10 14h2v2h-2zM12 12h2v2h-2zM14 10h2v2h-2zM16 8h2v2h-2zM18 6h2v2h-2z";
 const COL: f32 = 480.0;
 
-/// Which part of the line the pointer rests on.
 #[derive(Copy, Clone)]
 enum On {
     Line,
@@ -25,7 +21,6 @@ fn icon(path: &str) -> Icon {
     Icon::parse(path, 24.0).expect("the card's icon parses")
 }
 
-/// What a line is made of: the trash, the link and the check, which it takes the ones it shows.
 type Make = for<'a> fn(&'a Icon, &'a Icon, &'a Icon) -> ListLine<'a>;
 
 fn cell(on: On, state: State, make: Make) -> Cell {

@@ -1,5 +1,3 @@
-//! The Fold card: closed and open, at rest and with the pointer on the head, in a 280 px column
-//! (components/Fold/preview.html).
 
 use mere_layout::{Dim, Style};
 use mere_ui::{Theme, Tone, Ui};

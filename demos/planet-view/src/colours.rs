@@ -1,9 +1,6 @@
-//! The colours are derived from the card's own words by hashing, so the kit carries no fact of the game: a
-//! word gives the same hue wherever it appears, and a card with other words gives other colours.
 
 use crate::card::Json;
 
-/// FNV-1a, 32 bits, over the word's UTF-8 bytes, taken mod 360 as a hue in degrees.
 pub fn hue(word: &str) -> f32 {
     let mut h: u32 = 0x811c_9dc5;
     for b in word.bytes() {
@@ -36,7 +33,6 @@ pub fn band_colour(word: &str) -> [u8; 3] {
     hsl(hue(word), 0.55, 0.55)
 }
 
-/// The card's name and its band words: its "resources" strings, or the name alone when there are none.
 pub fn words(card: &Json) -> (String, Vec<String>) {
     let name = card.get("name").and_then(Json::as_str).unwrap_or("").to_string();
     let mut bands: Vec<String> = card
@@ -50,8 +46,6 @@ pub fn words(card: &Json) -> (String, Vec<String>) {
     (name, bands)
 }
 
-/// RGBA equirectangular: the base colour, with `n` bands as latitude stripes. The height is split into
-/// 2n+1 equal rows; odd rows take the bands in order, even rows the base.
 pub fn texture(card: &Json, width: u32, height: u32) -> Vec<u8> {
     let (name, bands) = words(card);
     let base = base_colour(&name);

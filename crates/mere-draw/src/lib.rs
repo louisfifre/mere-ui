@@ -1,54 +1,30 @@
-//! Interface drawing as plain data: a list of commands any backend can draw, or a test can read.
 
 use mere_math::{Color, Rect, Vec2};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ImageId(pub u32);
 
-/// The handle of an uploaded time map, for `Dissolve`: one time in seconds per square of a few device pixels.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TimesId(pub u32);
 
-/// Values in a dissolve's curve: its opacity at shares 0, 1/64, ..., 1 of its time.
 pub const DISSOLVE_CURVE: usize = 65;
 
-/// The kit's third built-in shader (`docs/design.md`, R13): it covers the whole target square by square, each
-/// square of `square_px` device pixels turning from clear to an opaque grey along one curve from its own time in
-/// the map: clear before it, then over `seconds` the opacity `curve` gives, read at the share of `seconds` gone
-/// with a straight line between its two nearest values, then opaque. It is shown in `steps` steps spread by a
-/// 4 x 4 ordered dither; the grey is `passage_grey x 4 a (1 - a)` at opacity a. Drawn over what the target holds:
-/// `under x (1 - a) + grey x a`, or the live desktop under a transparent window. `view` says where it is drawn
-/// and which part of the map it shows; `DissolveView::WHOLE` is the whole target at one pixel per map pixel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Dissolve {
     pub times: TimesId,
-    /// Side of one square in device pixels, at least 1: square (gx, gy) covers pixels gx * square_px to
-    /// (gx + 1) * square_px - 1 across, the same down.
     pub square_px: u32,
-    /// The clock, in the seconds of the map.
     pub now: f32,
-    /// Steps between clear and opaque, 1 to 255: 2^bits - 1.
     pub steps: u32,
-    /// Seconds from a square's time to opaque, above 0.
     pub seconds: f32,
-    /// The opacity at each sixty-fourth of `seconds`, from 0 to 1 and never going down, so that a square never
-    /// lightens.
     pub curve: [f32; DISSOLVE_CURVE],
-    /// The grey at half opacity, 0 to 255.
     pub passage_grey: f32,
     pub view: DissolveView,
 }
 
-/// Where a dissolve is drawn and which part of its map it shows. `WHOLE` covers the target from pixel (0, 0)
-/// at one target pixel per map pixel, as before views existed.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct DissolveView {
-    /// The target rectangle in device pixels: x, y, width, height; a width or height of 0 means the whole target.
     pub target: [u32; 4],
-    /// The pixel of the map's picture (map square times square_px) shown at the rectangle's top-left.
     pub origin: [u32; 2],
-    /// Map pixels per target pixel, at least 1: 1 shows the real grain, N keeps one pixel in N each way
-    /// (plain subsampling, never a mean).
     pub stride: u32,
 }
 
@@ -56,7 +32,6 @@ impl DissolveView {
     pub const WHOLE: DissolveView = DissolveView { target: [0, 0, 0, 0], origin: [0, 0], stride: 1 };
 }
 
-/// How heavy text is drawn: the page uses regular and the 600 weight of its main button.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Weight {
     #[default]
@@ -67,31 +42,18 @@ pub enum Weight {
 #[derive(Clone, Debug)]
 pub enum Cmd {
     Fill { rect: Rect, color: Color },
-    /// A frame of `width` physical pixels, drawn inside `rect`: 1 is the page's hairline at any scale.
     Frame { rect: Rect, width_px: f32, color: Color },
     Text { at: Vec2, text: String, size: f32, color: Color, weight: Weight },
-    /// What is drawn up to the matching `PopClip` is cut to `rect`. Clips nest: the visible part is the
-    /// intersection of the rects pushed so far.
     PushClip { rect: Rect },
     PopClip,
-    /// The whole uploaded image stretched over `rect` (DIP), nearest-neighbour: each texel is a hard-edged
-    /// block, as the page's pixelated canvas.
     Image { image: ImageId, rect: Rect },
-    /// An antialiased filled circle.
     Disc { center: Vec2, radius: f32, color: Color },
-    /// An antialiased circle outline of `width` DIP, centred on `radius` (a canvas stroke).
     Ring { center: Vec2, radius: f32, width: f32, color: Color },
-    /// An open stroke of width DIP through the points: round joins, flat ends (SVG stroke-linejoin: round
-    /// with the default butt caps). Fewer than two points draw nothing.
     Polyline { points: Vec<Vec2>, width: f32, color: Color },
-    /// A filled shape: closed figures in a grid of `grid` units laid over `rect` (an SVG path in its viewBox),
-    /// nonzero rule. `crisp`: every vertex snapped to the device pixel grid and filled aliased (pixel icons);
-    /// else antialiased (slopes).
     Shape { rect: Rect, grid: f32, figures: Vec<Vec<Vec2>>, color: Color, crisp: bool },
 }
 
 impl Cmd {
-    /// The same command moved by d: its rect, text position or centre. A clip's end has no place, so it stays.
     pub fn translated(&self, d: Vec2) -> Cmd {
         let mv = |r: Rect| Rect::new(r.x + d.x, r.y + d.y, r.w, r.h);
         let mp = |p: Vec2| Vec2::new(p.x + d.x, p.y + d.y);
@@ -130,20 +92,15 @@ impl DrawList {
     pub fn frame(&mut self, rect: Rect, width_px: f32, color: Color) {
         self.cmds.push(Cmd::Frame { rect, width_px, color });
     }
-    /// `at` is the top-left corner of the text's line box.
     pub fn text(&mut self, at: Vec2, text: impl Into<String>, size: f32, color: Color) {
         self.text_weighted(at, text, size, color, Weight::Regular);
     }
-    /// Like 	ext, in the given weight.
     pub fn text_weighted(&mut self, at: Vec2, text: impl Into<String>, size: f32, color: Color, weight: Weight) {
         self.cmds.push(Cmd::Text { at, text: text.into(), size, color, weight });
     }
-    /// Starts clipping to `rect`: the box of an `overflow: hidden` or scrolling area. Clips nest; what is drawn
-    /// between this and the matching `pop_clip` is cut to the rect.
     pub fn push_clip(&mut self, rect: Rect) {
         self.cmds.push(Cmd::PushClip { rect });
     }
-    /// Ends the clip of the last `push_clip`.
     pub fn pop_clip(&mut self) {
         self.cmds.push(Cmd::PopClip);
     }
@@ -162,24 +119,16 @@ impl DrawList {
     pub fn shape(&mut self, rect: Rect, grid: f32, figures: Vec<Vec<Vec2>>, color: Color, crisp: bool) {
         self.cmds.push(Cmd::Shape { rect, grid, figures, color, crisp });
     }
-    /// A line one logical pixel wide through the points, with no antialiasing: the cells `crisp_cells` gives,
-    /// each a fill of a whole logical pixel, so that under an integer scale each is one sharp square. A run of
-    /// cells on one row is one fill.
     pub fn crisp_polyline(&mut self, points: &[Vec2], color: Color) {
         self.fill_cells(&crisp_cells(points), color);
     }
-    /// `crisp_polyline` cut to `bounds`: the cells outside it are not drawn. A plot whose values leave its range
-    /// (a fixed 0-100 % axis, a spike) is cut at the plot's edge instead of drawing over its neighbours.
     pub fn crisp_polyline_in(&mut self, points: &[Vec2], bounds: Rect, color: Color) {
         self.fill_cells(&crisp_cells_in(points, bounds), color);
     }
-    // One place for the merging of runs: a run only joins cells that are exact neighbours on one row, so a gap
-    // left by clipping breaks it.
     fn fill_cells(&mut self, cells: &[(i32, i32)], color: Color) {
         let mut i = 0;
         while i < cells.len() {
             let (x, y) = cells[i];
-            // A run goes one way along its row: left or right, never both.
             let step = match cells.get(i + 1) {
                 Some(&(nx, ny)) if ny == y && (nx - x).abs() == 1 => nx - x,
                 _ => 0,
@@ -195,9 +144,6 @@ impl DrawList {
     }
 }
 
-/// The cells of `crisp_cells` that lie inside `bounds`, in the same order: a cell (x, y) is inside when
-/// `floor(bounds.x) <= x < floor(bounds.x + bounds.w)`, and the same for y. A line is cut at the edge of its
-/// plot, where a value out of range would otherwise be drawn over the neighbours.
 pub fn crisp_cells_in(points: &[Vec2], bounds: Rect) -> Vec<(i32, i32)> {
     let (x0, x1) = (bounds.x.floor() as i32, (bounds.x + bounds.w).floor() as i32);
     let (y0, y1) = (bounds.y.floor() as i32, (bounds.y + bounds.h).floor() as i32);
@@ -206,10 +152,6 @@ pub fn crisp_cells_in(points: &[Vec2], bounds: Rect) -> Vec<(i32, i32)> {
     cells
 }
 
-/// The logical pixels a crisp line through the points covers, in order, each once where two segments meet:
-/// the cell of a point is the pixel it falls in (its coordinates rounded down), and a segment steps from cell
-/// to cell as Bresenham's line does, one cell per step along its longer axis, so that a line of any slope is
-/// one pixel wide and has no gap. Fewer than two points give the one cell of the point, or none.
 pub fn crisp_cells(points: &[Vec2]) -> Vec<(i32, i32)> {
     let cell = |p: &Vec2| (p.x.floor() as i32, p.y.floor() as i32);
     let mut out = Vec::new();
@@ -241,7 +183,6 @@ pub fn crisp_cells(points: &[Vec2]) -> Vec<(i32, i32)> {
 mod tests {
     use super::*;
 
-    // Every cell touches the one before it, side or corner: no gap.
     fn connected(cells: &[(i32, i32)]) -> bool {
         cells.windows(2).all(|w| (w[1].0 - w[0].0).abs() <= 1 && (w[1].1 - w[0].1).abs() <= 1 && w[0] != w[1])
     }
@@ -252,7 +193,6 @@ mod tests {
         for (a, b) in [(v(2.0, 3.0), v(20.0, 3.0)), (v(4.5, 1.2), v(4.5, 17.9)), (v(0.0, 0.0), v(9.0, 9.0)), (v(1.0, 9.0), v(31.0, 1.0)), (v(30.0, 2.0), v(3.0, 15.0)), (v(5.0, 30.0), v(8.0, 1.0))] {
             let cells = crisp_cells(&[a, b]);
             let (w, h) = (((b.x.floor() - a.x.floor()).abs()) as usize, ((b.y.floor() - a.y.floor()).abs()) as usize);
-            // One cell per step along the longer axis, ends included: so one cell per column (or row).
             assert_eq!(cells.len(), w.max(h) + 1, "{a:?} to {b:?}");
             assert_eq!(cells[0], (a.x.floor() as i32, a.y.floor() as i32));
             assert_eq!(*cells.last().unwrap(), (b.x.floor() as i32, b.y.floor() as i32));
@@ -285,7 +225,6 @@ mod tests {
         }
         let cells: std::collections::BTreeSet<_> = crisp_cells(&points).into_iter().collect();
         assert_eq!(filled, cells);
-        // Runs along a row are merged: fewer fills than cells.
         assert!(list.cmds.len() < cells.len());
     }
 
@@ -360,7 +299,6 @@ mod tests {
             }
             _ => panic!(),
         }
-        // A shape moves its rect only: its figures are in grid units, relative to the rect.
         let fig = vec![vec![Vec2::new(0.0, 0.0), Vec2::new(4.0, 0.0), Vec2::new(4.0, 4.0)]];
         match (Cmd::Shape { rect: Rect::new(1.0, 2.0, 16.0, 16.0), grid: 24.0, figures: fig.clone(), color: c, crisp: true }).translated(d) {
             Cmd::Shape { rect, grid, figures, crisp, .. } => {

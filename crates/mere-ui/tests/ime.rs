@@ -1,9 +1,3 @@
-//! The input method in the text field: the composition shown inline and underlined, the value untouched until
-//! the commit, cancel, the number field refusing it, and the spot the backend reads. No system: the messages
-//! of the input method are `Event::Ime` values.
-//!
-//! The field sits at (20, 20), 214 wide, as in `field.rs`: content box x 29, y 25; the glyph box (15.6 tall)
-//! starts at y 26.2; a cell is 7.2 wide; the underline row is the content top + 15 = 40.
 
 use mere_app::{Button, Event, Ime, Key, Mods};
 use mere_draw::{Cmd, DrawList};
@@ -63,7 +57,6 @@ fn commit(ui: &mut Ui, text: &str) {
     ime(ui, Ime::Commit { text: text.to_string() });
 }
 
-/// A field holding `text`, clicked far right so the caret is at the end.
 fn focused_end(text: &str, max_chars: usize) -> (Ui, String) {
     let mut ui = Ui::new(Theme::dark());
     let mut s = text.to_string();
@@ -80,7 +73,6 @@ fn fills(l: &DrawList) -> Vec<(Rect, Color)> {
 fn texts(l: &DrawList) -> Vec<(Vec2, String)> {
     l.cmds.iter().filter_map(|c| if let Cmd::Text { at, text, .. } = c { Some((*at, text.clone())) } else { None }).collect()
 }
-/// The 1 px tall fill, if any: the underline.
 fn underline(l: &DrawList) -> Option<Rect> {
     fills(l).into_iter().find(|f| f.0.h == 1.0 && f.0.w > 1.0).map(|f| f.0)
 }
@@ -104,7 +96,6 @@ fn start_and_update_show_the_preedit_without_touching_the_value() {
     assert_eq!(s, "ab");
     assert!(!r.changed);
     assert!(r.composing);
-    // Shown: "ab" at cell 0, に at cell 2, ほ at cell 4, each centred by 1.2.
     let tx = texts(&l);
     assert_eq!(tx.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["ab", "に", "ほ"]);
     near(tx[1].0.x, X0 + 14.4 + 1.2);
@@ -113,7 +104,6 @@ fn start_and_update_show_the_preedit_without_touching_the_value() {
     near(u.x, X0 + 14.4);
     near(u.w, 28.8);
     near(u.y, INNER_Y + 15.0);
-    // The caret is at the end of the composition: cell 6.
     near(caret(&l, &t).unwrap().x, (X0 + 43.2).round());
 }
 
@@ -124,7 +114,6 @@ fn update_cursor_inside() {
     ime(&mut ui, Ime::Start);
     update(&mut ui, "日本語", 1);
     let (l, _) = plain(&mut ui, &mut s);
-    // Cell 2 where the composition starts, plus the 2 cells of 日.
     near(caret(&l, &t).unwrap().x, (X0 + 14.4 + 14.4).round());
 }
 
@@ -152,7 +141,6 @@ fn commit_inserts_once_and_undoes_as_one_step() {
 fn cancel_leaves_text_and_selection() {
     let t = Theme::dark();
     let (mut ui, mut s) = focused_end("abcd", 0);
-    // Home, Right x1, Shift+Right x2: "bc" selected.
     ui.event(&Event::Key { key: Key::Home, mods: NONE });
     ui.event(&Event::Key { key: Key::Right, mods: NONE });
     ui.event(&Event::Key { key: Key::Right, mods: SHIFT });
@@ -236,7 +224,6 @@ fn spot_follows_the_caret_and_the_composition() {
     near(r.y, INNER_Y + 1.2);
     near(r.w, 1.0);
     near(r.h, 15.6);
-    // While composing the spot stays at the composition's start, wherever its cursor goes.
     ime(&mut ui, Ime::Start);
     update(&mut ui, "日本語", 3);
     plain(&mut ui, &mut s);
@@ -244,7 +231,6 @@ fn spot_follows_the_caret_and_the_composition() {
     update(&mut ui, "日本語", 1);
     plain(&mut ui, &mut s);
     near(ui.ime_spot().unwrap().x, X0 + 14.4);
-    // A press elsewhere drops the field's state with the composition.
     click(&mut ui, Vec2::new(500.0, 300.0));
     plain(&mut ui, &mut s);
     assert_eq!(ui.ime_spot(), None);

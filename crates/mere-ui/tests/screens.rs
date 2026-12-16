@@ -1,5 +1,3 @@
-//! The pieces the launcher's screens are built from: a section whose head carries actions and does not fold, the
-//! list line with its fixed slots, and a page's title line. Numbers come from the boards and the kit's tokens.
 
 use mere_app::{Button, Event};
 use mere_draw::{Cmd, DrawList};
@@ -24,7 +22,6 @@ fn texts(l: &DrawList) -> Vec<(Vec2, String)> {
     l.cmds.iter().filter_map(|c| if let Cmd::Text { at, text, .. } = c { Some((*at, text.clone())) } else { None }).collect()
 }
 
-/// Where a text starts, whole or drawn glyph by glyph (a look with tracking draws each glyph apart).
 fn text_at(l: &DrawList, s: &str) -> Vec2 {
     let all = texts(l);
     if let Some(t) = all.iter().find(|t| t.1 == s) {
@@ -53,8 +50,6 @@ fn centre(r: Rect) -> Vec2 {
     Vec2::new(r.x + r.w / 2.0, r.y + r.h / 2.0)
 }
 
-/// A head that carries actions does not fold: pressing its title closes nothing, the body stays, and the actions
-/// stand at the head's right end, on the line of the title.
 #[test]
 fn a_section_with_actions_keeps_its_body_and_puts_the_actions_at_the_end_of_the_head() {
     let mut ui = Ui::new(Theme::dark());
@@ -86,7 +81,6 @@ fn a_section_with_actions_keeps_its_body_and_puts_the_actions_at_the_end_of_the_
     assert!((a.x - (u.x + u.w) - mere_ui::ACTIONS_GAP).abs() < 0.5, "the actions are one gap apart");
     let title = text_at(&list, "MODS \u{b7} 13");
     assert!(title.x < whole.x + 1.0 && text_at(&list, "The mods").y > title.y);
-    // A press on the title and the sign's place changes nothing: no fold.
     let p = Vec2::new(whole.x + 20.0, title.y + 6.0);
     click(&mut ui, p);
     frame(&mut ui);
@@ -96,8 +90,6 @@ fn a_section_with_actions_keeps_its_body_and_puts_the_actions_at_the_end_of_the_
     assert!(!said(&after, "\u{2212}") && !said(&after, "+"), "no fold sign");
 }
 
-/// The slots of a line have one width whatever the line holds, so the words of different states stand in the same
-/// columns, and an empty slot keeps its width.
 #[test]
 fn lines_of_different_states_keep_their_slots_aligned() {
     let trash = icon();
@@ -119,24 +111,19 @@ fn lines_of_different_states_keep_their_slots_aligned() {
     let lines: Vec<Rect> = resp.iter().map(|r| ui.rect(r.line).unwrap()).collect();
     assert!(lines.iter().all(|l| (l.w - COL).abs() < 0.01), "every line is as wide as its column");
     assert!((lines[1].y - lines[0].y - lines[0].h).abs() < 0.01, "the lines are stacked");
-    // The icon action sits at the end of its slot, which is there with or without it.
     let end = ui.rect(resp[0].end.id).unwrap();
     assert!((end.x + end.w - COL).abs() < 0.01, "the icon action ends at the line's end");
     assert!(ui.rect(resp[2].end.id).is_none(), "a line without an icon action has none");
-    // The action's word ends where its slot ends, the same slot for every state.
     let slot_end = COL - LINE_END_W - GAP;
     let update = ui.rect(resp[0].action.id).unwrap();
     assert!((update.x + update.w - slot_end).abs() < 0.01, "the action ends at its slot's end: {update:?}");
-    // The new version is right-aligned in its own slot, to the left of the action's.
     let new_end = slot_end - LINE_ACTION_W - GAP;
     let at = text_at(&list, "\u{2192} 0.7.3");
     let width = TextLookWidth::small("\u{2192} 0.7.3");
     assert!((at.x + width - new_end).abs() < 0.5, "the new version ends at its slot's end: {at:?}");
     assert!(new_end - LINE_NEW_W >= GAP, "the name has room");
-    // "Added": the word ends at the action slot's end whatever the icon.
     let added = text_at(&list, "Added");
     assert!((added.x + TextLookWidth::body("Added") - slot_end).abs() < 0.5, "{added:?}");
-    // The name and its version sit side by side on one line.
     let (name, version) = (text_at(&list, "Sodium"), text_at(&list, "0.7.1"));
     assert!(version.x > name.x + TextLookWidth::body("Sodium") && (version.y - name.y).abs() < 3.0);
 }
@@ -152,8 +139,6 @@ impl TextLookWidth {
     }
 }
 
-/// A press on the action, the icon and the link name each answers for itself; a name that is no link answers for
-/// nothing, and a part that is not there never fires.
 #[test]
 fn the_parts_of_a_line_answer_a_press_each() {
     let trash = icon();
@@ -167,7 +152,6 @@ fn the_parts_of_a_line_answer_a_press_each() {
         ui.end_frame();
         resp.unwrap()
     };
-    // The click itself, press and release in the frames a window sends them.
     let mut clicked = (false, false, false);
     for target in 0..3 {
         let mut ui = Ui::new(Theme::dark());
@@ -188,14 +172,12 @@ fn the_parts_of_a_line_answer_a_press_each() {
         }
     }
     assert_eq!(clicked, (true, true, true));
-    // A name that is no link is not a part to press.
     let mut ui = Ui::new(Theme::dark());
     frame(&mut ui, false);
     let r = frame(&mut ui, false);
     assert!(r.name.rect.is_none() && !r.name.clicked);
 }
 
-/// A line with a description is two lines tall and one without it is a square tall; the note is a last line.
 #[test]
 fn a_line_is_a_square_tall_and_two_lines_with_a_description() {
     let trash = icon();
@@ -214,13 +196,10 @@ fn a_line_is_a_square_tall_and_two_lines_with_a_description() {
     frame(&mut ui);
     frame(&mut ui);
     let h: Vec<f32> = got.iter().map(|id| ui.rect(*id).unwrap().h).collect();
-    // The separator under the line is part of it: one frame.
     assert!((h[0] - (ICON_SQUARE + 1.0)).abs() < 0.01, "{h:?}");
     assert!(h[1] > h[0] + 10.0 && h[2] > h[1] + 10.0, "{h:?}");
 }
 
-/// The title line is as tall as a large control with or without an action at its end, its back action answers a
-/// press, and the title keeps its case.
 #[test]
 fn a_page_head_keeps_its_height_and_the_titles_case() {
     let back = icon();
@@ -255,8 +234,6 @@ fn a_page_head_keeps_its_height_and_the_titles_case() {
     assert!(after.back.clicked, "the back action reports its press");
 }
 
-/// A line that opens its page takes the press on its own area; the action inside it keeps its own press, and the
-/// line does not also report it.
 #[test]
 fn a_hover_action_takes_its_own_press_and_leaves_the_ones_inside_to_their_widgets() {
     let play = icon();
@@ -293,9 +270,6 @@ fn a_hover_action_takes_its_own_press_and_leaves_the_ones_inside_to_their_widget
     assert!(i.clicked && !l.clicked, "a press on the action inside is the action's alone");
 }
 
-/// An action with an icon: the icon stands before the word, `GAP` from it and centred on the box's height, the box is
-/// as tall as the action without an icon, in both looks; the icon follows the word's colour, and a press is reported,
-/// not when the action is disabled.
 #[test]
 fn an_action_with_an_icon_puts_it_before_its_word() {
     let play = icon();
@@ -324,7 +298,6 @@ fn an_action_with_an_icon_puts_it_before_its_word() {
         assert!((shape.0.y + shape.0.h / 2.0 - (rect.y + rect.h / 2.0)).abs() <= 0.51, "{look:?}: the icon is centred on the height");
         let word_colour = list.cmds.iter().find_map(|c| if let Cmd::Text { color, .. } = c { Some(*color) } else { None }).unwrap();
         assert_eq!(shape.1, word_colour, "{look:?}: the icon has the word's colour");
-        // A press is reported; a disabled action reports none and its icon is faded with its word.
         let p = centre(rect);
         click(&mut ui, p);
         frame(&mut ui, false, true);

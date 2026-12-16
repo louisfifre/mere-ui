@@ -1,4 +1,3 @@
-//! The dissolve shader, offscreen: what it draws must equal the screensaver core's `Look::shade`.
 
 use mere_app::Gfx;
 use mere_draw::{Dissolve, DissolveView, TimesId};
@@ -11,7 +10,6 @@ const SQUARE: u32 = 2;
 const COLS: u32 = 32;
 const ROWS: u32 = 24;
 
-/// Columns 0..8 never reached, 8..16 long past, 16..32 at time 0.
 fn times() -> Vec<f32> {
     (0..COLS * ROWS).map(|i| match i % COLS {
         0..8 => 100.0,
@@ -24,13 +22,11 @@ fn ground() -> Color {
     Color { r: GROUND[0] as f32 / 255.0, g: GROUND[1] as f32 / 255.0, b: GROUND[2] as f32 / 255.0, a: 1.0 }
 }
 
-/// The curve 1 - (1 - x)^2 at each sixty-fourth.
 fn curve() -> [f32; mere_draw::DISSOLVE_CURVE] {
     std::array::from_fn(|i| 1.0 - (1.0 - i as f32 / 64.0).powi(2))
 }
 
 fn dissolve(steps: u32, passage_grey: f32) -> Dissolve {
-    // Half the curve gone, on its 32nd value: 1 - (1 - 0.5)^2 = 0.75.
     Dissolve { times: TimesId(1), square_px: SQUARE, now: 2.25, steps, seconds: 4.5, curve: curve(), passage_grey, view: DissolveView::WHOLE }
 }
 
@@ -92,8 +88,6 @@ fn one_bit_is_the_ground_or_black_by_the_threshold() {
 
 #[test]
 fn the_curve_is_read_on_a_line_between_its_values() {
-    // Halfway between its 32nd and 33rd values, in 255 steps, the opacity is the mean of the two; before a
-    // square's time it is clear.
     let mut r = Renderer::offscreen(64, 48, 1.0).expect("renderer");
     r.upload_times(TimesId(1), COLS, ROWS, &times());
     r.begin(ground());

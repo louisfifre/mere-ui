@@ -1,5 +1,3 @@
-//! The Tabs card: the strip and the choice in rest, hover, held, pressed and disabled, then a strip of two
-//! groups (components/Tabs/preview.html).
 
 use mere_ui::{TabLook, TabOpts, Theme, Ui, choice_style, strip_style};
 
@@ -7,7 +5,6 @@ use super::{Block, Card, Cell, State, render};
 
 const WORD: &str = "Label";
 
-/// `N.tabs([o], look)`: one tab alone in its strip or choice.
 fn one(look: TabLook, state: State, pressed: bool, disabled: bool) -> Cell {
     Cell::new(state, move |ui: &mut Ui, _| {
         let style = if look == TabLook::Strip { strip_style() } else { choice_style() };
@@ -27,8 +24,6 @@ fn row(look: TabLook) -> Vec<Cell> {
     ]
 }
 
-/// Two groups, set apart by the strip's wide gap: `[Label x3] [Label x2]`, the second tab of the first and
-/// the first of the second pressed.
 fn two_groups() -> Cell {
     Cell::new(State::Rest, |ui: &mut Ui, _| {
         ui.node("row", strip_style(), |ui| {

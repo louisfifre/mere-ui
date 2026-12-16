@@ -1,5 +1,3 @@
-//! The smallest way to try the saver window on a real desktop: a clear window that asks to close after
-//! 30 frames, unless an input closes it first.
 
 use mere_app::{App, Event, Gfx, WindowRequest};
 use mere_math::Color;

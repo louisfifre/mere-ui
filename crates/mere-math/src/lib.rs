@@ -1,7 +1,3 @@
-//! The plain values every other layer takes: points, vectors, rectangles, matrices and colours.
-//!
-//! The little linear algebra a 3D view needs. Matrices are column-major, the order HLSL and GLSL read a
-//! constant buffer in by default, so they go to the GPU as they are.
 
 use std::ops::{Add, Mul, Sub};
 
@@ -32,7 +28,6 @@ impl Rect {
     pub fn contains(&self, p: Vec2) -> bool {
         p.x >= self.x && p.y >= self.y && p.x < self.x + self.w && p.y < self.y + self.h
     }
-    /// The part both rects cover. Width and height stop at 0, so an empty result contains no point.
     pub fn intersect(&self, o: &Rect) -> Rect {
         let x = self.x.max(o.x);
         let y = self.y.max(o.y);
@@ -86,7 +81,6 @@ impl Mul<f32> for Vec3 {
     }
 }
 
-/// A 4x4 matrix, `m[column * 4 + row]`.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Mat4 {
     pub m: [f32; 16],
@@ -99,32 +93,25 @@ impl Mat4 {
         self.m[col * 4 + row]
     }
 
-    /// A perspective with reversed depth and no far plane: depth 1 at `near`, falling towards 0 at
-    /// infinity. Floating-point numbers are densest near 0, and reversing puts that density far away, where
-    /// a plain depth buffer runs out of precision; it is what keeps a sea one block under a shore from
-    /// flickering from 10 blocks to 200 000, which the page needed a logarithmic depth buffer for.
-    /// Right-handed: the camera looks down -z. `aspect` is width over height.
     pub fn perspective_reversed(fov_y: f32, aspect: f32, near: f32) -> Mat4 {
         let f = 1.0 / (fov_y / 2.0).tan();
         Mat4 { m: [f / aspect, 0., 0., 0., 0., f, 0., 0., 0., 0., 0., -1., 0., 0., near, 0.] }
     }
 
-    /// The view from `eye` towards `target`, `up` giving which way is up on screen.
     pub fn look_at(eye: Vec3, target: Vec3, up: Vec3) -> Mat4 {
         let f = (target - eye).normalized();
         let s = f.cross(up).normalized();
         let u = s.cross(f);
         Mat4 {
             m: [
-                s.x, u.x, -f.x, 0., //
-                s.y, u.y, -f.y, 0., //
-                s.z, u.z, -f.z, 0., //
+                s.x, u.x, -f.x, 0.,
+                s.y, u.y, -f.y, 0.,
+                s.z, u.z, -f.z, 0.,
                 -s.dot(eye), -u.dot(eye), f.dot(eye), 1.,
             ],
         }
     }
 
-    /// The point `p` (w = 1) through this matrix, as clip coordinates x, y, z, w.
     pub fn transform(&self, p: Vec3) -> [f32; 4] {
         let mut out = [0.0; 4];
         for (row, o) in out.iter_mut().enumerate() {
@@ -147,7 +134,6 @@ impl Mul for Mat4 {
     }
 }
 
-/// An sRGB colour, each channel 0..1, alpha straight (not premultiplied).
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Color {
     pub r: f32,
@@ -160,7 +146,6 @@ impl Color {
     pub const fn rgb8(r: u8, g: u8, b: u8) -> Color {
         Color { r: r as f32 / 255.0, g: g as f32 / 255.0, b: b as f32 / 255.0, a: 1.0 }
     }
-    /// `0xRRGGBB`, the way the page's CSS writes its colours.
     pub const fn hex(rgb: u32) -> Color {
         Color::rgb8((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
     }

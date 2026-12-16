@@ -1,7 +1,3 @@
-//! The Group card: rows stacked with no frame and no fill, so that a group can be placed anywhere. Two groups one
-//! after the other, parted by the separator the second one places itself; a titled group (a panel's settings) and
-//! the titled group that follows it, parted by `gap-wide`; and a single selection row placed alone, which needs no
-//! group. The Design System has no preview of it yet.
 
 use mere_layout::Style;
 use mere_ui::{ImmediateRow, SelectionRow, Selector, Theme, Ui};
