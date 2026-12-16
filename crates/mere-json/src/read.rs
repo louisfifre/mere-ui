@@ -1,6 +1,5 @@
 use crate::{ParseError, Value};
 
-/// Reads one JSON document; a byte order mark is skipped.
 pub fn parse(text: &str) -> Result<Value, ParseError> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut reader = Reader { bytes: text.as_bytes(), text, pos: 0 };

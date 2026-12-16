@@ -1,21 +1,18 @@
 use crate::Value;
 use std::fmt::Write;
 
-/// Compact text: no space at all.
 pub fn write(value: &Value) -> String {
     let mut out = String::new();
     write_into(&mut out, value);
     out
 }
 
-/// Two-space indent, one member or item per line, no trailing newline.
 pub fn write_pretty(value: &Value) -> String {
     let mut out = String::new();
     emit(&mut out, value, Some(0));
     out
 }
 
-/// Compact text appended to `out`, which is the only thing that grows.
 pub fn write_into(out: &mut String, value: &Value) {
     emit(out, value, None);
 }
@@ -27,7 +24,6 @@ fn newline(out: &mut String, depth: usize) {
     }
 }
 
-// `indent` is the current depth when pretty, None when compact.
 fn emit(out: &mut String, value: &Value, indent: Option<usize>) {
     match value {
         Value::Null => out.push_str("null"),
@@ -81,10 +77,6 @@ fn emit(out: &mut String, value: &Value, indent: Option<usize>) {
     }
 }
 
-/// A number is a double: whole values up to 2^53 are written as integers, larger integers are not carried
-/// (an application writes such a value as a decimal string). The rest is the shortest text that reads back to
-/// the same bits, in plain digits from 1e-6 up to 1e21 and in exponent form outside, as ECMAScript does.
-/// A non-finite value is written `null`.
 fn number(out: &mut String, x: f64) {
     if !x.is_finite() {
         out.push_str("null");
