@@ -12,4 +12,3 @@ Origin: IBM Plex Mono release `@ibm/plex-mono@2.5.0`, as embedded (base64 woff2)
 world preview's `page/preview.html`, decoded unchanged. The page and the native interface therefore draw the same glyphs.
 
 Licence: SIL Open Font License 1.1, copyright IBM Corp. (Reserved Font Name "Plex"); see `OFL.txt`.
-The text there was written from the standard licence text, not copied from a file on this machine (none was found).
