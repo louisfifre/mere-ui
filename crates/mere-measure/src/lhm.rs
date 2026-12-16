@@ -1,4 +1,3 @@
-//! LibreHardwareMonitor's web server: its `data.json` tree read into readings.
 
 use crate::{Kind, Reading, Source};
 use mere_json::Value;
@@ -19,7 +18,6 @@ fn walk(node: &Value, hardware: &str, out: &mut Vec<Reading>) {
         out.push(reading(node, id, text, hardware));
         return;
     }
-    // A group (Voltages, Temperatures...) has no HardwareId: its sensors keep the hardware above it.
     let hardware = if node.get("HardwareId").is_some() { text } else { hardware };
     if let Some(children) = node.get("Children").and_then(Value::as_array) {
         for child in children {
@@ -41,7 +39,6 @@ fn reading(node: &Value, id: &str, name: &str, hardware: &str) -> Reading {
         "Factor" => (Kind::Factor, 1.0),
         "Data" => (Kind::Data, 1.0),
         "Timing" => (Kind::Timing, 1.0),
-        // LHM's units are binary: 1 GB is 1024 MB.
         "SmallData" => (Kind::Data, 1.0 / 1024.0),
         "Level" => (Kind::Level, 1.0),
         "Throughput" => (Kind::Throughput, 1.0),
@@ -50,14 +47,14 @@ fn reading(node: &Value, id: &str, name: &str, hardware: &str) -> Reading {
             (Kind::Other, 1.0)
         }
     };
-    // RawValue, never Value: Value changes its unit with the magnitude (KB/s, MB/s).
+    // RawValue, never Value: LibreHardwareMonitor's Value changes its unit with the magnitude (KB/s, MB/s).
     let value = node.get("RawValue").and_then(Value::as_str).and_then(number).map(|v| v * scale);
     Reading { id: id.to_string(), name: name.to_string(), hardware: hardware.to_string(), kind, value }
 }
 
 fn number(raw: &str) -> Option<f64> {
     let first = raw.trim().split(' ').next()?;
-    // Some setups follow the system's culture and write a decimal comma.
+    // LibreHardwareMonitor may follow the system culture and write a decimal comma.
     first.replace(',', ".").parse::<f64>().ok()
 }
 
@@ -85,7 +82,7 @@ impl Server {
         let mut stream = TcpStream::connect_timeout(&target, timeout).map_err(|e| format!("connect {}: {e}", self.addr))?;
         stream.set_read_timeout(Some(timeout)).map_err(|e| e.to_string())?;
         stream.set_write_timeout(Some(timeout)).map_err(|e| e.to_string())?;
-        // HTTP/1.0 so that the server never answers with a chunked body.
+        // HTTP/1.0 so that LibreHardwareMonitor's server never answers with a chunked body.
         let request = format!("GET /data.json HTTP/1.0\r\nHost: {}\r\nConnection: close\r\n\r\n", self.addr);
         stream.write_all(request.as_bytes()).map_err(|e| format!("send: {e}"))?;
         let mut bytes = Vec::new();
