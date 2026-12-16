@@ -1,11 +1,3 @@
-//! The series graph card: four sensors over three minutes, one row each (name, value, a crisp one-pixel line), at
-//! rest (the last values, no "now" line) and under the pointer (the pointed instant: the "now" line, a mark on
-//! each line, the values read there). The Design System has no preview of it yet.
-//!
-//! The data goes the whole way a real one does: a recorded trace is written as text in LibreHardwareMonitor's
-//! `data.json` shape, read by `mere_measure::trace::snapshots`, and each sensor's values are collected by its id.
-//! Every value comes from a formula, so the picture is always the same. The second fan has no value for a while, to
-//! show the gap; the load is drawn on a fixed 0 to 100 axis.
 
 use std::fmt::Write;
 
@@ -17,7 +9,6 @@ use super::{Block, Card, Cell, State, render};
 
 const SNAPSHOTS: usize = 90;
 
-/// One sensor's value at snapshot `i`, None where it reads no value.
 fn temperature(i: usize) -> f64 {
     let t = i as f64 / (SNAPSHOTS - 1) as f64;
     45.0 + 33.0 * (std::f64::consts::PI * t).sin() + 1.5 * (i as f64 * 0.9).sin()
@@ -48,7 +39,6 @@ fn sensor(out: &mut String, id: usize, name: &str, hardware: &str, kind: &str, k
     );
 }
 
-/// The trace as a recorder writes it: one `{"t", "data"}` object per line, 2 s apart.
 fn trace_text() -> String {
     let mut out = String::new();
     for i in 0..SNAPSHOTS {
@@ -68,7 +58,6 @@ fn trace_text() -> String {
     out
 }
 
-/// A sensor's name, unit and values across the whole trace.
 struct Figure {
     name: String,
     unit: &'static str,

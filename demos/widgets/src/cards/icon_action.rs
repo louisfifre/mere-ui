@@ -1,5 +1,3 @@
-//! The IconButton card: the looks as rows, rest, hover, pressed and disabled as columns; a look without a
-//! state leaves its cell empty (components/IconButton/preview.html).
 
 use mere_ui::{Icon, IconLook, IconOpts, Theme, Ui};
 
@@ -20,7 +18,6 @@ fn cell(path: &'static str, look: IconLook, state: State, pressed: bool, disable
     }))
 }
 
-/// One row: rest, hover, then pressed when the look has it, then disabled.
 fn row(path: &'static str, look: IconLook, pressed: bool, marker: bool) -> Vec<Option<Cell>> {
     vec![
         cell(path, look, State::Rest, false, false, marker),

@@ -1,7 +1,3 @@
-//! What the widgets do, checked in pixels. The cards show every state as a picture; these tests drive a widget
-//! in a `Ui` with the events a person would send (pointer, keys, characters, the input method) and read the
-//! frame the renderer draws, so that a colour or a caret that goes wrong fails here. Positions come from the
-//! widget's own rect and the kit's constants; colours from the theme.
 
 use mere_app::{Button, Event, Gfx, Ime, Key, Mods};
 use mere_draw::{Cmd, DrawList};
@@ -33,7 +29,6 @@ fn at(x: f32, y: f32) -> Style {
     }
 }
 
-/// A frame as pixels.
 struct Pic {
     rgba: Vec<u8>,
 }
@@ -59,7 +54,6 @@ impl Pic {
     }
 }
 
-/// One `Ui` driven by events, the way the backend drives an application.
 struct Scene {
     ui: Ui,
     theme: Theme,
@@ -109,9 +103,7 @@ fn centre(r: Rect) -> Vec2 {
     Vec2::new(r.x + r.w / 2.0, r.y + r.h / 2.0)
 }
 
-// ---- buttons, toggle, icon buttons ----
 
-/// One primary button alone, at (20, 20) and 180 wide, with the pointer put as asked.
 fn primary(theme: Theme, disabled: bool, pointer: bool, held: bool) -> (Pic, Rect) {
     let mut sc = Scene::new(theme);
     let build = |ui: &mut Ui| {
@@ -141,13 +133,11 @@ fn primary(theme: Theme, disabled: bool, pointer: bool, held: bool) -> (Pic, Rec
 #[test]
 fn the_primary_button_is_filled_lit_under_the_pointer_and_set_back_when_disabled() {
     both(|t| {
-        // A point inside the box, left of the word.
         let (x, y) = (|r: Rect| (r.x + 3.0, r.y + r.h / 2.0))(primary(t, false, false, false).1);
         let (rest, _) = primary(t, false, false, false);
         rest.is(x, y, t.fill, "primary rest fill");
         let (hover, _) = primary(t, false, true, false);
         hover.is(x, y, t.faded(t.fill, FADE_LIT), "primary hover");
-        // Held is the hover look: the two boxes are the same picture.
         let (held, r) = primary(t, false, true, true);
         for py in r.y as usize..(r.y + r.h) as usize {
             for px in r.x as usize..(r.x + r.w) as usize {
@@ -155,7 +145,6 @@ fn the_primary_button_is_filled_lit_under_the_pointer_and_set_back_when_disabled
                 assert!(a.iter().zip(b).all(|(p, q)| (*p as i32 - q as i32).abs() <= 2), "held differs from hover at {px},{py}");
             }
         }
-        // Disabled: no fill, a frame in the edge colour, and the pointer on it changes nothing.
         for pointer in [false, true] {
             let (off, r) = primary(t, true, pointer, false);
             off.is(x, y, t.ground, "primary disabled has no fill");
@@ -187,7 +176,6 @@ fn toggle(theme: Theme, on: bool, pointer: bool) -> (Pic, Rect) {
 fn the_off_switch_frame_takes_the_text_colour_under_the_pointer() {
     both(|t| {
         let (rest, r) = toggle(t, false, false);
-        // The frame's top line, away from the corners; the switch is the box's left part, centred in its height.
         let (x, top) = (r.x + TOGGLE_W / 2.0, r.y + (r.h - TOGGLE_H) / 2.0);
         rest.is(x, top, t.edge, "switch frame at rest");
         rest.is(x, top + TOGGLE_H / 2.0, t.ground, "an off switch is hollow");
@@ -232,26 +220,21 @@ fn icon_action(theme: Theme, look: IconLook, pressed: bool, pointer: bool) -> (P
 #[test]
 fn the_icon_buttons_frame_fill_and_lighten_as_the_design_says() {
     both(|t| {
-        // Square: framed in the edge, the frame and the icon take the text colour under the pointer, and a
-        // pressed one is filled in reverse.
         let (rest, r) = icon_action(t, IconLook::Square, false, false);
         rest.is(r.x + r.w / 2.0, r.y, t.edge, "square rest frame");
         let (hover, _) = icon_action(t, IconLook::Square, false, true);
         hover.is(r.x + r.w / 2.0, r.y, t.text, "square hover frame");
         let (pressed, _) = icon_action(t, IconLook::Square, true, false);
         pressed.is(r.x + 3.0, r.y + 3.0, t.fill, "square pressed fill");
-        // Filled: the fill at rest, lit under the pointer.
         let (rest, r) = icon_action(t, IconLook::Filled, false, false);
         rest.is(r.x + 3.0, r.y + 3.0, t.fill, "filled rest");
         let (hover, _) = icon_action(t, IconLook::Filled, false, true);
         hover.is(r.x + 3.0, r.y + 3.0, t.faded(t.fill, FADE_LIT), "filled hover");
-        // Caption: no frame and no fill at rest.
         let (rest, r) = icon_action(t, IconLook::Caption, false, false);
         rest.is(r.x, r.y, t.ground, "caption rest has no frame");
     });
 }
 
-// ---- fields ----
 
 fn field_at(ui: &mut Ui, s: &mut String, opts: FieldOpts) -> Id {
     let mut id = None;
@@ -259,19 +242,16 @@ fn field_at(ui: &mut Ui, s: &mut String, opts: FieldOpts) -> Id {
     id.unwrap()
 }
 
-/// A field of ten spaces (no ink to confuse a caret or a selection), clicked into focus.
 fn spaces(theme: Theme) -> (Scene, String, Rect) {
     let mut sc = Scene::new(theme);
     let mut s = " ".repeat(10);
     let mut id = None;
     sc.frame(|ui| id = Some(field_at(ui, &mut s, FieldOpts::default())));
     let r = sc.rect(id.unwrap());
-    // The content box starts FRAME + INSET in; the click is on the field's far right, so the caret goes to the end.
     sc.click(Vec2::new(r.x + r.w - 2.0, r.y + r.h / 2.0), 1);
     (sc, s, r)
 }
 
-/// The x of the content box's column `col`.
 fn col_x(theme: Theme, r: Rect, col: usize) -> f32 {
     r.x + FRAME + INSET + text_width(&" ".repeat(col), theme.body)
 }
@@ -285,7 +265,6 @@ fn a_focused_field_frames_in_the_text_colour_and_shows_its_caret_where_the_keys_
             field_at(ui, &mut s, FieldOpts::default());
         });
         sc.pic(&list).is(r.x + r.w / 2.0, r.y, t.text, "focused frame");
-        // Home then Right x4: the caret stands at column 4.
         sc.key(Key::Home, NONE, 1);
         sc.key(Key::Right, NONE, 4);
         let list = sc.frame(|ui| {
@@ -295,7 +274,6 @@ fn a_focused_field_frames_in_the_text_colour_and_shows_its_caret_where_the_keys_
         let x = col_x(t, r, 4).round();
         pic.is(x, mid, t.text, "caret at column 4");
         pic.is(col_x(t, r, 2).round(), mid, t.ground, "no caret at column 2");
-        // Shift+Right x4 from column 4: the caret hides and the selection covers columns 4..8.
         sc.key(Key::Right, SHIFT, 4);
         let list = sc.frame(|ui| {
             field_at(ui, &mut s, FieldOpts::default());
@@ -303,7 +281,6 @@ fn a_focused_field_frames_in_the_text_colour_and_shows_its_caret_where_the_keys_
         let pic = sc.pic(&list);
         pic.is(col_x(t, r, 6), mid, t.select, "selection inside columns 4..8");
         pic.is(col_x(t, r, 2), mid, t.ground, "no selection before column 4");
-        // Escape leaves the field: the frame goes back to the hairline.
         sc.key(Key::Escape, NONE, 1);
         let list = sc.frame(|ui| {
             field_at(ui, &mut s, FieldOpts::default());
@@ -328,8 +305,6 @@ fn a_long_text_scrolls_so_that_the_caret_stays_in_the_content_box() {
             field_at(ui, &mut s, FieldOpts::default());
         });
         let pic = sc.pic(&list);
-        // The caret is the last thing on the line: the last text-coloured column inside the box is at its right
-        // edge, and nothing is drawn right of the frame.
         let mid = r.y + r.h / 2.0;
         let right = r.x + r.w - FRAME - INSET;
         let lit = (right as usize - 2..=right as usize + 1).any(|x| pic.at(x as f32, mid) == [(t.text.r * 255.0).round() as u8, (t.text.g * 255.0).round() as u8, (t.text.b * 255.0).round() as u8]);
@@ -364,7 +339,6 @@ fn a_number_field_steps_with_the_arrows_and_clamps_on_enter() {
         });
         assert!((v - 1.05).abs() < 1e-9, "two steps up from 1 give {v}");
         sc.pic(&list).is(r.x + r.w / 2.0, r.y, t.text, "focused number frame");
-        // 9 typed over everything, then Enter: clamped to the maximum, and the field leaves the keyboard.
         sc.key(Key::A, CTRL, 1);
         sc.ui.event(&Event::Char { ch: '9' });
         sc.frame(|ui| {
@@ -379,9 +353,7 @@ fn a_number_field_steps_with_the_arrows_and_clamps_on_enter() {
     });
 }
 
-// ---- the input method ----
 
-/// The fills one pixel high under the field's text: a composition's underline.
 fn underlines(list: &DrawList, r: Rect) -> Vec<Rect> {
     list.cmds
         .iter()
@@ -407,7 +379,6 @@ fn a_composition_is_underlined_and_a_commit_or_a_cancel_removes_the_underline() 
             })
         };
         build(&mut sc, &mut s);
-        // Composing: the composition starts where the text ends, is as wide as its cells and is underlined in the text colour.
         sc.ime(Ime::Start);
         sc.ime(Ime::Update { text: "にほんご".into(), cursor: 4 });
         let list = build(&mut sc, &mut s);
@@ -421,7 +392,6 @@ fn a_composition_is_underlined_and_a_commit_or_a_cancel_removes_the_underline() 
         assert!(sc.ui.ime_spot().is_some(), "the input method follows the caret of the focused field");
         assert_eq!(s, "world ", "the text is not the field's value until it is committed");
 
-        // Committed: the text joins the value and the underline goes.
         sc.ime(Ime::Update { text: "日本語".into(), cursor: 3 });
         sc.ime(Ime::Commit { text: "日本語".into() });
         sc.ime(Ime::End);
@@ -429,7 +399,6 @@ fn a_composition_is_underlined_and_a_commit_or_a_cancel_removes_the_underline() 
         assert_eq!(s, "world 日本語");
         assert!(underlines(&list, r).is_empty(), "a commit leaves no underline");
 
-        // Cancelled: an empty update and the end leave the value as it was.
         sc.ime(Ime::Start);
         sc.ime(Ime::Update { text: "にほ".into(), cursor: 2 });
         build(&mut sc, &mut s);
@@ -467,14 +436,11 @@ fn a_number_field_takes_no_composition() {
     });
 }
 
-// ---- the scroll area and the list ----
 
 const ROWS: usize = 20;
 const BOX_H: f32 = 200.0;
 const COL_W: f32 = 300.0;
 
-/// A scroll box of `ROWS` list rows, choosing, with `pressed` rows chosen. Answers the box's id, its range and
-/// the rows' ids.
 fn list_scene(ui: &mut Ui, y: &mut f32, pressed: &[usize]) -> (Id, f32, Vec<Id>) {
     let mut out = None;
     ui.node("col", Style { column: true, w: Dim::Px(COL_W), ..at(20.0, 20.0) }, |ui| {
@@ -495,7 +461,6 @@ fn swatch(i: usize) -> Color {
     Color::hex(0x3a6ea5 + i as u32 * 0x040404)
 }
 
-/// The box and its rows after the gutter has come (the second frame) and the offset is `at` of the range.
 fn settled(sc: &mut Scene, y: &mut f32, pressed: &[usize], at: f32) -> (Id, f32, Vec<Id>) {
     sc.frame(|ui| {
         list_scene(ui, y, pressed);
@@ -521,7 +486,6 @@ fn the_scrollbar_has_a_thin_track_a_thumb_that_follows_the_offset_and_brightens_
         let view = sc.rect(id);
         let pic = sc.pic(&list);
         let gx = view.x + view.w - GUTTER;
-        // The thumb is a run of THUMB_W columns of the muted colour at the track's middle; find it there.
         let mid = view.y + view.h / 2.0;
         let is = |p: &Pic, px: f32, py: f32, c: Color| {
             let w = [c.r, c.g, c.b].map(|v| (v * 255.0).round() as i32);
@@ -530,11 +494,9 @@ fn the_scrollbar_has_a_thin_track_a_thumb_that_follows_the_offset_and_brightens_
         let muted: Vec<f32> = (0..GUTTER as usize).map(|i| gx + i as f32).filter(|px| is(&pic, *px, mid, t.muted)).collect();
         assert_eq!(muted.len(), THUMB_W as usize, "the thumb is {THUMB_W} px of the muted colour: {muted:?}");
         assert!(muted.windows(2).all(|w| w[1] - w[0] == 1.0), "the thumb is one run of columns");
-        // The 1 px track runs in the thumb's middle column: the line colour above the thumb, ground beside it.
         let track_x = muted[muted.len() / 2];
         pic.is(track_x, view.y + mere_ui::ARROW + 4.0, t.line, "track above the thumb");
         pic.is(gx, view.y + mere_ui::ARROW + 4.0, t.ground, "gutter left of the track");
-        // The pointer on the thumb: the thumb takes the text colour.
         sc.pointer(Vec2::new(muted[0], mid));
         sc.frame(|ui| {
             list_scene(ui, &mut y, &[]);
@@ -585,7 +547,6 @@ fn a_chosen_row_keeps_its_swatch_the_others_are_set_back_and_the_hovered_one_is_
         let pressed = [5];
         let (_, _, rows) = settled(&mut sc, &mut y, &pressed, 0.0);
         let rects: Vec<Rect> = rows.iter().take(8).map(|id| sc.rect(*id)).collect();
-        // Hover row 3 and read the frame after it.
         sc.pointer(centre(rects[3]));
         sc.frame(|ui| {
             list_scene(ui, &mut y, &pressed);
@@ -594,7 +555,6 @@ fn a_chosen_row_keeps_its_swatch_the_others_are_set_back_and_the_hovered_one_is_
             list_scene(ui, &mut y, &pressed);
         });
         let pic = sc.pic(&list);
-        // The swatch is SWATCH (12) wide and centred in the row's height; sample its middle.
         let probe = |r: Rect| (r.x + mere_ui::tokens::SPACE_4 + mere_ui::tokens::SWATCH / 2.0, r.y + r.h / 2.0);
         let (px, py) = probe(rects[5]);
         pic.is(px, py, swatch(5), "the chosen row's swatch is at full strength");
@@ -602,7 +562,6 @@ fn a_chosen_row_keeps_its_swatch_the_others_are_set_back_and_the_hovered_one_is_
         pic.is(px, py, t.faded(swatch(1), FADE_DIM), "an unchosen row's swatch is set back");
         let (px, py) = probe(rects[3]);
         pic.is(px, py, t.faded(swatch(3), FADE_LIT), "the hovered row's swatch is lit");
-        // Its name is underlined with a 1 px line in the lit text colour; no other row has one.
         let lit = t.faded(t.text, FADE_LIT);
         let lines_in = |r: Rect| list.cmds.iter().filter(|c| matches!(c, Cmd::Fill { rect, color } if rect.h == 1.0 && *color == lit && rect.y >= r.y && rect.y < r.y + r.h)).count();
         assert_eq!(lines_in(rects[3]), 1, "the hovered row underlines its name");
@@ -610,12 +569,9 @@ fn a_chosen_row_keeps_its_swatch_the_others_are_set_back_and_the_hovered_one_is_
     });
 }
 
-// ---- selectors, selection rows, menu ----
 
 const SPACE: Event = Event::Char { ch: ' ' };
 
-/// The selector of a labelled selector or of a selection row: `MARK_SIZE` on a side, at the row's left padding and `drop`
-/// below its top.
 fn square(r: Rect, pad_x: f32, drop: f32) -> Rect {
     Rect::new(r.x + pad_x, r.y + drop, MARK_SIZE, MARK_SIZE)
 }
@@ -631,7 +587,6 @@ fn a_multiple_selector_reports_the_press_its_caller_flips_it_it_lights_under_the
                 let list = sc.frame(|ui| {
                     ui.node("at", at(20.0, 20.0), |ui| {
                         let r = ui.selector("c", "Option", Selector::Multiple, *v, SelectorOpts { disabled });
-                        // The caller's part: a press flips it.
                         if r.clicked {
                             *v = !*v;
                         }
@@ -643,7 +598,6 @@ fn a_multiple_selector_reports_the_press_its_caller_flips_it_it_lights_under_the
             let (_, id) = build(&mut sc, &mut v);
             let r = sc.rect(id);
             let build = |sc: &mut Scene, v: &mut bool| build(sc, v).0;
-            // The selector is centred in the compact control's height.
             let sq = square(r, 0.0, ((r.h - MARK_SIZE) / 2.0).floor());
             let list = build(&mut sc, &mut v);
             let edge = if disabled { t.faded(t.edge, FADE_DISABLED) } else { t.edge };
@@ -679,7 +633,6 @@ fn a_single_selector_reports_the_press_and_shows_the_value_its_caller_gives() {
                     ui.node("at", at(20.0, 20.0), |ui| resp = Some(ui.selector("r", "Option", Selector::Single, *selected, SelectorOpts { disabled })));
                 });
                 let resp = resp.unwrap();
-                // The caller's part: a press selects this one.
                 if resp.clicked {
                     *selected = true;
                 }
@@ -703,7 +656,6 @@ fn a_single_selector_reports_the_press_and_shows_the_value_its_caller_gives() {
                 let pic = sc.pic(&list);
                 pic.is(sq.x + 6.0, sq.y + 6.0, t.text, "the dot of the selected one");
                 pic.is(sq.x, sq.y + 5.0, t.text, "its ring in the text colour");
-                // A press on a selected single selector asks again; it never unselects by itself.
                 sc.click(centre(r), 1);
                 let (_, resp) = build(&mut sc, &mut selected);
                 assert!(resp.clicked && selected, "a second press is reported and the value stays the caller's");
@@ -712,7 +664,6 @@ fn a_single_selector_reports_the_press_and_shows_the_value_its_caller_gives() {
     });
 }
 
-/// One selection row in a column 300 wide at (20, 20); a press or Space flips `v`, as a caller of a multiple choice does.
 fn select_row_at(ui: &mut Ui, row: SelectionRow, v: &mut bool) -> Id {
     let mut id = None;
     ui.node("col", Style { column: true, w: Dim::Px(300.0), ..at(20.0, 20.0) }, |ui| {
@@ -738,13 +689,11 @@ fn a_selection_row_takes_the_press_on_its_whole_width_and_space_once_focused() {
         };
         let r = sc.rect(id);
         assert_eq!(r.h, 2.0 * INSET_TIGHT + 18.0 + 16.0, "two lines on whole pixels");
-        // Space does nothing before the row has the focus.
         sc.ui.event(&SPACE);
         sc.frame(|ui| {
             select_row_at(ui, row, &mut v);
         });
         assert!(!v, "Space reaches no row without the focus");
-        // A press at the far right of the row, past its text, asks for it and gives it the focus.
         sc.click(Vec2::new(r.x + r.w - 2.0, r.y + r.h - 3.0), 1);
         sc.frame(|ui| {
             select_row_at(ui, row, &mut v);
@@ -759,7 +708,6 @@ fn a_selection_row_takes_the_press_on_its_whole_width_and_space_once_focused() {
         pic.is(r.x + r.w - 4.0, r.y + 2.0, t.select, "the focused row is filled with the selection colour");
         let sq = square(r, INSET, INSET_TIGHT + 4.0);
         pic.is(sq.x + 6.0, sq.y + 6.0, t.text, "the check");
-        // Space asks again, twice.
         sc.ui.event(&SPACE);
         sc.frame(|ui| {
             select_row_at(ui, row, &mut v);
@@ -770,14 +718,12 @@ fn a_selection_row_takes_the_press_on_its_whole_width_and_space_once_focused() {
             select_row_at(ui, row, &mut v);
         });
         assert!(v, "and again");
-        // A press elsewhere takes the focus away.
         sc.click(Vec2::new(380.0, 280.0), 1);
         sc.frame(|ui| {
             select_row_at(ui, row, &mut v);
         });
         assert_eq!(sc.ui.focused(), None, "a press outside the row takes its focus");
 
-        // Disabled: no press, no focus, no Space.
         let off = SelectionRow { disabled: true, ..row };
         let mut sc = Scene::new(t);
         let mut v = false;
@@ -793,7 +739,6 @@ fn a_selection_row_takes_the_press_on_its_whole_width_and_space_once_focused() {
     });
 }
 
-/// The texts painted inside `r`.
 fn texts_in(list: &DrawList, r: Rect) -> Vec<String> {
     list.cmds
         .iter()
@@ -833,7 +778,6 @@ fn a_single_selection_row_with_a_detail_line_reports_its_press_and_paints_its_de
         sc.frame(|ui| id = Some(select_row_at(ui, row, &mut v)));
         let r = sc.rect(id.unwrap());
         assert_eq!(r.h, 2.0 * INSET_TIGHT + 18.0 + 16.0, "two lines on whole pixels");
-        // A press on the detail line, under the label, is the row's.
         sc.click(Vec2::new(r.x + INSET + MARK_SIZE + 20.0, r.y + r.h - INSET_TIGHT - 4.0), 1);
         sc.frame(|ui| {
             select_row_at(ui, row, &mut v);
@@ -855,18 +799,12 @@ fn a_single_selection_row_with_a_detail_line_reports_its_press_and_paints_its_de
     });
 }
 
-/// The two kinds of choice a menu's selection rows serve.
 #[derive(Copy, Clone, PartialEq)]
 enum Kind {
-    /// Several, with multiple selectors.
     Several,
-    /// One, with single selectors; the list closes on the pick.
     One,
 }
 
-/// The corner of a panel: a menu hung above its line, which sits at (20, 220) and is 240 wide, holding two
-/// selection rows, a separator and an action; and a button at (300, 20), away from both. Its caller applies the presses as
-/// its kind wants.
 struct Corner {
     open: bool,
     selected: [bool; 2],
@@ -937,7 +875,6 @@ fn corner(ui: &mut Ui, c: &mut Corner) -> CornerOut {
     out
 }
 
-/// A corner built twice so that every widget has a rect, then opened by a press on its line.
 fn opened_corner(t: Theme, kind: Kind) -> (Scene, Corner, CornerOut) {
     let mut sc = Scene::new(t);
     let mut c = Corner::new(kind);
@@ -962,19 +899,15 @@ fn the_menu_opens_above_its_line_as_wide_as_it_holds_every_row_and_stays_open_wh
         let list = sc.rect(out.list.expect("the list is built while open"));
         assert_eq!((list.x, list.w), (line.x, line.w), "the list has exactly the line's width");
         assert_eq!(list.y + list.h + GAP_TIGHT, line.y, "the list ends 4 px above the line");
-        // No scrolling: the rows, the separator and the action follow one another inside the frame, nothing cut.
         let rows: Vec<Rect> = out.rows.iter().map(|id| sc.rect(*id)).collect();
         assert_eq!(rows[0].y, list.y + FRAME + INSET_TIGHT, "the first row starts under the frame and the padding");
         assert_eq!(rows[2].y + rows[2].h, list.y + list.h - FRAME - INSET_TIGHT, "the action ends at the padding: nothing is hidden");
         assert!(rows.iter().all(|r| r.x == list.x + FRAME && r.w == list.w - 2.0 * FRAME), "every row spans the list inside its frame");
-        // The first row has the focus when the list opens.
         assert_eq!(sc.ui.focused(), Some(out.rows[0]), "the first row takes the focus on opening");
-        // The action row leaves the selectors' column empty: its text starts where the labels do.
         let painted = sc.frame(|ui| out = corner(ui, &mut c));
         let at = |s: &str| painted.cmds.iter().find_map(|c| if let Cmd::Text { at, text, .. } = c { (text == s).then_some(at.x) } else { None });
         assert!(at("Notes").is_some(), "the label is painted");
         assert_eq!(at("Browse\u{2026}"), at("Notes"), "the action's text lines up with the labels");
-        // Checking rows leaves the list open.
         sc.click(centre(rows[1]), 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         sc.click(centre(rows[0]), 1);
@@ -987,11 +920,9 @@ fn the_menu_opens_above_its_line_as_wide_as_it_holds_every_row_and_stays_open_wh
         assert!(c.open && out.list.is_some(), "the list stays open while rows are checked");
         let sq = square(rows[1], INSET, INSET_TIGHT + 4.0);
         pic.is(sq.x + 6.0, sq.y + 6.0, t.text, "the second row's check");
-        // Unchecking.
         sc.click(centre(rows[1]), 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         assert_eq!(c.selected, [true, false], "a second press unchecks");
-        // The action is reported and the list stays open.
         sc.click(centre(rows[2]), 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         assert!(out.action && c.open, "the action row reports its press, the list stays open");
@@ -1017,7 +948,6 @@ fn a_single_choice_selects_one_row_and_its_caller_closes_the_list() {
         sc.frame(|ui| out = corner(ui, &mut c));
         assert!(out.closed && out.list.is_none(), "the list is reported closed");
         assert_eq!(sc.ui.focused(), out.line, "the line has the focus back");
-        // Opened again, the dot is on the second row, and the first row's press moves it.
         sc.ui.event(&SPACE);
         sc.frame(|ui| out = corner(ui, &mut c));
         let pic = {
@@ -1058,7 +988,6 @@ fn up_and_down_move_the_focus_through_the_open_list_and_open_the_closed_line() {
         let r0 = sc.rect(out.rows[0]);
         sc.pic(&list).is(r0.x + r0.w - 4.0, r0.y + 2.0, t.select, "the focused row is filled");
         assert_eq!(c.selected, [false, false], "moving the focus chooses nothing");
-        // Closed, Down on the focused line opens the list on its first row, Up on its last.
         sc.key(Key::Escape, NONE, 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         assert!(!c.open && sc.ui.focused() == out.line);
@@ -1072,7 +1001,6 @@ fn up_and_down_move_the_focus_through_the_open_list_and_open_the_closed_line() {
         sc.frame(|ui| out = corner(ui, &mut c));
         assert!(c.open && out.opened, "Up opens the list");
         assert_eq!(sc.ui.focused(), Some(out.rows[2]), "on its last row");
-        // Disabled rows are skipped: none here, but the arrows never leave the list.
         sc.key(Key::Down, NONE, 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         assert_eq!(sc.ui.focused(), Some(out.rows[2]));
@@ -1084,7 +1012,6 @@ fn up_and_down_move_the_focus_through_the_open_list_and_open_the_closed_line() {
 fn a_menu_its_caller_closes_gives_the_focus_back_to_its_line() {
     both(|t| {
         let (mut sc, mut c, mut out) = opened_corner(t, Kind::Several);
-        // Space on the action row, reached with Tab, as a keyboard would open a dialog from it.
         sc.key(Key::Tab, NONE, 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         sc.key(Key::Tab, NONE, 1);
@@ -1114,12 +1041,10 @@ fn escape_closes_the_menu_and_gives_the_focus_back_to_its_line() {
         assert!(!sc.ui.menu_open(), "nothing open is left for Escape");
         let line = sc.rect(out.line.unwrap());
         sc.pic(&list).is(line.x, line.y + line.h / 2.0, t.text, "the focused line is framed in the text colour");
-        // Space on the focused line opens the list again, its first row focused.
         sc.ui.event(&SPACE);
         sc.frame(|ui| out = corner(ui, &mut c));
         assert!(c.open && out.opened, "Space on the line opens the list");
         assert_eq!(sc.ui.focused(), Some(out.rows[0]), "the first row has the focus");
-        // Space now asks for that row.
         sc.ui.event(&SPACE);
         sc.frame(|ui| out = corner(ui, &mut c));
         assert_eq!(c.selected, [true, false], "Space checks the focused row");
@@ -1137,11 +1062,9 @@ fn a_press_outside_closes_the_menu_reaches_nothing_and_focuses_the_line() {
         assert!(!c.open && out.closed, "a press outside closes the list");
         assert!(!out.button, "the press reached nothing under it");
         assert_eq!(sc.ui.focused(), out.line, "the line has the focus back");
-        // Closed, the same press reaches the button.
         sc.click(button, 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         assert!(out.button, "with the list closed the button takes the press");
-        // A press on the line itself closes an open list too.
         let line = sc.rect(out.line.unwrap());
         sc.click(centre(line), 1);
         sc.frame(|ui| out = corner(ui, &mut c));
@@ -1163,14 +1086,12 @@ fn enter_in_the_menu_is_reported_and_leaves_it_open() {
         assert!(c.open, "Enter does not close the list: the caller decides");
         sc.frame(|ui| out = corner(ui, &mut c));
         assert!(!out.enter, "reported once");
-        // Tab moves the focus to the next row, from where Enter is reported too.
         sc.key(Key::Tab, NONE, 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         assert_eq!(sc.ui.focused(), Some(out.rows[1]), "Tab walks to the next row");
         sc.key(Key::Enter, NONE, 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         assert!(out.enter, "Enter from the second row is reported");
-        // With no focus in the list, Enter is not the list's.
         sc.click(Vec2::new(380.0, 280.0), 1);
         sc.frame(|ui| out = corner(ui, &mut c));
         sc.click(Vec2::new(380.0, 280.0), 1);
@@ -1212,8 +1133,6 @@ fn a_status_sentence_in_the_failure_tone_is_painted_in_amber() {
         assert_eq!(colors.len(), 2, "it wraps under the control's width");
     });
 }
-/// Three immediate-selection rows in a column 300 wide at (20, 20), the last one disabled; a press makes the pressed
-/// row the selected one, as a caller does. Answers the rows' ids.
 fn immediate_rows_at(ui: &mut Ui, selected: &mut usize) -> Vec<Id> {
     let mut ids = Vec::new();
     ui.node("col", Style { column: true, w: Dim::Px(300.0), ..at(20.0, 20.0) }, |ui| {
@@ -1237,7 +1156,6 @@ fn an_immediate_row_applies_on_its_press_and_the_selected_one_is_lit_and_marked(
         sc.frame(|ui| ids = immediate_rows_at(ui, &mut selected));
         let rows: Vec<Rect> = ids.iter().map(|&id| sc.rect(id)).collect();
         assert_eq!(rows[0].h, 2.0 * INSET_TIGHT + 18.0, "one line");
-        // The selected row is lit with the tint and carries the indicator; the others have neither.
         let list = sc.frame(|ui| {
             immediate_rows_at(ui, &mut selected);
         });
@@ -1249,26 +1167,22 @@ fn an_immediate_row_applies_on_its_press_and_the_selected_one_is_lit_and_marked(
         pic.is(rows[1].x + rows[1].w - 2.0, rows[1].y + 2.0, t.ground, "an unselected row is not");
         let m = mark(rows[1]);
         pic.is(m.x, m.y, t.ground, "and has no indicator");
-        // A press on the second row applies it at once.
         sc.click(Vec2::new(rows[1].x + rows[1].w - 4.0, rows[1].y + 4.0), 1);
         sc.frame(|ui| {
             immediate_rows_at(ui, &mut selected);
         });
         assert_eq!(selected, 1, "the press selects, nothing to validate");
         assert_eq!(sc.ui.focused(), Some(ids[1]), "and gives the row the focus");
-        // Space on the focused row asks for it again; it stays selected.
         sc.ui.event(&SPACE);
         sc.frame(|ui| {
             immediate_rows_at(ui, &mut selected);
         });
         assert_eq!(selected, 1);
-        // The disabled row takes no press.
         sc.click(centre(rows[2]), 1);
         sc.frame(|ui| {
             immediate_rows_at(ui, &mut selected);
         });
         assert_eq!(selected, 1, "a disabled row takes no press");
-        // Away from the pointer and the focus, the newly selected row is lit and marked.
         sc.ui.event(&Event::PointerMoved { pos: Vec2::new(380.0, 280.0) });
         let list = sc.frame(|ui| {
             immediate_rows_at(ui, &mut selected);
@@ -1310,7 +1224,6 @@ fn a_group_parts_itself_from_the_group_it_follows_and_from_nothing_else() {
         pic.is(a.x + INSET + 2.0, rule_y, t.line, "the separator, in the line colour");
         pic.is(a.x + 2.0, rule_y, t.ground, "inset as the rows' texts are");
         assert_eq!(c.y, b.y + b.h, "a titled group needs no separator above it");
-        // Its title stands gap-wide below the group it follows.
         let title = texts_in(&list, Rect::new(c.x, c.y, c.w, mere_ui::tokens::GAP_WIDE + 18.0));
         assert_eq!(title.concat(), "VIEW", "the title, in capitals (drawn letter by letter, it is tracked), gap-wide down");
     });
@@ -1372,7 +1285,6 @@ fn a_split_grip_reports_its_press_and_a_double_press_resets() {
     });
 }
 
-// ---- the split action ----
 
 #[derive(Default)]
 struct SplitOut {
@@ -1382,7 +1294,6 @@ struct SplitOut {
     clicked: bool,
 }
 
-/// A split action at (20, 200), 200 wide, its list opening above it.
 fn split(ui: &mut Ui, open: &mut bool, opts: SplitOpts) -> SplitOut {
     let mut out = SplitOut::default();
     ui.node("w", Style { w: Dim::Px(200.0), ..at(20.0, 200.0) }, |ui| {
@@ -1424,7 +1335,6 @@ fn a_split_action_acts_on_its_word_and_opens_its_list_above_from_its_chevron() {
         assert!(list.y + list.h <= button.y + 0.01, "above the button, there being no room under it");
         assert!((list.x - button.x).abs() < 1.0 && list.w >= word.w + chevron.w - 1.0, "as wide as the whole button");
 
-        // A press on the word while the list is open acts and closes it.
         sc.frame(|ui| out = split(ui, &mut open, SplitOpts::default()));
         sc.click(centre(word), 1);
         sc.frame(|ui| out = split(ui, &mut open, SplitOpts::default()));
@@ -1479,14 +1389,12 @@ fn a_split_action_whose_word_is_disabled_still_opens_its_list() {
         sc.click(centre(chevron), 1);
         sc.frame(|ui| out = split(ui, &mut open, off));
         assert!(open, "the chevron opens the list");
-        // Both disabled: nothing opens, and an open list closes.
         let both_off = SplitOpts { word_disabled: true, chevron_disabled: true, ..SplitOpts::default() };
         sc.frame(|ui| out = split(ui, &mut open, both_off));
         assert!(!open && out.list.is_none());
     });
 }
 
-/// A split action at (140, 200), 200 wide, opening `up` or under; the list as wide as `over` when given.
 fn split_dir(ui: &mut Ui, open: &mut bool, up: bool, over: Option<Rect>) -> SplitOut {
     let mut out = SplitOut::default();
     ui.node("w", Style { w: Dim::Px(200.0), ..at(140.0, 200.0) }, |ui| {
@@ -1506,7 +1414,6 @@ fn split_dir(ui: &mut Ui, open: &mut bool, up: bool, over: Option<Rect>) -> Spli
 #[test]
 fn a_split_action_points_its_chevron_the_way_its_list_opens() {
     both(|t| {
-        // The chevron's top row is two 2 px bars at its ends when it points down, a 2 px bar in its middle up.
         for (up, left_painted) in [(false, true), (true, false)] {
             let mut sc = Scene::new(t);
             let (mut open, mut out) = (false, SplitOut::default());
@@ -1535,7 +1442,6 @@ fn a_split_action_list_takes_the_rect_it_is_given_instead_of_the_button() {
         assert!((list.x - 30.0).abs() < 0.01 && (list.w - 340.0).abs() < 0.01, "left edge and width of the rect: {list:?}");
         let button = sc.rect(out.word.unwrap());
         assert!(list.y + list.h <= button.y + 0.01, "still above the button");
-        // Without it, the list is the button's width.
         sc.frame(|ui| out = split_dir(ui, &mut open, true, None));
         sc.frame(|ui| out = split_dir(ui, &mut open, true, None));
         let list = sc.rect(out.list.unwrap());
@@ -1543,11 +1449,9 @@ fn a_split_action_list_takes_the_rect_it_is_given_instead_of_the_button() {
     });
 }
 
-// ---- point list editor ----
 
 const PCT: NumberSpec = NumberSpec { min: 0.0, max: 100.0, step: 1.0 };
 
-/// A fan's curve in a 200 x 100 editor at (20, 20), and what the editor remembers.
 struct Points {
     points: Vec<[f64; 2]>,
     edit: PointListEdit,
@@ -1567,7 +1471,6 @@ impl Points {
     }
 }
 
-/// The points' squares in the frame, in order: the fills taller than a segment's one pixel. Answers each one's rect.
 fn squares(list: &DrawList) -> Vec<Rect> {
     list.cmds
         .iter()
@@ -1578,7 +1481,6 @@ fn squares(list: &DrawList) -> Vec<Rect> {
         .collect()
 }
 
-/// A scene with the editor laid out, and where each point's square is.
 fn points_scene(theme: Theme) -> (Scene, Points, Vec<Rect>) {
     let mut sc = Scene::new(theme);
     let mut p = Points::new();
@@ -1595,7 +1497,6 @@ fn a_dragged_point_follows_the_pointer_but_never_passes_its_neighbours_and_an_en
         sc.pointer(at);
         sc.ui.event(&Event::PointerDown { pos: at, button: Button::Left, clicks: 1 });
     };
-    // The second point, dragged up and far to the right past the third.
     press(&mut sc, centre(sq[1]));
     p.frame(&mut sc);
     sc.pointer(Vec2::new(centre(sq[3]).x, centre(sq[3]).y));
@@ -1606,7 +1507,6 @@ fn a_dragged_point_follows_the_pointer_but_never_passes_its_neighbours_and_an_en
     sc.ui.event(&Event::PointerUp { pos: centre(sq[3]), button: Button::Left });
     p.frame(&mut sc);
     assert_eq!(p.edit.drag, None);
-    // The first point dragged right keeps its x.
     press(&mut sc, centre(sq[0]));
     p.frame(&mut sc);
     sc.pointer(Vec2::new(centre(sq[0]).x + 30.0, centre(sq[0]).y - 40.0));
@@ -1618,7 +1518,6 @@ fn a_dragged_point_follows_the_pointer_but_never_passes_its_neighbours_and_an_en
 #[test]
 fn a_double_click_adds_a_point_on_the_background_and_removes_one_on_a_point_and_a_right_click_removes_too() {
     let (mut sc, mut p, sq) = points_scene(Theme::dark());
-    // Halfway between the second and third points in x, well below the segment.
     let gap = Vec2::new((centre(sq[1]).x + centre(sq[2]).x) / 2.0, centre(sq[0]).y + 5.0);
     sc.click(gap, 1);
     sc.ui.event(&Event::PointerDown { pos: gap, button: Button::Left, clicks: 2 });
@@ -1628,7 +1527,6 @@ fn a_double_click_adds_a_point_on_the_background_and_removes_one_on_a_point_and_
     assert_eq!(p.points[2][0], 50.0, "put in its place by x");
     assert_eq!(p.edit.selected, 2);
     assert!(p.points.windows(2).all(|w| w[0][0] < w[1][0]));
-    // The added point removed by a double click on it.
     let (list, _) = p.frame(&mut sc);
     let added = centre(squares(&list)[2]);
     sc.click(added, 1);
@@ -1636,7 +1534,6 @@ fn a_double_click_adds_a_point_on_the_background_and_removes_one_on_a_point_and_
     sc.click(added, 2);
     p.frame(&mut sc);
     assert_eq!(p.points.len(), 4);
-    // A right click removes an inner point, and leaves an end.
     for at in [centre(sq[2]), centre(sq[3])] {
         sc.pointer(at);
         sc.ui.event(&Event::PointerDown { pos: at, button: Button::Right, clicks: 1 });
@@ -1649,7 +1546,6 @@ fn a_double_click_adds_a_point_on_the_background_and_removes_one_on_a_point_and_
 #[test]
 fn the_keys_pick_a_point_move_it_by_a_step_or_ten_add_one_halfway_and_remove_it() {
     let (mut sc, mut p, sq) = points_scene(Theme::dark());
-    // A press on the first point focuses the editor and selects it.
     sc.click(centre(sq[0]), 1);
     p.frame(&mut sc);
     sc.key(Key::Right, CTRL, 1);
@@ -1658,11 +1554,9 @@ fn the_keys_pick_a_point_move_it_by_a_step_or_ten_add_one_halfway_and_remove_it(
     p.frame(&mut sc);
     assert_eq!(p.edit.selected, 1);
     assert_eq!(p.points[1], [50.0, 41.0]);
-    // Shift+Right once more would pass the third point: held a step short of it.
     sc.key(Key::Right, SHIFT, 1);
     p.frame(&mut sc);
     assert_eq!(p.points[1][0], 59.0);
-    // Enter adds halfway along the segment after the selected point, and selects it; Delete removes it.
     sc.key(Key::Home, NONE, 1);
     sc.key(Key::Enter, NONE, 1);
     p.frame(&mut sc);
@@ -1672,7 +1566,6 @@ fn the_keys_pick_a_point_move_it_by_a_step_or_ten_add_one_halfway_and_remove_it(
     p.frame(&mut sc);
     assert_eq!(p.points.len(), 4);
     assert_eq!(p.edit.selected, 0);
-    // An end is not removed, and its x does not move.
     sc.key(Key::End, NONE, 1);
     sc.key(Key::Delete, NONE, 1);
     sc.key(Key::Left, NONE, 1);
@@ -1693,8 +1586,6 @@ fn a_point_grows_under_the_pointer_and_the_segments_are_crisp() {
         assert!(lit.w > rest.w, "grown under the pointer: {rest:?} to {lit:?}");
         let pic = sc.pic(&list);
         pic.is(lit.x, lit.y, t.text, "the grown point's corner");
-        // The segments are whole pixels of the text colour, no antialiased grey: every pixel of their cells, outside
-        // the points' squares drawn over them, reads exactly the text colour.
         let cells: Vec<Rect> = list
             .cmds
             .iter()
@@ -1721,19 +1612,16 @@ fn a_point_grows_under_the_pointer_and_the_segments_are_crisp() {
 fn a_press_beside_a_point_selects_it_without_moving_it_and_a_drag_moves_it_by_the_pointer_s_move() {
     let (mut sc, mut p, sq) = points_scene(Theme::dark());
     let before = p.points[1];
-    // Within reach of the second point but 5 px right of and 4 px above its centre.
     let beside = Vec2::new(centre(sq[1]).x + 5.0, centre(sq[1]).y - 4.0);
     sc.pointer(beside);
     sc.ui.event(&Event::PointerDown { pos: beside, button: Button::Left, clicks: 1 });
     p.frame(&mut sc);
     assert_eq!(p.edit.selected, 1);
     assert_eq!(p.points[1], before, "a press alone moves nothing");
-    // Moved 20 px left: the point goes 20 px worth of x down from where it was, not to the pointer.
     sc.pointer(Vec2::new(beside.x - 20.0, beside.y));
     p.frame(&mut sc);
     let (list, _) = p.frame(&mut sc);
     let now = centre(squares(&list)[1]);
-    // Within one step of x (1.91 px here), the snapping's due.
     assert!((now.x - (centre(sq[1]).x - 20.0)).abs() <= 2.0, "followed the move, not the pointer's spot: {now:?}");
     assert!((p.points[1][1] - before[1]).abs() <= PCT.step, "the pointer did not move up or down");
     sc.ui.event(&Event::PointerUp { pos: beside, button: Button::Left });
@@ -1754,14 +1642,12 @@ fn a_triple_press_on_the_background_keeps_the_point_its_double_press_added() {
 #[test]
 fn enter_during_a_drag_keeps_the_held_point_held() {
     let (mut sc, mut p, sq) = points_scene(Theme::dark());
-    // Selected the first point by keys, then hold the third with the pointer.
     sc.click(centre(sq[0]), 1);
     p.frame(&mut sc);
     let held = p.points[2];
     sc.pointer(centre(sq[2]));
     sc.ui.event(&Event::PointerDown { pos: centre(sq[2]), button: Button::Left, clicks: 1 });
     p.frame(&mut sc);
-    // Enter adds a point after the first one, before the held one.
     sc.key(Key::Home, NONE, 1);
     sc.key(Key::Enter, NONE, 1);
     p.frame(&mut sc);
@@ -1788,13 +1674,11 @@ fn a_right_press_is_reported_only_over_its_widget() {
     }
 }
 
-// ---- the series graph ----
 
 const SERIES_LEN: usize = 21;
 const SERIES_W: f32 = 200.0;
 const DASH: &str = "\u{2014}";
 
-/// Three series of 21 values: a ramp up, a ramp down with a gap, a load on a fixed axis that leaves it.
 fn series_values() -> [Vec<Option<f64>>; 3] {
     [
         (0..SERIES_LEN).map(|i| Some(i as f64)).collect(),
@@ -1839,16 +1723,13 @@ fn the_pointer_picks_an_instant_and_every_row_reads_its_value() {
             assert!(t.contains(&expect), "share {share}: {expect} in {t:?}");
         }
     }
-    // The last pixel column is the share just under 1: the last instant.
     sc.pointer(Vec2::new(r.x + r.w - 0.5, r.y + 10.0));
     sc.frame(|ui| resp = Some(series_build(ui, &values)));
     assert_eq!(resp.unwrap().pointed, Some(20));
-    // Over the gap the value is missing: an em dash.
     sc.pointer(Vec2::new(r.x + 0.45 * r.w, r.y + 10.0));
     let list = sc.frame(|ui| resp = Some(series_build(ui, &values)));
     assert_eq!(resp.unwrap().pointed, Some(9));
     assert!(texts(&list).contains(&DASH.to_string()));
-    // Away again: the last values.
     sc.pointer(Vec2::new(350.0, 250.0));
     let list = sc.frame(|ui| resp = Some(series_build(ui, &values)));
     assert_eq!(resp.unwrap().pointed, None);

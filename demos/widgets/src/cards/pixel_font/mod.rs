@@ -1,13 +1,4 @@
-//! The Pixel font card: candidate monospace pixel fonts side by side at x1, x2 and x3, so that the maintainer
-//! chooses the kit's pixel font from the frame the window shows. It stands until that choice, and is no font engine:
-//! each font is a table of only the glyphs its lines need, cut from the font's own BDF bitmaps, and every lit pixel
-//! is a filled square of whole device pixels (a run of lit pixels one rect), so nothing passes through the system's
-//! text renderer and nothing is smoothed. Each table keeps its font's licence beside it,
-//! and only fonts whose licence the kit's GPL-3.0-only can carry are candidates (Terminus, OFL-1.1, is not).
-//!
-//! One block per scale, `SPACE_96` apart; in a block the fonts stand one under the other, `SPACE_48` apart, each
-//! first naming itself in its own pixels (muted), then the same lines: a French and an English line of measures,
-//! French interface words, every French accent with the digits, and the alphabet.
+// Each font table keeps its licence beside it; only fonts GPL-3.0-only can carry are allowed (Terminus, OFL-1.1, is not).
 
 use mere_draw::DrawList;
 use mere_math::{Color, Rect};
@@ -20,8 +11,6 @@ mod cozette;
 mod spleen_16;
 mod unifont;
 
-/// A monospace bitmap font cut to the card's glyphs: a `w` x `h` cell, each glyph one `u16` per row of the
-/// cell, its leftmost pixel the highest bit.
 pub struct PixelFont {
     pub w: u32,
     pub h: u32,
@@ -34,14 +23,12 @@ impl PixelFont {
     }
 }
 
-/// The candidates, each with the line that names it (its cell and its licence).
 pub const FONTS: &[(&str, &PixelFont)] = &[
     ("Spleen 8x16 · BSD-2-Clause", &spleen_16::FONT),
     ("Cozette 6x13 · MIT", &cozette::FONT),
     ("Unifont 8x16 · GPL-2.0+ / OFL-1.1", &unifont::FONT),
 ];
 
-/// The lines every font shows under its name.
 pub const LINES: &[&str] = &[
     "Température GPU 72 °C · 1 843 MHz · 98 %",
     "GPU temperature 72 °C · fan 1 240 rpm · load 98 %",
@@ -52,8 +39,6 @@ pub const LINES: &[&str] = &[
 
 const SCALES: [u32; 3] = [1, 2, 3];
 
-/// Draws `text` with its top left corner at (`x`, `y`), every font pixel `scale` device pixels square. A glyph
-/// the table lacks is drawn as an outlined cell, so that a gap shows on the picture instead of passing unseen.
 fn draw_line(out: &mut DrawList, font: &PixelFont, text: &str, x: u32, y: u32, scale: u32, color: Color) {
     let s = scale as f32;
     for (i, c) in text.chars().enumerate() {
@@ -112,7 +97,6 @@ pub fn card(theme: Theme) -> Card {
 mod tests {
     use super::*;
 
-    /// A glyph missing from a table would show as an outlined cell: every font holds every character it is asked for.
     #[test]
     fn every_font_holds_every_glyph_of_its_lines() {
         for (name, font) in FONTS {

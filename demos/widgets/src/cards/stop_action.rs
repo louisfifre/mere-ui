@@ -1,5 +1,3 @@
-//! The StopButton card: the stop square in rest, hover, held and disabled
-//! (components/StopButton/preview.html).
 
 use mere_ui::{Theme, Ui};
 

@@ -1,5 +1,3 @@
-//! The Help card: a row whose label has a mark, at rest, with the pointer on the row, and with its help open over it.
-//! The Design System has no preview of it yet: the card is the kit's own picture.
 
 use mere_layout::{Align, Dim, Position, Style};
 use mere_ui::tokens::{CONTROL, GAP_TIGHT};
@@ -8,7 +6,6 @@ use mere_ui::{HELP_MARK_W, HelpText, TextLook, Theme, Tone, Ui, help_anchor, hel
 use super::{Block, Card, Cell, State, render};
 
 const W: f32 = 280.0;
-/// The room a cell keeps under its row for the open help, which takes none of its own.
 const ROOM: f32 = 112.0;
 const LABEL: &str = "Temperature scale";
 const HINT: &str = "How wide the warm and cold regions are. Lower: they change more often. Higher: they stretch further.";

@@ -1,12 +1,9 @@
-//! The ListHeads card: the legend head, then the part head plain, pressed, as a button and first
-//! (components/ListHeads/preview.html).
 
 use mere_layout::{Dim, Style};
 use mere_ui::{PartOpts, Theme, Ui};
 
 use super::{Block, Card, Cell, State, render};
 
-/// The preview's `col: '240px'`.
 const COL: f32 = 240.0;
 
 fn column(ui: &mut Ui, inner: impl FnOnce(&mut Ui) -> mere_ui::Id) -> mere_ui::Id {

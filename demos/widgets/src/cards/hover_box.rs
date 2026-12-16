@@ -1,5 +1,3 @@
-//! The HoverBox card: one word in a box, rest and hover, in columns 200 px wide
-//! (components/HoverBox/preview.html).
 
 use mere_layout::{Align, Dim, Edges, Style};
 use mere_ui::tokens::{FADE_TINT, INSET};

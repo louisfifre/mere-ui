@@ -1,4 +1,3 @@
-//! The ToolButton card: plain and with a marker, rest, hover and pressed (components/ToolButton/preview.html).
 
 use mere_ui::{Icon, IconOpts, Theme, Ui};
 

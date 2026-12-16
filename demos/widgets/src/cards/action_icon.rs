@@ -1,5 +1,3 @@
-//! The ActionIcon card: an action with an icon before its word, in the primary and the plain look, at rest, hovered,
-//! held and disabled (the page title's "Play" and "Start"). No Design System preview yet: it stands alone.
 
 use mere_ui::{ActionLook, ActionOpts, Icon, Theme, Ui};
 

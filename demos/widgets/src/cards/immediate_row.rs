@@ -1,8 +1,3 @@
-//! The Immediate Row card: a choice that applies as soon as it is pressed (the select's options, the sound output of a
-//! system flyout), with no selector and nothing to validate after. The whole row is the target, which suits touch;
-//! the selected row is lit as under the pointer and marked by the indicator on its side. Shown in each state,
-//! unselected then selected, without then with a detail line; then a list of three, the middle one selected. The
-//! Design System has no preview of it yet.
 
 use mere_layout::Style;
 use mere_ui::{ImmediateRow, Theme, Ui};

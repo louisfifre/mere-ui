@@ -1,5 +1,3 @@
-//! The PageHead card: a page's title line, with nothing at its end, with an action, and with a title too long for
-//! its room, at rest and with the pointer on the back action (the launcher's pages).
 
 use mere_layout::{Dim, Style};
 use mere_ui::{ActionLook, Icon, Theme, Ui};

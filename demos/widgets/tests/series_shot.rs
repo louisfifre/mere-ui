@@ -1,7 +1,3 @@
-//! The series graph card under the integer scale 3, as `mere_win32::shot_pixel` draws a frame: an offscreen renderer
-//! at scale 3 with `set_pixel(3)`, the frame drawn three times smaller and copied without blending. Every logical
-//! pixel of a plot must come out as one 3 x 3 square of one colour.
-//! Writes `card_series-graph_x3_dark.png` to the target's `tmp`.
 
 use mere_app::Gfx;
 use mere_draw::Cmd;
@@ -34,7 +30,6 @@ fn every_lit_pixel_of_a_plot_is_a_three_by_three_square_of_one_colour() {
         let i = ((y * w + x) * 4) as usize;
         [rgba[i], rgba[i + 1], rgba[i + 2]]
     };
-    // The whole picture is made of squares: the frame was drawn small and enlarged, never smoothed.
     for by in 0..card.size.1 {
         for bx in 0..card.size.0 {
             let first = at(bx * PIXEL, by * PIXEL);
@@ -43,9 +38,6 @@ fn every_lit_pixel_of_a_plot_is_a_three_by_three_square_of_one_colour() {
             }
         }
     }
-    // Each fill of the plots (the card holds no other) shows as squares of the line's colour.
-    // Each fill of the plots (the card holds no other) shows as squares of its colour, the last one drawn over a
-    // pixel being the one seen (the mark over the "now" line).
     let mut last = std::collections::BTreeMap::new();
     for cmd in &card.list.cmds {
         let Cmd::Fill { rect, color } = cmd else { continue };

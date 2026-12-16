@@ -1,8 +1,3 @@
-//! The Stage Template card: a stage in the centre and a panel on each side, the template only placing them. Beside
-//! with both panels open (the grip of the left one under the pointer), beside with the right panel closed (the stage
-//! grows into its room), and stacked, the panels under the stage. The stage is drawn as a tinted box and each panel
-//! holds a titled group, so that the picture shows the places and the spacing, not an application. The Design
-//! System has no preview of it yet.
 
 use std::cell::Cell as Memo;
 
@@ -23,7 +18,6 @@ fn panel(ui: &mut Ui, side: usize) {
     });
 }
 
-/// A page `w` by `h` laid out by the template from `plan`; `grip` puts the pointer on the left grip.
 fn page(w: f32, h: f32, plan: StagePlan, grip: bool) -> Cell {
     let at: Memo<Option<Id>> = Memo::new(None);
     Cell::new(State::Rest, move |ui: &mut Ui, _| {

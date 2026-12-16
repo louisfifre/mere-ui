@@ -1,7 +1,3 @@
-//! widgets [--card NAME] [--light] [--shot out.png]
-//!
-//! Shows one card of the Design System (default: button), drawn once with its forced states: the window and
-//! `--shot` draw the same list. With --shot, draws one frame offscreen, writes the PNG and exits.
 
 use mere_app::{App, Event, Gfx};
 use mere_log as log;
@@ -20,12 +16,10 @@ impl App for Showcase {
     fn start(&mut self, _: &mut dyn Gfx) {}
 
     fn event(&mut self, e: Event) -> bool {
-        // A resize needs a new frame; nothing else changes a card.
         matches!(e, Event::Resized { .. })
     }
 
     fn frame(&mut self, gfx: &mut dyn Gfx, _: f32) -> bool {
-        // The forced states (hover, held) are part of the picture, so the card is built once, not per frame.
         gfx.begin(self.theme.ground);
         gfx.draw_list(&self.card.list);
         gfx.end();
