@@ -13,7 +13,6 @@ mere-log.workspace = true
 mere-math.workspace = true
 mere-mesh.workspace = true
 
-# Pinned exactly: the feature names below changed between versions of the crate.
 [dependencies.windows]
 version = "=0.62.2"
 features = [
@@ -47,5 +46,4 @@ features = [
 
 [dev-dependencies]
 mere-png.workspace = true
-# Only for the shape tests, which count a pixel icon's area with its own mask.
 mere-ui.workspace = true
