@@ -1,5 +1,3 @@
-//! What a setting's move and a frame cost at 4K, measured and printed, not asserted (but each below 5 s, so a test
-//! never hangs silently). Run with `cargo test -p entry-viewer --release --test timing -- --nocapture`.
 
 use entry_viewer::model::{Model, ViewKind};
 use entry_viewer::viewer::Viewer;
@@ -69,7 +67,6 @@ fn the_frame_time_of_the_viewer_at_4k() {
     }
 }
 
-/// A drag in the window: a new value every frame. The window's thread only asks; the solves come back as they can.
 #[test]
 fn the_frame_time_while_a_setting_is_dragged_at_4k() {
     let mut r = Renderer::offscreen(WINDOW.0, WINDOW.1, 1.0).expect("renderer");
@@ -85,7 +82,6 @@ fn the_frame_time_while_a_setting_is_dragged_at_4k() {
         v.frame(&mut r, 0.0);
         worst = worst.max(ms(f));
         sum += ms(f);
-        // A display's pace.
         std::thread::sleep(std::time::Duration::from_millis(16));
     }
     r.read_rgba().unwrap();

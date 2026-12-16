@@ -1,5 +1,3 @@
-//! The entry viewer: a window of the kit where the entry is played with its settings, `--shot` for one offscreen
-//! frame of that window, and `--play` for the saver window with the viewer's settings.
 
 use entry_viewer::model::{Model, ViewKind};
 use entry_viewer::text;
@@ -19,7 +17,6 @@ struct Play {
     params: Params,
 }
 
-/// Parses what `Model::play_args` writes, after `--play`.
 fn parse_play(args: &[String]) -> Result<Play, String> {
     let mut seed = None;
     let mut params = Params::default();
@@ -41,20 +38,17 @@ fn parse_play(args: &[String]) -> Result<Play, String> {
     Ok(Play { seed: seed.unwrap_or_else(clock_seed), params })
 }
 
-/// A seed from the clock, mixed once so that two starts a nanosecond apart differ in every bit.
 fn clock_seed() -> u64 {
     let x = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
     (x ^ (x >> 33)).wrapping_mul(0xff51afd7ed558ccd)
 }
 
-/// Sets the language of every word from a `--lang` value; the parsers run before anything builds a word.
 fn parse_lang(code: &str) -> Result<(), String> {
     let lang = mere_words::Lang::from_code(code).ok_or_else(|| format!("--lang is en or fr, got `{code}`"))?;
     mere_words::set_lang(lang);
     Ok(())
 }
 
-/// What the window and the picture share.
 struct Args {
     shot: Option<String>,
     at: f64,
@@ -151,7 +145,6 @@ fn parse(args: &[String]) -> Result<Args, String> {
 }
 
 fn run(a: Args) -> ExitCode {
-    // The picture's screen is fixed so that a picture is the same on every machine; the window's is the display's.
     let screen = a.screen.unwrap_or_else(|| if a.shot.is_some() { (1920, 1080) } else { mere_win32::screen_px().unwrap_or((1920, 1080)) });
     let seed = a.seed.unwrap_or_else(|| if a.shot.is_some() { 1 } else { clock_seed() });
     observe!(Info, "seed {seed}: replay with --seed {seed}");
@@ -196,7 +189,6 @@ fn run(a: Args) -> ExitCode {
             }
         };
     }
-    // The window draws its own bar (`viewer::bar`): the system's title bar is gone, its buttons are the kit's.
     let mut viewer = viewer.live(Box::new(mere_win32::SystemClipboard));
     let frame = mere_win32::Frame { own: true, min: MIN_SIZE, ..Default::default() };
     match mere_win32::run_with(text::WINDOW_TITLE.text(), &mut viewer, frame) {

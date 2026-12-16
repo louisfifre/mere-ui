@@ -1,5 +1,3 @@
-//! The window's stage shows the entry pixel for pixel: the target rectangle of a picture of the viewer equals the
-//! core's CPU reference at the pixels the view keeps (one in N of the whole screen, or every one at the real grain).
 
 use entry_viewer::model::{Model, ViewKind};
 use entry_viewer::viewer::{PANEL_W, Viewer};
@@ -21,8 +19,6 @@ fn over(desk: [u8; 3], s: Shade) -> [u8; 3] {
     desk.map(|d| (d as f32 * (1.0 - a) + s.grey as f32 * a).round() as u8)
 }
 
-/// The shade of level `j` of `n`, as in `saver/tests/entry_gpu.rs`: the GPU's float may round a grain's level the
-/// other way than the CPU's, which is the one difference allowed.
 fn level_shade(look: &Look, j: i32, n: f32, d: f32) -> Shade {
     let s = look.shade_at((j as f32 + 0.5 - d) / n, d);
     let want = (j as f32 / n * 255.0).round() as u8;
@@ -39,14 +35,12 @@ fn check(preset: usize, kind: ViewKind) {
     let view = viewer.last_view().expect("the stage was laid out");
     let [tx, ty, tw, th] = view.target;
     assert!(tw > 100 && th > 100 && tx + tw <= WINDOW.0 && ty + th <= WINDOW.1, "target {:?}", view.target);
-    // The panel is at the left: the stage starts past it.
     assert!(tx as f32 >= PANEL_W, "the stage starts at {tx}, inside the panel");
     if matches!(kind, ViewKind::Whole) {
         assert!(view.stride > 1, "the whole screen does not fit at one pixel in this window");
     }
 
     let desk = stand_in(Desktop::Light, SCREEN.0, SCREEN.1);
-    // The transport bar floats over the stage: what it covers is the bar's, not the entry's.
     let bar = viewer.transport_rect().expect("the transport bar was laid out");
     let entry = viewer.model().entry();
     let n = entry.look.steps();
@@ -84,10 +78,8 @@ fn check(preset: usize, kind: ViewKind) {
         }
     }
     let area = (tw * th) as usize - covered;
-    // The bar covers a strip of the stage, never most of the entry.
     assert!(covered * 10 <= area, "the transport bar covers {covered} of {area} pixels");
     assert!(flips * 1000 <= area, "{flips} level flips of {area}");
-    // A picture of nothing but desktop or nothing but black would pass for the wrong reason.
     assert!(clear > area / 20 && black > area / 20, "t={T} is not mid-entry: {clear} clear, {black} black of {area}");
 }
 
