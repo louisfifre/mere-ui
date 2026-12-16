@@ -1,4 +1,3 @@
-//! The entry drawn by the GPU over a stand-in desktop equals the core's CPU reference, pixel by pixel.
 
 use mere_app::{App, Event, Gfx};
 use mere_draw::{Dissolve, DissolveView, TimesId};
@@ -13,7 +12,6 @@ const H: u32 = 240;
 
 type Setting = (&'static str, f32);
 
-/// An entry variant, then settings moved over it: every preset, and the ends of the sliders.
 const CASES: [(&str, &[Setting]); 13] = [
     ("one-bit", &[]),
     ("blob", &[]),
@@ -47,8 +45,6 @@ fn over(desk: [u8; 3], s: Shade) -> [u8; 3] {
     desk.map(|d| (d as f32 * (1.0 - a) + s.grey as f32 * a).round() as u8)
 }
 
-/// The shade of level `j` of `n`: the core's own formula at the middle of the level, which floors back to `j`;
-/// built by hand if it ever does not.
 fn level_shade(look: &screensaver::Look, j: i32, n: f32, d: f32) -> Shade {
     let s = look.shade_at((j as f32 + 0.5 - d) / n, d);
     let want = (j as f32 / n * 255.0).round() as u8;
@@ -92,7 +88,6 @@ fn compare(saver: &Saver, desk: &[u8], t: f64, got: &[u8]) -> Outcome {
             if near(have, want) {
                 continue;
             }
-            // The GPU's float may round a grain's level the other way than the CPU's: one level off.
             let level = (s.alpha as f32 / 255.0 * n).round() as i32;
             let d = dither(gx, gy);
             let flip = [level - 1, level + 1]
@@ -166,7 +161,6 @@ fn the_entry_starts_on_the_desktop_and_ends_black() {
 
 const GROUND: [u8; 3] = [204, 102, 51];
 
-/// The smallest app that draws the entry's dissolve into a view of a picture of another size than the entry.
 struct ViewApp<'a> {
     saver: &'a Saver,
     t: f64,
@@ -222,7 +216,6 @@ fn check_view(stride: u32, origin: [u32; 2]) {
             }
             let sx = origin[0] + (x - rect[0]) * stride;
             let sy = origin[1] + (y - rect[1]) * stride;
-            // The origin plus the stride reaches past the map's edge; the shader keeps the last square there.
             let (gx, gy) = ((sx / entry.grain).min(entry.cols - 1), (sy / entry.grain).min(entry.rows - 1));
             let s = entry.shade(t, (gy * entry.cols + gx) as usize);
             let want = over(GROUND, s);

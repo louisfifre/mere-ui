@@ -1,5 +1,3 @@
-//! Frame times at 4K, measured and printed, not asserted (but each below 2 s, so a test never hangs silently).
-//! Run with `cargo test -p saver --release -- --nocapture`. The log tells the device: "using WARP" is software.
 
 use mere_app::{App, Event};
 use mere_win32::Renderer;
@@ -15,7 +13,6 @@ const FRAMES: usize = 30;
 fn the_frame_time_of_the_entry_and_the_scene_at_4k() {
     mere_log::add_sink(mere_log::stderr_sink(mere_log::Level::Info));
     let mut r = Renderer::offscreen(W, H, 1.0).expect("renderer");
-    // No stand-in desktop: the window draws none, the live desktop shows through.
     let mut app = SaverApp::new(1, Params::default(), Clock::Fixed(0.0), None);
 
     let started = Instant::now();
@@ -23,7 +20,6 @@ fn the_frame_time_of_the_entry_and_the_scene_at_4k() {
     let start = started.elapsed();
     app.event(Event::Resized { width_px: W, height_px: H, scale: 1.0 });
     println!("start: {:.1} ms (the core's preparation and the upload)", start.as_secs_f64() * 1e3);
-    // A debug build prepares the core far slower than a release one: the bound is for the release figures.
     assert!(cfg!(debug_assertions) || start.as_secs_f64() < 2.0);
 
     let saver = app.saver().unwrap();
@@ -49,8 +45,6 @@ fn the_frame_time_of_the_entry_and_the_scene_at_4k() {
     }
 }
 
-/// The scene keeps few cells lit (the core's tests bound it at 5 %), but a person can raise that with
-/// `--set`: this draws every cell of the 4K grid lit, one text command each, the most a frame can hold.
 #[test]
 fn the_frame_time_of_a_full_grid_of_glyphs_at_4k() {
     use mere_app::Gfx;

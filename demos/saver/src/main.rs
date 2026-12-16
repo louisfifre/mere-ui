@@ -1,4 +1,3 @@
-//! Starts the saver: a window over the display, or one picture of it with `--shot`.
 
 use mere_log::{Level, observe};
 use saver::{Clock, Desktop, SaverApp};
@@ -22,7 +21,6 @@ struct Args {
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
-    // The look the maintainer kept; `--set` changes it from there.
     let look = entry_variant("one-bit-tight").expect("the kept look is in the table").params();
     let mut a = Args { seed: None, params: look, seconds: None, log: None, shot: None, at: 0.0, width: 1920, height: 1080, desktop: Desktop::Light };
     let mut it = args.iter();
@@ -58,14 +56,12 @@ fn parse(args: &[String]) -> Result<Args, String> {
     Ok(a)
 }
 
-/// A seed from the clock, mixed once so that two starts a nanosecond apart differ in every bit.
 fn clock_seed() -> u64 {
     let x = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
     (x ^ (x >> 33)).wrapping_mul(0xff51afd7ed558ccd)
 }
 
 fn main() -> ExitCode {
-    // Held to the end of main, so that the last figures still queued reach the console and the file.
     let _log = mere_log::flush_on_drop();
     mere_log::add_sink(mere_log::stderr_sink(Level::Info));
     let args: Vec<String> = std::env::args().skip(1).collect();

@@ -1,4 +1,3 @@
-//! The scene after the entry: a few dim glyphs on black, and nothing before the entry is over.
 
 use saver::{Clock, Desktop, SaverApp};
 use screensaver::Params;
@@ -10,7 +9,6 @@ const H: u32 = 1080;
 fn shot(t: f64, desktop: Option<Desktop>) -> (Vec<u8>, f64) {
     let p = Params::default();
     let mut app = SaverApp::new(1, p, Clock::Fixed(t), desktop);
-    // The entry's end depends on the seed and the size alone, so a first app tells it.
     let rgba = mere_win32::shot(&mut app, W, H, 1.0).expect("offscreen frame");
     (rgba, app.saver().unwrap().entry_end())
 }

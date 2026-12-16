@@ -1,20 +1,3 @@
-//! Contact sheets of the entry: still pictures from the core's CPU reference over the stand-in desktop of a 4K
-//! display, so that a person can judge the entry without a browser or a window.
-//!
-//! `cargo run -p saver --release --example entry-stills -- [--out DIR] [--seed N] [--variant NAME]
-//! [--set NAME=VALUE]... [--tag TAG]` writes one
-//! sheet per entry variant (or only the one named) and desktop, `entry-<variant>-<light|dark>.png`. For each of seeds N and N+1, a first row shows the
-//! whole 3840 x 2160 screen at 25, 50 and 75 % of the entry's time, reduced by plain subsampling: one device
-//! pixel kept in 5 each way, never a mean, 5 being odd so that every spot of the dither is kept (one in 4 would
-//! keep a quarter of the dither's thresholds and lie about the density). The whole screen is where one shape
-//! from one place is judged. A second row shows crops of 768 x 432 device pixels at the same moments, one for
-//! one at the real grain, centred where the front reached most grains in the 0.3 s before.
-//!
-//! `--set NAME=VALUE` (repeatable) is applied over the variant's params and `--tag TAG` puts the tag in the file's
-//! name, `entry-<variant>-<TAG>-<light|dark>.png`, and the settings in the title. Each seed's header counts the
-//! closed pockets of desktop of 64 x 64 px or more at each moment (as `tests/shape.rs` measures them, on blocks of
-//! 4 x 4 grains) and their share of the screen. A loupe sheet, `entry-<variant>[-<TAG>]-loupe-light.png`, shows the
-//! first seed at 200 x 120 px where half is black, each device pixel repeated 3 times, never a mean.
 
 use mere_app::Gfx;
 use mere_draw::{DrawList, ImageId};
@@ -30,8 +13,6 @@ const GAP: u32 = 16;
 const LINE: u32 = 28;
 const MOMENTS: [f64; 3] = [0.25, 0.5, 0.75];
 
-/// Where the front passes at `t`, in device pixels: the middle of the tenth of the screen where most grains were
-/// reached in the 0.3 s before. The middle of the screen if none.
 fn front_at(e: &Entry, t: f64) -> (u32, u32) {
     let (bw, bh) = (SCREEN.0 / 10, SCREEN.1 / 10);
     let mut count = [0u32; 100];
@@ -48,7 +29,6 @@ fn front_at(e: &Entry, t: f64) -> (u32, u32) {
     ((best % 10) * bw + bw / 2, (best / 10) * bh + bh / 2)
 }
 
-/// The colour of device pixel (`dx`, `dy`) at `t`: the desktop under the grain's shade.
 fn pixel(e: &Entry, back: &[u8], t: f64, dx: u32, dy: u32) -> [u8; 3] {
     let shade = e.shade(t, ((dy / e.grain) * e.cols + dx / e.grain) as usize);
     let a = shade.alpha as f32 / 255.0;
@@ -56,9 +36,6 @@ fn pixel(e: &Entry, back: &[u8], t: f64, dx: u32, dy: u32) -> [u8; 3] {
     std::array::from_fn(|k| (back[di + k] as f32 * (1.0 - a) + shade.grey as f32 * a).round() as u8)
 }
 
-/// Closed pockets of desktop at `t`, measured as `tests/shape.rs` does: blocks of 4 x 4 grains whose mean opacity
-/// is under one half are desktop; the 4-connected pieces of them that touch no side of the screen and cover
-/// 64 x 64 px or more are pockets. Returns their count and their share of the screen in %.
 fn pockets(e: &Entry, t: f64) -> (u32, f32) {
     let (bw, bh) = ((e.cols / 4) as usize, (e.rows / 4) as usize);
     let side = 4.0 * e.grain as f32;
@@ -106,7 +83,6 @@ fn is_black(e: &Entry, t: f64, x: u32, y: u32) -> bool {
     e.shade(t, ((y / e.grain) * e.cols + x / e.grain) as usize).alpha >= 128
 }
 
-/// The crop of `cw` x `ch` px whose share of black at `t` is nearest one half: the middle of the band of grain.
 fn half_black(e: &Entry, t: f64, cw: u32, ch: u32) -> (u32, u32) {
     let mut best = (f32::INFINITY, 0, 0);
     for y0 in (0..=SCREEN.1 - ch).step_by(ch as usize / 2) {
@@ -127,7 +103,6 @@ fn half_black(e: &Entry, t: f64, cw: u32, ch: u32) -> (u32, u32) {
     (best.1, best.2)
 }
 
-/// The words are drawn by the kit's own renderer over the sheet, offscreen.
 fn write_sheet(path: &std::path::Path, sw: u32, sh: u32, sheet: &[u8], words: &[(u32, u32, String)]) {
     let mut r = mere_win32::Renderer::offscreen(sw, sh, 1.0).expect("an offscreen renderer");
     r.upload_image(ImageId(1), sw, sh, sheet);
@@ -144,8 +119,6 @@ fn write_sheet(path: &std::path::Path, sw: u32, sh: u32, sheet: &[u8], words: &[
     eprintln!("wrote {}", path.display());
 }
 
-/// A loupe for the first seed, light desktop: at 25, 50 and 75 %, 200 x 120 px where half is black, each device
-/// pixel repeated 3 times each way (nearest, never a mean).
 fn loupe(out: &str, stem: &str, seed: u64, e: &Entry, back: &[u8]) {
     const K: u32 = 3;
     let (cw, ch) = (200u32, 120u32);
