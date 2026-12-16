@@ -2,7 +2,6 @@ use mere_words::{check, lang, set_lang, Lang, Word};
 
 mod cat {
     mere_words::words! {
-        /// Play.
         PLAY = "Play", "Lecture";
         FILES = "{n} file|{n} files", "{n} fichier|{n} fichiers";
         PAIR = "{a} and {b}", "{a} et {b}";
