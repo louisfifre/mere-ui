@@ -1,17 +1,9 @@
-//! Civil dates from Unix milliseconds: the moment as a count, read on a clock at a fixed offset,
-//! written and read as ISO 8601 / RFC 3339 and RFC 5322.
-//!
-//! Out of scope, on purpose: reading the clock (the caller gives the milliseconds, so the crate
-//! stays pure and testable), time-zone databases and daylight saving (only a fixed offset),
-//! leap seconds, and any calendar but the proleptic Gregorian one.
 
 use std::fmt;
 
-/// A moment: milliseconds since 1970-01-01T00:00:00Z, negative before. Leap seconds do not exist here.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Utc(pub i64);
 
-/// A fixed offset from UTC in minutes east, within -14:00..=+14:00.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Offset(i16);
 
@@ -40,7 +32,6 @@ pub enum Weekday {
     Sunday,
 }
 
-/// A moment read on a clock at a given offset.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Civil {
     pub year: i64,
@@ -82,7 +73,6 @@ const MONTH_NAMES: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's algorithm).
 pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let y = year - i64::from(month <= 2);
     let era = y.div_euclid(400);
@@ -93,7 +83,6 @@ pub fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// The inverse of [`days_from_civil`].
 pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -106,7 +95,6 @@ pub fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (yoe + era * 400 + i64::from(m <= 2), m, d)
 }
 
-/// 1970-01-01 was a Thursday.
 pub fn weekday_from_days(days: i64) -> Weekday {
     WEEKDAYS[(days + 3).rem_euclid(7) as usize]
 }
@@ -159,8 +147,6 @@ impl Civil {
     }
 }
 
-/// ISO 8601 / RFC 3339 form, always with milliseconds: `2026-12-08T16:54:32.000+01:00`, `Z` for offset 0.
-/// A year outside 0..=9999 is written with a sign and at least six digits (`+010000`, `-000001`), as ECMAScript does.
 pub fn write_iso(out: &mut impl fmt::Write, t: Utc, offset: Offset) -> fmt::Result {
     let c = t.civil(offset);
     if (0..=9999).contains(&c.year) {
@@ -191,7 +177,6 @@ fn err<T>(what: &'static str, byte: usize) -> Result<T, TimeError> {
     Err(TimeError { what, byte })
 }
 
-/// Exactly `n` ASCII digits at `at`.
 fn digits(b: &[u8], at: usize, n: usize, what: &'static str) -> Result<u32, TimeError> {
     match b.get(at..at + n) {
         Some(d) if d.iter().all(u8::is_ascii_digit) => Ok(d.iter().fold(0, |a, &c| a * 10 + u32::from(c - b'0'))),
@@ -222,9 +207,6 @@ fn assemble(year: i64, mo: u32, d: u32, h: u32, mi: u32, s: u32, ms: u32, off: O
     .to_utc()
 }
 
-/// Reads `YYYY-MM-DD(T|t| )HH:MM:SS[.f{1,9}](Z|z|±HH:MM)`, the expanded year form too. Fraction digits beyond
-/// the third are dropped (truncated, not rounded). Rejects every out-of-range field (month 13, Feb 30, hour 24,
-/// second 60, offset beyond ±14:00) with the byte where the bad field starts. Does not allocate.
 pub fn parse_iso(text: &str) -> Result<(Utc, Offset), TimeError> {
     let b = text.as_bytes();
     let (year, mut p) = match b.first() {
@@ -301,8 +283,6 @@ pub fn parse_iso(text: &str) -> Result<(Utc, Offset), TimeError> {
     Ok((assemble(year, mo, d, h, mi, s, ms, offset), offset))
 }
 
-/// RFC 5322 date-time: `Tue, 08 Dec 2026 16:54:32 +0100` (day always two digits, offset ±HHMM, milliseconds dropped).
-/// Err (what = "year outside 0..=9999", byte 0) for a year RFC 5322 cannot write.
 pub fn rfc5322(t: Utc, offset: Offset) -> Result<String, TimeError> {
     let c = t.civil(offset);
     if !(0..=9999).contains(&c.year) {
@@ -324,7 +304,6 @@ pub fn rfc5322(t: Utc, offset: Offset) -> Result<String, TimeError> {
     ))
 }
 
-/// The next run of non-blank bytes after spaces and tabs: its start and text.
 fn token<'a>(text: &'a str, p: &mut usize) -> Option<(usize, &'a str)> {
     let b = text.as_bytes();
     while matches!(b.get(*p), Some(b' ' | b'\t')) {
@@ -341,9 +320,6 @@ fn name_index(names: &[&str], s: &str) -> Option<usize> {
     names.iter().position(|n| n.eq_ignore_ascii_case(s))
 }
 
-/// Reads `[Day, ]D[D] Mon YYYY HH:MM[:SS] zone`, runs of spaces or tabs allowed between tokens, the month and day
-/// names in English and case-insensitive, zone ±HHMM or `GMT`/`UT`/`Z` (offset 0). A given day name must agree
-/// with the date, else Err "weekday does not match the date". Does not allocate.
 pub fn parse_rfc5322(text: &str) -> Result<(Utc, Offset), TimeError> {
     let mut p = 0;
     let Some((mut at, mut tok)) = token(text, &mut p) else {
